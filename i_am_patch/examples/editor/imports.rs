@@ -16,7 +16,13 @@ pub(super) enum Import {
 
 /// Answers the sampler, the shapes and the convolver: a GET describes what the
 /// slot holds, a POST loads a file into it.
-pub(super) fn import_route(shared: &Shared, method: &str, path: &str, body: &[u8], which: Import) -> String {
+pub(super) fn import_route(
+	shared: &Shared,
+	method: &str,
+	path: &str,
+	body: &[u8],
+	which: Import,
+) -> String {
 	let query = path.split_once('?').map(|(_, query)| query).unwrap_or("");
 	let node = query
 		.split('&')
