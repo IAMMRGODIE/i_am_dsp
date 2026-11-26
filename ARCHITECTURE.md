@@ -606,7 +606,7 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
 - 宿主侧链：CLAP 的第二个输入端口由 `i_am_plugin` 放进 `other`，`Body` 按块交给引擎，
   图里用 `input:sidechain` 节点取用；VST3 由 clap-wrapper 把非 main 输入映射成 sidechain bus。
 - 产品节点的端口来自**产品自己的声明**，不是猜的：`i_am_effects::catalog::module_io(id)` 说清楚这个模块有
-  几个音频输入、有没有音符输入，`graph.rs` 的 `module_catalog()` 按它建 `mod:` 节点的端口——所以 compressor /
+  几个音频输入、有没有音符输入，`graph/mod.rs` 的 `module_catalog()` 按它建 `mod:` 节点的端口——所以 compressor /
   gate / expander / vocoder / ring mod / filter table 的卡片上有 `sidechain`（第 1 号输入，效果从 `other[1]` 读），
   autotune / spectral retune / resonator / unstablizer 的卡片上有 `notes`。后者的**线上不跑数据**：音符和图里
   一样走 `BlockContext`/`PatchContext`（引擎把整块的宿主音符交给每个节点，和宿主喂插件一样），
