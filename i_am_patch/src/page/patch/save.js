@@ -55,6 +55,10 @@
   /// so this button is the export.
   async function savePatch() {
     await flushTexts();
+    // Every edit the hand made has to be on the server before the file is read:
+    // the writes go out one at a time through the chain, and a save that jumped
+    // it would export the value from one knob move ago.
+    await writeChain;
 
     const text = await (await fetch("/text")).json();
 
@@ -143,6 +147,7 @@
   /// somewhere else with its samples, tables and responses still inside it.
   async function saveAll() {
     await flushTexts();
+    await writeChain;
 
     const name = patchName().replace(/\.txt$/, ".iamp");
 
