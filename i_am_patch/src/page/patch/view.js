@@ -14,8 +14,9 @@
     zoomAt(factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
   }
 
-  /// Frames every node in the view.
-  function fitView() {
+  /// Frames every node in the view. `upTo` caps the zoom, so the first look at
+  /// a small graph is not blown up to twice its size.
+  function fitView(upTo = 2) {
     if (!patch.nodes.length) {
       view = { x: 30, y: 30, zoom: 1 };
       draw();
@@ -38,7 +39,7 @@
     const rect = svg.getBoundingClientRect();
     const pad = 60;
     const zoom = Math.min(
-      2,
+      upTo,
       Math.max(0.35, Math.min(
         (rect.width - pad * 2) / Math.max(1, maxX - minX),
         (rect.height - pad * 2) / Math.max(1, maxY - minY),

@@ -138,6 +138,10 @@
     restoreSizes(patch.nodes);
     refreshWaves(true);
     draw();
+
+    // The default graph is wider than a window: a first look at part of it says
+    // the rest is missing. Framed once, at no more than its own size.
+    fitView(1);
   }
 
   // A control inside a card owns the focus while it is being used; the poll

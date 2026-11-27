@@ -356,6 +356,9 @@ impl PatcherShared {
 /// The graph a fresh instance starts with: the pluck, one voice, one LFO.
 pub fn demo() -> Graph {
 	let mut graph = Graph::new();
+	// Every card is placed by the size it draws at, with a gap between them: a
+	// faceplate is 260 to 820 points wide, so a fixed step puts the wide ones on
+	// top of their neighbours. The LFO sits under the filter it sweeps.
 	let midi = graph.add_node("input:midi", (0.0, 120.0)).expect("midi");
 	let voice_in = graph
 		.add_node("voice:in", (340.0, 120.0))
@@ -364,13 +367,13 @@ pub fn demo() -> Graph {
 		.add_node("synth:additive", (680.0, 120.0))
 		.expect("gen");
 	let filter = graph
-		.add_node("mod:filter", (1020.0, 120.0))
+		.add_node("mod:filter", (1580.0, 120.0))
 		.expect("filter");
-	let lfo = graph.add_node("lfo", (1020.0, 580.0)).expect("lfo");
+	let lfo = graph.add_node("lfo", (1580.0, 530.0)).expect("lfo");
 	let voice_out = graph
-		.add_node("voice:out", (1620.0, 120.0))
+		.add_node("voice:out", (2180.0, 120.0))
 		.expect("voice out");
-	let out = graph.add_node("out:audio", (1960.0, 120.0)).expect("out");
+	let out = graph.add_node("out:audio", (2520.0, 120.0)).expect("out");
 	graph.connect((midi, 0), (voice_in, 0));
 	graph.connect((voice_in, 0), (generator, 0));
 	graph.connect((generator, 0), (filter, 0));
@@ -396,8 +399,8 @@ pub fn demo_effect() -> Graph {
 	let filter = graph
 		.add_node("mod:filter", (340.0, 120.0))
 		.expect("filter");
-	let lfo = graph.add_node("lfo", (340.0, 580.0)).expect("lfo");
-	let out = graph.add_node("out:audio", (680.0, 120.0)).expect("out");
+	let lfo = graph.add_node("lfo", (340.0, 530.0)).expect("lfo");
+	let out = graph.add_node("out:audio", (940.0, 120.0)).expect("out");
 
 	graph.connect((input, 0), (filter, 0));
 	graph.connect((filter, 0), (out, 0));
