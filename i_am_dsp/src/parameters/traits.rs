@@ -20,6 +20,15 @@ use crate::{Effect, Generator};
 pub trait Parameters {
 	/// Returns a list of parameters with their current values.
 	fn get_parameters(&self) -> Vec<Parameter>;
+
+	/// How many parameters [`Self::get_parameters`] would return.
+	///
+	/// A caller about to collect the list reserves with this, so the default
+	/// answers by building the list once; an implementation that knows the answer
+	/// says it without one.
+	fn param_count(&self) -> usize {
+		self.get_parameters().len()
+	}
 	/// Sets the value of a parameter, will return false if identifier is not found.
 	///
 	/// Host should call this method to update the value and make sure the value is within the valid range.
@@ -32,6 +41,10 @@ pub trait Parameters {
 	/// contribute one entry per sub-parameter, so indices are *not* the same as the
 	/// struct's field ordinals.
 	fn set_parameter_by_index(&mut self, index: usize, value: SetValue) -> bool {
+		if index >= self.param_count() {
+			return false;
+		}
+
 		let params = self.get_parameters();
 		let Some(param) = params.get(index) else {
 			return false;
@@ -81,6 +94,10 @@ impl Parameters for Complex<f32> {
 		]
 	}
 
+	fn param_count(&self) -> usize {
+		2
+	}
+
 	fn set_parameter(&mut self, identifier: &str, value: SetValue) -> bool {
 		match identifier {
 			"re" => {
@@ -105,6 +122,10 @@ impl Parameters for Complex<f32> {
 }
 
 impl<T: Parameters> Parameters for Vec<T> {
+	fn param_count(&self) -> usize {
+		self.iter().map(Parameters::param_count).sum()
+	}
+
 	fn get_parameters(&self) -> Vec<Parameter> {
 		let mut result = Vec::new();
 		for (i, p) in self.iter().enumerate() {
@@ -276,6 +297,10 @@ impl Parameters for String {
 }
 
 impl<T: Parameters, const N: usize> Parameters for [T; N] {
+	fn param_count(&self) -> usize {
+		self.iter().map(Parameters::param_count).sum()
+	}
+
 	fn get_parameters(&self) -> Vec<Parameter> {
 		let mut result = Vec::new();
 		for (i, p) in self.iter().enumerate() {
@@ -299,6 +324,10 @@ impl<T: Parameters, const N: usize> Parameters for [T; N] {
 }
 
 impl<T: Parameters> Parameters for Option<T> {
+	fn param_count(&self) -> usize {
+		self.as_ref().map_or(0, Parameters::param_count)
+	}
+
 	fn get_parameters(&self) -> Vec<Parameter> {
 		if let Some(p) = self {
 			p.get_parameters()
@@ -372,6 +401,10 @@ pub struct Paramed<T: Parameters> {
 impl<T: Parameters> Parameters for Paramed<T> {
 	fn get_parameters(&self) -> Vec<Parameter> {
 		self.value.get_parameters()
+	}
+
+	fn param_count(&self) -> usize {
+		self.value.param_count()
 	}
 
 	fn set_parameter(&mut self, identifier: &str, value: SetValue) -> bool {

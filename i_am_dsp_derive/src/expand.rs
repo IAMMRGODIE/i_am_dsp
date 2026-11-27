@@ -115,6 +115,11 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 					vec![]
 				}
 
+				fn param_count(&self) -> usize {
+					let _ = self;
+					0
+				}
+
 				fn set_parameter(&mut self, _: &str, _: i_am_dsp::prelude::SetValue) -> bool {
 					false
 				}
@@ -173,6 +178,7 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 	}
 
 	let mut parameter_imply = vec![];
+	let mut count_imply = vec![];
 	let mut setter_imply = vec![];
 	let mut paramters_map_create = vec![];
 	let mut override_imply = vec![];
@@ -180,7 +186,6 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 	// a host keys its automation on. Ids pinned in *other* structs cannot be seen here;
 	// `ParamMap` catches those at run time.
 	let mut pinned_ids: std::collections::HashMap<u32, String> = std::collections::HashMap::new();
-	let field_count = field_configs.len();
 	let mut param_index: usize = 0;
 	for (config, member, field_name, field_type) in field_configs {
 		if config.skip {
@@ -384,6 +389,7 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 					});
 				}
 			}
+			count_imply.push(quote!(1usize));
 			param_index += 1;
 			continue;
 		}
@@ -397,6 +403,7 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 					meta: #meta,
 				});
 			});
+			count_imply.push(quote!(1usize));
 			setter_imply.push(quote! {
 				#param_index => {
 					let owned_value = std::mem::take(&mut value);
@@ -423,6 +430,7 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 						meta: #meta,
 				});
 			});
+			count_imply.push(quote!(1usize));
 			setter_imply.push(quote! {
 				#param_index => {
 					let owned_value = std::mem::take(&mut value);
@@ -504,6 +512,7 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 				});
 				parameters.extend(sub_parameters);
 			});
+			count_imply.push(quote!(i_am_dsp::prelude::Parameters::param_count(&self.#member)));
 			setter_imply.push(quote! {
 				#param_index => {
 					let param_id = &identifier[#sub_head_len..];
@@ -519,6 +528,7 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 					meta: #meta,
 				});
 			});
+			count_imply.push(quote!(1usize));
 			setter_imply.push(quote! {
 				#param_index => {
 					if let i_am_dsp::prelude::SetValue::Bool(value) = &value {
@@ -538,9 +548,16 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 				use i_am_dsp::prelude::Parameters;
 
 				#[allow(dead_code)]
-				let mut parameters = Vec::with_capacity(#field_count);
+				let mut parameters = Vec::with_capacity(self.param_count());
 				#(#parameter_imply)*
 				parameters
+			}
+
+			/// The count the list will have, without building it: a nested level
+			/// answers for its own fields, so a caller can reserve once.
+			fn param_count(&self) -> usize {
+				let _ = self;
+				0usize #(+ #count_imply)*
 			}
 
 			fn stable_id_overrides(&self) -> Vec<(String, u32)> {

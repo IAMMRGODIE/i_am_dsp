@@ -435,3 +435,27 @@ fn a_write_is_read_when_the_map_says_it_happened() {
 	paramed.sync_params_if(true);
 	assert_eq!(paramed.value.a, 0.25, "the block boundary reads everything");
 }
+
+/// The wrappers answer for what they hold without building the list: a vector of
+/// complex numbers holds two parameters each, and a wrapper holds its inner one.
+#[test]
+fn a_count_follows_what_a_wrapper_holds() {
+	use rustfft::num_complex::Complex;
+
+	let one = Complex::new(1.0, 2.0);
+
+	assert_eq!(one.param_count(), 2);
+	assert_eq!(one.get_parameters().len(), 2);
+
+	let many = vec![one; 3];
+
+	assert_eq!(many.param_count(), 6);
+	assert_eq!(many.get_parameters().len(), 6);
+
+	assert_eq!([one; 2].param_count(), 4);
+	assert_eq!(Some(one).param_count(), 2);
+	assert_eq!(None::<Complex<f32>>.param_count(), 0);
+	let paramed = Paramed::new(MyParameters::default());
+
+	assert_eq!(paramed.param_count(), paramed.get_parameters().len());
+}

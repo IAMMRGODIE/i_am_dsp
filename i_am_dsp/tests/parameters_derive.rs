@@ -12,6 +12,79 @@ use i_am_dsp::prelude::{
 };
 use i_am_dsp_derive::Parameters; // derive macro (distinct from the trait of the same name)
 
+/// The count is answered without building the list, and it matches the list:
+/// a nested level adds its own fields, a skipped field adds nothing, an empty
+/// struct adds none.
+#[test]
+fn a_count_matches_the_list_it_promises() {
+	#[derive(Parameters, Default)]
+	struct Leaf {
+		#[range(min = 0.0, max = 1.0)]
+		a: f32,
+		#[range(min = 0.0, max = 1.0)]
+		b: f32,
+		#[allow(dead_code)]
+		#[skip]
+		not_a_parameter: f32,
+	}
+
+	#[derive(Parameters, Default)]
+	struct Pair {
+		#[sub_param]
+		left: Leaf,
+		#[sub_param]
+		right: Leaf,
+		#[range(min = 0.0, max = 1.0)]
+		own: f32,
+	}
+
+	#[derive(Parameters)]
+	struct Nothing {}
+
+	fn matches<T: Parameters>(value: &T) -> usize {
+		let count = value.param_count();
+
+		assert_eq!(count, value.get_parameters().len());
+
+		count
+	}
+
+	assert_eq!(
+		matches(&Leaf::default()),
+		2,
+		"a skipped field is not a parameter"
+	);
+	assert_eq!(
+		matches(&Pair::default()),
+		5,
+		"two nested levels and one field"
+	);
+	assert_eq!(matches(&Nothing {}), 0);
+
+	// The nested count is the child's own answer, not the built list's length.
+	assert_eq!(
+		Pair::default().param_count(),
+		Parameters::param_count(&Pair::default().left)
+			+ Parameters::param_count(&Pair::default().right)
+			+ 1
+	);
+
+	// A hand-written implementation keeps the default, which answers by building.
+	struct Hand;
+
+	impl Parameters for Hand {
+		fn get_parameters(&self) -> Vec<Parameter> {
+			vec![Parameter::new("only", Value::Bool(true))]
+		}
+
+		fn set_parameter(&mut self, _: &str, _: SetValue) -> bool {
+			false
+		}
+	}
+
+	assert_eq!(Hand.param_count(), 1);
+}
+
 fn ids(params: &[Parameter]) -> Vec<&str> {
 	params.iter().map(|p| p.identifier.as_str()).collect()
 }
