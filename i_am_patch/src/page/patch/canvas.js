@@ -692,6 +692,18 @@
       }));
     }
 
+    // A wire drag lights up the ports it could land on. The hints are drawn with
+    // the card they sit on, so a card in front hides the ones behind it: drawn
+    // after every node, a hidden port's ring sat on top of the picture covering
+    // it and promised a drop the pointer could not make.
+    const dragging = drag && drag.kind === "port" ? drag : null;
+    const dragged = dragging ? nodeOf(dragging.id) : null;
+    const dragSignal = dragged
+      ? (dragging.output
+        ? kindOf(dragged.kind).outputs
+        : kindOf(dragged.kind).inputs)[dragging.index].kind
+      : null;
+
     for (const node of patch.nodes) {
       const kind = kindOf(node.kind);
       if (!kind) continue;
@@ -739,6 +751,8 @@
 
       drawPorts(group, kind, w, sy, u);
 
+      if (dragging) drawDragHints(group, node, kind, dragging, dragSignal);
+
       if (selection.size === 1 && selection.has(node.id)) {
         group.appendChild(el("rect", {
           class: "scale-handle", x: w - 14, y: h - 14, width: 12, height: 12, rx: 2,
@@ -776,44 +790,45 @@
         cx: end.x, cy: end.y, r: 4.5, class: "wire-dot",
       }));
 
-      const signal = list[drag.index].kind;
+    }
+  }
 
-      for (const other of patch.nodes) {
-        if (other.id === drag.id) continue;
-        const otherKind = kindOf(other.kind);
-        const ports = drag.output ? otherKind.inputs : otherKind.outputs;
+  /// The rings a wire drag puts on the ports it could land on, and the glow a
+  /// control drag puts around a card that has a parameter.
+  ///
+  /// They are appended inside the card's own group, in the card's own
+  /// coordinates, so painter order does its job: a card drawn after this one
+  /// covers the hint with its picture.
+  function drawDragHints(group, node, kind, drag, signal) {
+    if (node.id === drag.id) return;
 
-        ports.forEach((port, index) => {
-          // A table may land on an oscillator port: the engine reads it through
-          // a table oscillator, and the page has to offer the same pair.
-          const feeds = port.kind === signal
-            || (signal === "wavetable" && port.kind === "osc")
-            || (signal === "osc" && port.kind === "wavetable");
-          if (!feeds) return;
-          const at = portXY(other, port, !drag.output);
-          const hovered = drag.hoverPort && drag.hoverPort.id === other.id &&
-            drag.hoverPort.index === index && drag.hoverPort.output === !drag.output;
+    const ports = drag.output ? kind.inputs : kind.outputs;
 
-          world.appendChild(el("circle", {
-            cx: at.x, cy: at.y, r: hovered ? 8 : 6,
-            class: "port-target" + (hovered ? " hover" : ""),
-          }));
-        });
-      }
+    ports.forEach((port, index) => {
+      // A table may land on an oscillator port: the engine reads it through a
+      // table oscillator, and the page has to offer the same pair.
+      const feeds = port.kind === signal
+        || (signal === "wavetable" && port.kind === "osc")
+        || (signal === "osc" && port.kind === "wavetable");
+      if (!feeds) return;
 
-      // A control drag lands on a knob, so the cards that have one glow.
-      if (drag.control && drag.output) {
-        for (const other of patch.nodes) {
-          if (other.id === drag.id) continue;
-          const otherKind = kindOf(other.kind);
-          if (!otherKind.params || !otherKind.params.length) continue;
-          const { w, h } = size(other);
-          world.appendChild(el("rect", {
-            x: other.x - 3, y: other.y - 3, width: w + 6, height: h + 6,
-            rx: 9, class: "mod-target-hint",
-          }));
-        }
-      }
+      const at = portXY(node, port, !drag.output);
+      const hovered = drag.hoverPort && drag.hoverPort.id === node.id &&
+        drag.hoverPort.index === index && drag.hoverPort.output === !drag.output;
+
+      group.appendChild(el("circle", {
+        cx: at.x - node.x, cy: at.y - node.y, r: hovered ? 8 : 6,
+        class: "port-target" + (hovered ? " hover" : ""),
+      }));
+    });
+
+    // A control drag lands on a knob, so the cards that have one glow.
+    if (drag.control && drag.output && kind.params && kind.params.length) {
+      const { w, h } = size(node);
+
+      group.appendChild(el("rect", {
+        x: -3, y: -3, width: w + 6, height: h + 6, rx: 9, class: "mod-target-hint",
+      }));
     }
   }
 
