@@ -430,6 +430,10 @@ web_plugin!(
   （tooltip）；范围说不清的事——比如滑音能滑多远——就写在那里，而不是让用户自己试出来。
 - **hero**：两边都调用 `IAmCard.hero(kind, values, context)`，产品页只负责把 live 数据
   （scope/spectrum/meter/IR…）放进 context 并轮询。
+- **hero 上的手势也只有一份**：`hero-behaviour.js` 的 `registerHeroBehaviour`，页面只回答「这个控制
+  现在是多少、改它发到哪」（`value`/`set`）。EQ 曾经在产品页另写一份拖动，把整幅 hero 归一到 0..1，
+  而卡片按绘图区的内边距归一——同一个指针在两只页面上落到不同的频率/增益（越靠边差得越多），
+  那份实现已经删掉。**新加手势时先看这里有没有**，不要在页面里再写一遍。
 - **频谱画的是斜的**：`analysis.js` 的 `bandsPath` 给每个频段加 `3 dB × log2(f/1 kHz)`
   （20 Hz −17 dB、1 kHz 0、20 kHz +13 dB）。数值仍是原始 dBFS，只有画法倾斜——音乐本身是
   ~1/f，不倾斜的话一屏高度大半花在人耳几乎不关心的低频上。+3 dB/oct 让粉噪显示成平线；

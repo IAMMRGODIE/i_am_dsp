@@ -578,14 +578,16 @@
           });
         }
         if (section.hero === "eq") {
-          hero.title = "Drag a band: horizontal frequency, vertical gain; wheel changes Q";
+          hero.title = "Drag a band: horizontal frequency, vertical gain; Shift: fine; wheel: Q";
           hero.style.touchAction = "none";
-          hero.addEventListener("pointerdown", eqPointerDown);
-          hero.addEventListener("pointermove", eqPointerMove);
-          hero.addEventListener("pointerup", eqPointerUp);
-          hero.addEventListener("pointercancel", eqPointerUp);
-          hero.addEventListener("wheel", eqWheel, { passive: false });
-          hero.addEventListener("dblclick", eqDoubleClick);
+
+          // The band drag is the shared one, so this page and a patcher card put
+          // the band under the same pointer: the picture's grid is inset and the
+          // shared drag reads the plot's own coordinates.
+          wireHero(hero, "eq", {
+            value: function (id) { return valueOf(id, 0); },
+            set: function (id, value) { setControl(id, value); }
+          });
         }
 
         if (section.hero === "compressor") {

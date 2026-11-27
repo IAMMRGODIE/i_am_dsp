@@ -187,6 +187,9 @@ node tools/preview/preview.mjs patch          # patcher 的实时编辑器
   `heroLabel(x, y, text, style)` 放到 HTML 层，圆点用 `.hero-pip`（只显示）或 `.hero-dot`（可拖），
   空状态用 `.hero-empty`。坐标换成百分比：`left = x/5.2%`、`top = y/1.6%`。
   改 hero 时在 `tools/preview` 的 `compare` 里对一下，卡片和产品页的标签形状要一致。
+- **hero 上的手势只有一份**：`i_am_web_gui/src/page/card/hero-behaviour.js` 的 `registerHeroBehaviour`。
+  页面（产品页和卡片）只给 `value`/`set`；曾经 EQ 在产品页自己写了一份拖动，用整幅 hero 归一到 0..1，
+  和卡片「按绘图区内边距归一」不一致，同一次拖动会落到不同的频率。新加手势别在页面里另写。
 - **产品页的 hero SVG 默认不吃指针**：`kit.css` 里 `.hero svg{pointer-events:none}` 是给纯展示图用的；
   任何可编辑 hero（`editLfo` / 拖点 / 拖 bend）必须在同一处按 `data-hero` 打开
   `pointer-events:auto`，否则曲线能画、鼠标完全没反应。只在 `card.css` 的卡片里测过不算数，

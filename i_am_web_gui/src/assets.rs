@@ -6,7 +6,6 @@ pub(crate) const SCRIPT: &str = concat!(
 	include_str!("page/kit/state.js"),
 	include_str!("page/kit/format.js"),
 	include_str!("page/kit/controls.js"),
-	include_str!("page/kit/eq.js"),
 	include_str!("page/kit/heroes.js"),
 	// What a hero's buttons and gestures mean, shared with the patcher cards.
 	include_str!("page/card/hero-behaviour.js"),
