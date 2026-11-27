@@ -270,3 +270,45 @@ fn a_depth_can_be_set_by_index() {
 	assert!(!graph.set_modulation_depth(9, 0.25));
 	assert!((graph.modulations[0].depth - 0.25).abs() < 1e-6);
 }
+
+/// A logarithmic range that reaches zero is read on the same symmetric curve its
+/// knob draws: half the travel of the gain's 0..4 is 0.28, not 2. A modulation
+/// depth the ring shows at half the knob has to move the sound to the place the
+/// knob would.
+#[test]
+fn a_log_range_that_reaches_zero_uses_the_knob_curve() {
+	let gain = node("mod:gain")
+		.expect("gain")
+		.params
+		.iter()
+		.find(|param| param.name == "gain")
+		.copied()
+		.expect("gain");
+
+	// 1 % of the endpoint is the scale, the way `symlogScale` in the card has it.
+	assert!((gain.normalize(1.0) - 0.7384).abs() < 1e-3, "{}", gain.normalize(1.0));
+	assert!(
+		(gain.denormalize(0.5) - 0.2818).abs() < 1e-3,
+		"{}",
+		gain.denormalize(0.5)
+	);
+	assert!((gain.denormalize(gain.normalize(1.0)) - 1.0).abs() < 1e-3);
+
+	// The ends stay the ends.
+	assert_eq!(gain.normalize(0.0), 0.0);
+	assert!((gain.normalize(4.0) - 1.0).abs() < 1e-6);
+
+	// A range that is purely positive still logs: ten times the minimum is a
+	// tenth of the travel on an eleven-octave cutoff.
+	let cutoff = node("mod:filter")
+		.expect("filter")
+		.params
+		.iter()
+		.find(|param| param.name == "cutoff")
+		.copied()
+		.expect("cutoff");
+
+	assert!((cutoff.normalize(cutoff.min) - 0.0).abs() < 1e-6);
+	assert!((cutoff.normalize(cutoff.max) - 1.0).abs() < 1e-6);
+	assert!((cutoff.normalize(cutoff.min * 10.0) - 0.301).abs() < 1e-3);
+}

@@ -195,10 +195,25 @@ pub struct NodeDesc {
 }
 
 impl ParamDesc {
+	/// The scale of the smooth logarithmic map a range that reaches zero needs:
+	/// 1 % of the larger endpoint.
+	///
+	/// The page's knobs use the same number (`symlogScale` in `base.js`), because
+	/// a modulation depth is read on the knob's own curve: if the two sides put
+	/// half the travel in different places, the ring and the sound disagree.
+	fn symlog_scale(&self) -> f32 {
+		self.min.abs().max(self.max.abs()).max(1e-6) / 100.0
+	}
+
 	/// Where a value sits on this parameter's own curve, 0..1.
 	///
 	/// A logarithmic parameter takes the log of the ratio, so the same step is
-	/// the same musical interval rather than the same number of hertz.
+	/// the same musical interval rather than the same number of hertz. A range
+	/// that reaches zero cannot be logged — a gain of 0 has no ratio — so it takes
+	/// the symmetric log its knob draws. A straight line would put a gain of 1 on
+	/// a 0..4 range at a quarter of the travel, where the knob shows it at three
+	/// quarters: a modulated gain would then move by a different amount than the
+	/// hand that set it.
 	pub fn normalize(&self, value: f32) -> f32 {
 		if self.max <= self.min {
 			return 0.0;
@@ -207,6 +222,16 @@ impl ParamDesc {
 		if self.logarithmic && self.min > 0.0 {
 			((value.max(self.min).ln() - self.min.ln()) / (self.max.ln() - self.min.ln()))
 				.clamp(0.0, 1.0)
+		} else if self.logarithmic {
+			let scale = self.symlog_scale();
+			let low = (self.min / scale).asinh();
+			let high = (self.max / scale).asinh();
+
+			if high > low {
+				(((value / scale).asinh() - low) / (high - low)).clamp(0.0, 1.0)
+			} else {
+				0.0
+			}
 		} else {
 			((value - self.min) / (self.max - self.min)).clamp(0.0, 1.0)
 		}
@@ -222,6 +247,16 @@ impl ParamDesc {
 
 		if self.logarithmic && self.min > 0.0 {
 			self.min * (self.max / self.min).powf(position)
+		} else if self.logarithmic {
+			let scale = self.symlog_scale();
+			let low = (self.min / scale).asinh();
+			let high = (self.max / scale).asinh();
+
+			if high > low {
+				(low + position * (high - low)).sinh() * scale
+			} else {
+				self.min
+			}
 		} else {
 			self.min + (self.max - self.min) * position
 		}

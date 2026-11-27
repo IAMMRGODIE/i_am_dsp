@@ -530,7 +530,12 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   `the_api_answers_everything_the_page_asks_for` 直接读 `i_am_patch::PAGE_JS`，把其中的 `fetch("/…")` 和 `op: "…"`
   抽出来逐条问路由表和 op 分发器。页面多出一个操作而 API 没跟上，这条测试就会红——这是给 agent 用的接口
   不落后于界面的机制。（页面里的 `snapshot({op:"insert"})` 只是撤销标记，不发到服务器，测试把它排除。）
-- 调制的**深度是「整段范围的百分比」**，不是相对当前值：引擎把基值归一化（log 参数按比例），加上
+- 调制的**深度是「整段范围的百分比」**，不是相对当前值：归一化必须和**旋钮画的是同一条曲线**——
+  log 参数（min > 0）用对数；**log 但 min ≤ 0** 的（gain 的 0..4、pan 的 −1..1 之类）用对称对数，
+  比例尺是较大端点的 1%（Rust `ParamDesc::symlog_scale`，JS `base.js` 的 `symlogScale`）。
+  以前引擎对这种参数退化成线性：gain 的 0..4 上「半个行程」= 2.0，而旋钮上 2.0 在 87% 处，
+  于是环画成半圈、声音却跑到别处。
+- 引擎把基值归一化（log 参数按比例），加上
   `depth × unit(源)` 再反归一化，所以 cutoff 的 10–21000 Hz（11 个八度）上 `depth=0.33` 是约 3.6 个八度（×12）。
   旋钮上的环画在同一条归一化轴上，所以「环走多少」和「声音走多少」是一回事。
   源的极性也算进去：envelope / pitch / midi 的值本来就在 0..1，`centered` 和 `frombase` 对它们是**同一个结果**
