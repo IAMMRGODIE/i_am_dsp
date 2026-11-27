@@ -3,6 +3,13 @@
 //!
 //! The constants and the shape of the algorithm follow Rui-727/OTT, an MIT
 //! licensed LV2 reimplementation of the Xfer design.
+//!
+//! One deliberate difference: the low band carries a 2nd-order allpass at the
+//! high split. `LP4 + HP4` is that allpass, so without it the three bands do
+//! not add back up to one; the reference implementation leaves it out, and the
+//! sum stays within 0.02 dB of flat anyway because the low band has almost no
+//! energy where the phase turns. The compensation is there for the sum to be
+//! the allpass a crossover is allowed to be.
 
 use std::sync::atomic::{AtomicI32, Ordering};
 
@@ -117,6 +124,21 @@ impl Biquad {
 		let ([b0, b1, b2], [a1, a2]) = design::high_pass(w0, alpha);
 
 		Self { b0, b1, b2, a1, a2 }
+	}
+
+	/// The allpass that has this lowpass's poles: the numerator is the
+	/// denominator reversed.
+	///
+	/// `LP4 + HP4` is that allpass, so a band that passes the low split has to
+	/// carry it as well, or the three bands do not add back up.
+	fn allpass(&self) -> Self {
+		Self {
+			b0: self.a2,
+			b1: self.a1,
+			b2: 1.0,
+			a1: self.a1,
+			a2: self.a2,
+		}
 	}
 }
 
@@ -233,6 +255,10 @@ pub struct OttCore {
 	hp_low_right: Lr4,
 	lp_mid_right: Lr4,
 	hp_high_right: Lr4,
+	/// The phase the high split adds, which the low band carries.
+	low_allpass: Biquad,
+	low_allpass_left: BiquadState,
+	low_allpass_right: BiquadState,
 	bands: [BandState; 3],
 	alpha_attack: f32,
 	alpha_release: f32,
@@ -260,6 +286,9 @@ impl OttCore {
 			hp_low_right: Lr4::new(Biquad::highpass(XO_LOW, sample_rate)),
 			lp_mid_right: Lr4::new(Biquad::lowpass(XO_HIGH, sample_rate)),
 			hp_high_right: Lr4::new(Biquad::highpass(XO_HIGH, sample_rate)),
+			low_allpass: Biquad::lowpass(XO_HIGH, sample_rate).allpass(),
+			low_allpass_left: BiquadState::default(),
+			low_allpass_right: BiquadState::default(),
 			bands: [BandState::default(); 3],
 			alpha_attack: 0.0,
 			alpha_release: 0.0,
@@ -317,6 +346,8 @@ impl OttCore {
 		self.hp_low_right.reset();
 		self.lp_mid_right.reset();
 		self.hp_high_right.reset();
+		self.low_allpass_left = BiquadState::default();
+		self.low_allpass_right = BiquadState::default();
 
 		let threshold = db_to_lin(self.settings.band_threshold[0]);
 		let threshold_sq = threshold * threshold;
@@ -336,7 +367,9 @@ impl OttCore {
 	#[cfg(test)]
 	pub fn crossover_split(&mut self, input: f32) -> [f32; 3] {
 		let x = flush(input) * self.input_gain_lin;
-		let low = self.lp_low.process(x);
+		let low = self
+			.low_allpass_left
+			.process(self.low_allpass, self.lp_low.process(x));
 		let mid_high = self.hp_low.process(x);
 		let mid = self.lp_mid.process(mid_high);
 		let high = self.hp_high.process(mid_high);
@@ -365,12 +398,18 @@ impl OttCore {
 		let x_left = flush(left) * input_gain;
 		let x_right = flush(right) * input_gain;
 
-		let low_left = self.lp_low.process(x_left);
+		// The low band carries the high split's phase: `LP4 + HP4` is that
+		// allpass, so only a low band that has it adds back up with the other two.
+		let low_left = self
+			.low_allpass_left
+			.process(self.low_allpass, self.lp_low.process(x_left));
 		let mid_high_left = self.hp_low.process(x_left);
 		let mid_left = self.lp_mid.process(mid_high_left);
 		let high_left = self.hp_high.process(mid_high_left);
 
-		let low_right = self.lp_low_right.process(x_right);
+		let low_right = self
+			.low_allpass_right
+			.process(self.low_allpass, self.lp_low_right.process(x_right));
 		let mid_high_right = self.hp_low_right.process(x_right);
 		let mid_right = self.lp_mid_right.process(mid_high_right);
 		let high_right = self.hp_high_right.process(mid_high_right);
@@ -518,5 +557,38 @@ mod moved_tests {
 
 		let ratio = (sum_sq / input_sq).sqrt();
 		assert!(ratio > 0.99 && ratio < 1.01, "{ratio}");
+	}
+
+	/// The three bands add up to what the low split's two halves add up to,
+	/// through the allpass the high split is. That is the compensation: without
+	/// it the low band arrives without the phase the other two carry and the sum
+	/// is not the one allpass.
+	#[test]
+	fn the_split_sums_to_the_allpass() {
+		let mut core = OttCore::new(48_000.0);
+		core.set_settings(OttSettings {
+			input_gain: 0.0,
+			..Default::default()
+		});
+
+		// The reference, built the other way round: LP4 + HP4 at the low split,
+		// then the allpass the high split adds.
+		let mut low = Lr4::new(Biquad::lowpass(XO_LOW, 48_000.0));
+		let mut high = Lr4::new(Biquad::highpass(XO_LOW, 48_000.0));
+		let allpass = Biquad::lowpass(XO_HIGH, 48_000.0).allpass();
+		let mut allpass_state = BiquadState::default();
+
+		for index in 0..2_048 {
+			let impulse = if index == 0 { 1.0 } else { 0.0 };
+			let bands = core.crossover_split(impulse);
+			let sum = bands[0] + bands[1] + bands[2];
+			let reference =
+				allpass_state.process(allpass, low.process(impulse) + high.process(impulse));
+
+			assert!(
+				(sum - reference).abs() < 1e-5,
+				"{index}: {sum} against {reference}"
+			);
+		}
 	}
 }
