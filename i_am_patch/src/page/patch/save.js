@@ -19,6 +19,7 @@
   snapButton.onclick = () => {
     snapToGrid = !snapToGrid;
     paintSnap();
+    saveSnap();
   };
 
   paintSnap();

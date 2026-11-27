@@ -492,13 +492,14 @@
     world.appendChild(label);
   }
 
-  /// Where a tidy graph puts every node: columns by signal-flow depth, rows by
+  /// Where a tidy puts the given nodes: columns by signal-flow depth, rows by
   /// the order the cards already sit in, so a graph that was roughly readable
-  /// stays roughly the shape its author drew.
-  function tidyPlaces() {
-    const byId = new Map(patch.nodes.map((node) => [node.id, node]));
-    const feeding = new Map(patch.nodes.map((node) => [node.id, 0]));
-    const outgoing = new Map(patch.nodes.map((node) => [node.id, []]));
+  /// stays roughly the shape its author drew. Only the wires between the chosen
+  /// nodes count, which is what makes tidying a selection local.
+  function tidyPlaces(nodes) {
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const feeding = new Map(nodes.map((node) => [node.id, 0]));
+    const outgoing = new Map(nodes.map((node) => [node.id, []]));
 
     for (const edge of patch.edges) {
       if (!byId.has(edge.from[0]) || !byId.has(edge.to[0])) continue;
@@ -511,7 +512,7 @@
     // furthest one feeding it, which is the order the signal travels in.
     const level = new Map();
     const waiting = new Map(feeding);
-    const queue = patch.nodes.filter((node) => feeding.get(node.id) === 0).map((node) => node.id);
+    const queue = nodes.filter((node) => feeding.get(node.id) === 0).map((node) => node.id);
 
     for (const id of queue) level.set(id, 0);
 
@@ -528,7 +529,7 @@
 
     // A cycle keeps whatever depth the walk reached. The engine refuses such a
     // graph, so its layout only has to keep the cards apart.
-    for (const node of patch.nodes) {
+    for (const node of nodes) {
       if (level.has(node.id)) continue;
 
       let deepest = 0;
@@ -544,7 +545,7 @@
 
     const columns = new Map();
 
-    for (const node of patch.nodes) {
+    for (const node of nodes) {
       const column = level.get(node.id);
       const list = columns.get(column) || [];
       list.push(node);
@@ -552,15 +553,19 @@
     }
 
     // The row a card keeps is its place in the column order it already had.
+    // The grid starts at the corner the cards already occupied, so tidying a
+    // corner of the canvas does not teleport it to the origin.
     const places = [];
     const gap = 60;
-    let x = 0;
+    const left = Math.min(...nodes.map((node) => node.x));
+    const top = Math.min(...nodes.map((node) => node.y));
+    let x = left;
 
     for (const column of [...columns.keys()].sort((left, right) => left - right)) {
       const list = columns
         .get(column)
         .sort((left, right) => left.y - right.y || left.id - right.id);
-      let y = 0;
+      let y = top;
       let width = 0;
 
       for (const node of list) {
@@ -577,10 +582,13 @@
     return places;
   }
 
-  /// Arranges the whole graph as one undo step: the moves are one edit of the
-  /// patch, not one per card.
+  /// Arranges the selection, or the whole graph when nothing is selected, as
+  /// one undo step: the moves are one edit of the patch, not one per card.
   async function tidy() {
-    const places = tidyPlaces();
+    const chosen = selection.size
+      ? patch.nodes.filter((node) => selection.has(node.id))
+      : patch.nodes;
+    const places = tidyPlaces(chosen);
 
     if (!places.length) return;
 
@@ -598,9 +606,10 @@
     patch = readPatch(await (await fetch("/patch")).json());
     draw();
 
-    // The graph is somewhere else now, so bring it into view: a tidy the hand
-    // cannot see is a tidy that looks like nothing happened.
-    fitView();
+    // A whole graph is somewhere else now, so bring it into view: a tidy the
+    // hand cannot see is a tidy that looks like nothing happened. A selection
+    // stayed where it was, so the view is left alone.
+    if (!selection.size) fitView();
   }
 
   function draw() {

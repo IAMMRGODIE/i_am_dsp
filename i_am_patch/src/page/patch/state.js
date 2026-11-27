@@ -75,7 +75,27 @@
   // The dot pitch of the stage: a card that lands on a line sits where the eye
   // already divides the canvas, and a tidy graph lands on the same lines.
   const GRID = 24;
-  let snapToGrid = true;
+  const SNAP_KEY = "i_am_patch.snap";
+
+  /// Whether a drop snaps to the grid. It is a page setting, so it outlives the
+  /// window without ever reaching the patch.
+  function loadSnap() {
+    try {
+      return localStorage.getItem(SNAP_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  }
+
+  function saveSnap() {
+    try {
+      localStorage.setItem(SNAP_KEY, snapToGrid ? "1" : "0");
+    } catch {
+      // Nothing to keep.
+    }
+  }
+
+  let snapToGrid = loadSnap();
 
   /// One coordinate on the grid, or only whole units when the snap is off or
   /// Alt asks for a free placement.
