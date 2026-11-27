@@ -222,6 +222,7 @@
           label: sourceName(mod.from[0]),
           depth: mod.depth,
           mode: mod.mode === "base" ? "frombase" : "centered",
+          unipolar: isUnipolarSource(mod.from[0]),
         }));
 
       return IAmCard.modulate(control, {

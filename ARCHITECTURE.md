@@ -530,6 +530,12 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   `the_api_answers_everything_the_page_asks_for` 直接读 `i_am_patch::PAGE_JS`，把其中的 `fetch("/…")` 和 `op: "…"`
   抽出来逐条问路由表和 op 分发器。页面多出一个操作而 API 没跟上，这条测试就会红——这是给 agent 用的接口
   不落后于界面的机制。（页面里的 `snapshot({op:"insert"})` 只是撤销标记，不发到服务器，测试把它排除。）
+- 调制的**深度是「整段范围的百分比」**，不是相对当前值：引擎把基值归一化（log 参数按比例），加上
+  `depth × unit(源)` 再反归一化，所以 cutoff 的 10–21000 Hz（11 个八度）上 `depth=0.33` 是约 3.6 个八度（×12）。
+  旋钮上的环画在同一条归一化轴上，所以「环走多少」和「声音走多少」是一回事。
+  源的极性也算进去：envelope / pitch / midi 的值本来就在 0..1，`centered` 和 `frombase` 对它们是**同一个结果**
+  （只往上推），环也只画手上方那一段；LFO / random / table 是双极的，`centered` 才是两侧。
+  默认模式是 `FromBase`（`ModulationMode::default()`），新拖出来的调制只往上走。
 - `map` 是唯一**吃 control 吐 control** 的节点：一个控制输入口、一个控制输出口、没有参数，曲线就是它全部
   的内容（`Point::curve`，点上的 bend 决定这一段怎么弯）。它和「调制」是两件事：调制是把一个控制加到某个
   参数的现有值上，map 是把一个控制按曲线变成另一个控制，所以它可以接在两者之间说清楚「怎么变」。

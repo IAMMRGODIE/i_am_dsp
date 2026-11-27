@@ -99,7 +99,11 @@
         var low = position;
         var high = position;
 
-        if (mode === "frombase" || mode === "from-base" || mode === "start") {
+        // A centered modulation on a unipolar source (an envelope, the pitch
+        // tracker, the MIDI input) only rises: the engine folds its value into
+        // 0..1, so the arc runs from the hand upward rather than both ways.
+        if (mode === "frombase" || mode === "from-base" || mode === "start" ||
+            assignment.unipolar) {
           var end = clamp(position + depth, 0, 1);
           low = Math.min(low, end);
           high = Math.max(high, end);

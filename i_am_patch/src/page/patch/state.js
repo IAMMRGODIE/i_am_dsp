@@ -202,6 +202,17 @@
     }
   }
 
+  /// The sources whose own value never goes below zero. The engine folds a
+  /// centered modulation from one of these into 0..1, so it only ever pushes a
+  /// parameter up; the ring has to draw the same span the sound moves in.
+  const UNIPOLAR_SOURCES = ["envelope", "pitch", "midi"];
+
+  function isUnipolarSource(id) {
+    const source = nodeOf(id);
+
+    return !!source && UNIPOLAR_SOURCES.includes(source.kind);
+  }
+
   function sourceName(id) {
     const source = nodeOf(id);
     const kind = source ? kindOf(source.kind) : null;
