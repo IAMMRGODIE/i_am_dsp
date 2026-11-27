@@ -534,7 +534,10 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   log 参数（min > 0）用对数；**log 但 min ≤ 0** 的（gain 的 0..4、pan 的 −1..1 之类）用对称对数，
   比例尺是较大端点的 1%（Rust `ParamDesc::symlog_scale`，JS `base.js` 的 `symlogScale`）。
   以前引擎对这种参数退化成线性：gain 的 0..4 上「半个行程」= 2.0，而旋钮上 2.0 在 87% 处，
-  于是环画成半圈、声音却跑到别处。
+  于是环画成半圈、声音却跑到别处。patch 和 rack 的引擎各有一份这个映射（`graph/mod.rs`、
+  `i_am_rack/src/engine/render.rs`），两边都必须和页面的 `IAmCard.norm/at` 一致；rack 页面自己的
+  「实时调制预览」（`page/rack/core.js` 的 `liveModulation`）**复算的是引擎那套算术**，所以它也要
+  拿到 `unipolar` 标记，否则环会画成两侧。
 - 引擎把基值归一化（log 参数按比例），加上
   `depth × unit(源)` 再反归一化，所以 cutoff 的 10–21000 Hz（11 个八度）上 `depth=0.33` 是约 3.6 个八度（×12）。
   旋钮上的环画在同一条归一化轴上，所以「环走多少」和「声音走多少」是一回事。

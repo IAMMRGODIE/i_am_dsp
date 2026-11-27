@@ -290,6 +290,10 @@
         color: sourceColor(assignment.source),
         depth: assignment.depth,
         mode: assignment.mode || "centered",
+        // The engine folds a centered assignment from an envelope, the pitch
+        // tracker or the MIDI input into 0..1, so the ring draws one way for
+        // them too.
+        unipolar: unipolar(assignment.source),
         selected: selectedSource !== null
       });
     });

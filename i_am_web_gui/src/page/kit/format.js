@@ -80,11 +80,11 @@
 
     if (spec.log && spec.max > spec.min) {
       return spec.min > 0
-        ? Math.log(value / spec.min) / Math.log(spec.max / spec.min)
+        ? clamp(Math.log(value / spec.min) / Math.log(spec.max / spec.min), 0, 1)
         : symlogNorm(spec, value);
     }
 
-    return (value - spec.min) / (spec.max - spec.min);
+    return clamp((value - spec.min) / (spec.max - spec.min), 0, 1);
   }
 
   function at(spec, position) {

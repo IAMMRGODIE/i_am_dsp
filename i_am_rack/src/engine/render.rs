@@ -558,6 +558,16 @@ impl Engine {
 	}
 }
 
+/// The scale of the smooth logarithmic map a range that reaches zero needs: 1 %
+/// of the larger endpoint.
+///
+/// The page's knobs use the same number (`base.js`'s `symlogScale`): an
+/// assignment depth is read on the knob's own curve, so a gain of 1 on a 0..4
+/// range has to sit at three quarters of the travel on both sides.
+fn symlog_scale(control: &Control) -> f64 {
+	control.min.abs().max(control.max.abs()).max(1e-6) / 100.0
+}
+
 /// Maps a parameter value into 0..1, respecting a logarithmic range.
 pub(super) fn normalize(value: f64, control: &Control) -> f64 {
 	let low = control.min;
@@ -569,6 +579,18 @@ pub(super) fn normalize(value: f64, control: &Control) -> f64 {
 
 	if control.log && low > 0.0 {
 		((value.max(low).ln() - low.ln()) / (high.ln() - low.ln())).clamp(0.0, 1.0)
+	} else if control.log {
+		// A range that reaches zero cannot be logged — a gain of 0 has no ratio —
+		// so it takes the symmetric log its knob draws.
+		let scale = symlog_scale(control);
+		let floor = (low / scale).asinh();
+		let ceiling = (high / scale).asinh();
+
+		if ceiling > floor {
+			(((value / scale).asinh() - floor) / (ceiling - floor)).clamp(0.0, 1.0)
+		} else {
+			0.0
+		}
 	} else {
 		((value - low) / (high - low)).clamp(0.0, 1.0)
 	}
@@ -586,6 +608,16 @@ pub(super) fn denormalize(position: f64, control: &Control) -> f64 {
 
 	if control.log && low > 0.0 {
 		low * (high / low).powf(position)
+	} else if control.log {
+		let scale = symlog_scale(control);
+		let floor = (low / scale).asinh();
+		let ceiling = (high / scale).asinh();
+
+		if ceiling > floor {
+			(floor + position * (ceiling - floor)).sinh() * scale
+		} else {
+			low
+		}
 	} else {
 		low + (high - low) * position
 	}
@@ -607,5 +639,61 @@ pub(super) fn store(map: &ParamMap, identifier: &str, value: f64) {
 		atomic.store(value != 0.0, Ordering::SeqCst);
 	} else {
 		atomic.store(value as f32, Ordering::SeqCst);
+	}
+}
+
+#[cfg(test)]
+mod knob_curve_tests {
+	use super::*;
+
+	fn control(min: f64, max: f64, log: bool) -> Control {
+		Control {
+			id: "gain".to_string(),
+			label: "Gain".to_string(),
+			kind: Kind::Float,
+			unit: "percent",
+			min,
+			max,
+			default: 1.0,
+			log,
+			bipolar: false,
+			step: None,
+			widget: "knob",
+			size: "large",
+			order: None,
+			choices: None,
+			hint: None,
+		}
+	}
+
+	/// A logarithmic range that reaches zero is read on the curve the page's knob
+	/// draws: half the travel of a 0..4 gain is 0.28, not 2. An assignment depth
+	/// the ring shows at half the knob has to move the sound to the same place.
+	#[test]
+	fn a_log_range_that_reaches_zero_uses_the_knob_curve() {
+		let gain = control(0.0, 4.0, true);
+
+		assert!(
+			(normalize(1.0, &gain) - 0.7384).abs() < 1e-3,
+			"{}",
+			normalize(1.0, &gain)
+		);
+		assert!(
+			(denormalize(0.5, &gain) - 0.2818).abs() < 1e-3,
+			"{}",
+			denormalize(0.5, &gain)
+		);
+		assert!((denormalize(normalize(1.0, &gain), &gain) - 1.0).abs() < 1e-3);
+		assert_eq!(normalize(0.0, &gain), 0.0);
+		assert!((normalize(4.0, &gain) - 1.0).abs() < 1e-9);
+
+		// A positive logarithmic range still logs: ten times the minimum is a tenth
+		// of an eleven-octave cutoff.
+		let cutoff = control(10.0, 21_000.0, true);
+		assert!((normalize(100.0, &cutoff) - 0.301).abs() < 1e-3);
+
+		// A linear control is untouched.
+		let linear = control(0.0, 2.0, false);
+		assert!((normalize(1.0, &linear) - 0.5).abs() < 1e-9);
 	}
 }
