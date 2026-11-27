@@ -135,6 +135,7 @@
   async function load() {
     catalog = await (await fetch("/catalog")).json();
     patch = readPatch(await (await fetch("/patch")).json());
+    restoreSizes(patch.nodes);
     refreshWaves(true);
     draw();
   }
@@ -491,6 +492,117 @@
     world.appendChild(label);
   }
 
+  /// Where a tidy graph puts every node: columns by signal-flow depth, rows by
+  /// the order the cards already sit in, so a graph that was roughly readable
+  /// stays roughly the shape its author drew.
+  function tidyPlaces() {
+    const byId = new Map(patch.nodes.map((node) => [node.id, node]));
+    const feeding = new Map(patch.nodes.map((node) => [node.id, 0]));
+    const outgoing = new Map(patch.nodes.map((node) => [node.id, []]));
+
+    for (const edge of patch.edges) {
+      if (!byId.has(edge.from[0]) || !byId.has(edge.to[0])) continue;
+
+      outgoing.get(edge.from[0]).push(edge.to[0]);
+      feeding.set(edge.to[0], feeding.get(edge.to[0]) + 1);
+    }
+
+    // The longest path decides the column: a node sits one to the right of the
+    // furthest one feeding it, which is the order the signal travels in.
+    const level = new Map();
+    const waiting = new Map(feeding);
+    const queue = patch.nodes.filter((node) => feeding.get(node.id) === 0).map((node) => node.id);
+
+    for (const id of queue) level.set(id, 0);
+
+    while (queue.length) {
+      const id = queue.shift();
+
+      for (const next of outgoing.get(id)) {
+        level.set(next, Math.max(level.get(next) ?? 0, level.get(id) + 1));
+        waiting.set(next, waiting.get(next) - 1);
+
+        if (waiting.get(next) === 0) queue.push(next);
+      }
+    }
+
+    // A cycle keeps whatever depth the walk reached. The engine refuses such a
+    // graph, so its layout only has to keep the cards apart.
+    for (const node of patch.nodes) {
+      if (level.has(node.id)) continue;
+
+      let deepest = 0;
+
+      for (const edge of patch.edges) {
+        if (edge.to[0] === node.id && level.has(edge.from[0])) {
+          deepest = Math.max(deepest, level.get(edge.from[0]) + 1);
+        }
+      }
+
+      level.set(node.id, deepest);
+    }
+
+    const columns = new Map();
+
+    for (const node of patch.nodes) {
+      const column = level.get(node.id);
+      const list = columns.get(column) || [];
+      list.push(node);
+      columns.set(column, list);
+    }
+
+    // The row a card keeps is its place in the column order it already had.
+    const places = [];
+    const gap = 60;
+    let x = 0;
+
+    for (const column of [...columns.keys()].sort((left, right) => left - right)) {
+      const list = columns
+        .get(column)
+        .sort((left, right) => left.y - right.y || left.id - right.id);
+      let y = 0;
+      let width = 0;
+
+      for (const node of list) {
+        const card = size(node);
+
+        places.push({ id: node.id, x, y });
+        y += card.h + gap;
+        width = Math.max(width, card.w);
+      }
+
+      x += width + gap;
+    }
+
+    return places;
+  }
+
+  /// Arranges the whole graph as one undo step: the moves are one edit of the
+  /// patch, not one per card.
+  async function tidy() {
+    const places = tidyPlaces();
+
+    if (!places.length) return;
+
+    await snapshot({ op: "tidy" });
+    suspendSnapshot += 1;
+
+    try {
+      for (const place of places) {
+        await op({ op: "move", id: place.id, x: place.x, y: place.y }, false);
+      }
+    } finally {
+      suspendSnapshot -= 1;
+    }
+
+    patch = readPatch(await (await fetch("/patch")).json());
+    draw();
+
+    // The graph is somewhere else now, so bring it into view: a tidy the hand
+    // cannot see is a tidy that looks like nothing happened.
+    fitView();
+  }
+
   function draw() {
     // A context and a history belong to a node; one the graph no longer holds
     // is dropped.
@@ -516,6 +628,12 @@
       transform: `translate(${view.x} ${view.y}) scale(${view.zoom})`,
     });
     svg.appendChild(world);
+
+    // The stage's dots are the grid the cards snap to, so they pan and zoom
+    // with it: a background fixed to the window would promise lines the cards
+    // do not sit on.
+    svg.style.backgroundSize = `${GRID * view.zoom}px ${GRID * view.zoom}px`;
+    svg.style.backgroundPosition = `${view.x}px ${view.y}px`;
 
     drawVoiceBox(world);
 

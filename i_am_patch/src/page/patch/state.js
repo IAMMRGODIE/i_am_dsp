@@ -72,6 +72,54 @@
   // a narrow one can sit side by side at the sizes they need.
   const scales = {};
 
+  // The dot pitch of the stage: a card that lands on a line sits where the eye
+  // already divides the canvas, and a tidy graph lands on the same lines.
+  const GRID = 24;
+  let snapToGrid = true;
+
+  /// One coordinate on the grid, or only whole units when the snap is off or
+  /// Alt asks for a free placement.
+  function snapValue(value, free) {
+    return snapToGrid && !free ? Math.round(value / GRID) * GRID : Math.round(value);
+  }
+
+  const SIZES_KEY = "i_am_patch.sizes";
+
+  /// What a stored size belongs to: the same nodes with the same kinds. A patch
+  /// that reuses their ids for something else gets the default sizes instead.
+  function graphSignature(nodes) {
+    return nodes.map((node) => node.id + ":" + node.kind).sort().join(",");
+  }
+
+  /// A card's size is a page affordance, not part of the patch, so it lives
+  /// beside the window rather than in the text the host saves.
+  function restoreSizes(nodes) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SIZES_KEY) || "null");
+
+      if (!saved || saved.signature !== graphSignature(nodes) || !saved.scales) return;
+
+      for (const [id, size] of Object.entries(saved.scales)) {
+        if (size && typeof size.x === "number" && typeof size.y === "number") {
+          scales[id] = { x: size.x, y: size.y };
+        }
+      }
+    } catch {
+      // A window with no storage keeps the default sizes.
+    }
+  }
+
+  function saveSizes() {
+    try {
+      localStorage.setItem(
+        SIZES_KEY,
+        JSON.stringify({ signature: graphSignature(patch.nodes), scales }),
+      );
+    } catch {
+      // Nothing to keep.
+    }
+  }
+
   const cards = {};
   const pagesOf = {};
 

@@ -7,6 +7,26 @@
   document.getElementById("zoom-fit").onclick = fitView;
   updateHistory();
 
+  // The snap is a page setting, like a card's size: it decides where a drop
+  // lands, not what the patch holds.
+  const snapButton = document.getElementById("snap");
+
+  function paintSnap() {
+    snapButton.classList.toggle("on", snapToGrid);
+    snapButton.setAttribute("aria-pressed", snapToGrid ? "true" : "false");
+  }
+
+  snapButton.onclick = () => {
+    snapToGrid = !snapToGrid;
+    paintSnap();
+  };
+
+  paintSnap();
+
+  document.getElementById("tidy").onclick = () => {
+    tidy().catch((error) => showStatus("the graph did not tidy: " + error));
+  };
+
   /// The patch file's name: the moment in the local zone, so two saves are two files.
   function patchName() {
     const now = new Date();

@@ -131,16 +131,25 @@
       if (drag.start.length > 1) {
         const dx = point.x - drag.origin.x;
         const dy = point.y - drag.origin.y;
+        // A whole selection moves as one: the card under the hand snaps, and
+        // every other card keeps the offset it had, so a dragged group stays
+        // the shape it was.
+        const anchor = drag.start.find((item) => item.id === drag.id) || drag.start[0];
+        const target = {
+          x: snapValue(anchor.x + dx, event.altKey),
+          y: snapValue(anchor.y + dy, event.altKey),
+        };
+        const shift = { x: target.x - anchor.x, y: target.y - anchor.y };
 
         for (const item of drag.start) {
           const node = nodeOf(item.id);
-          node.x = Math.round(item.x + dx);
-          node.y = Math.round(item.y + dy);
+          node.x = Math.round(item.x + shift.x);
+          node.y = Math.round(item.y + shift.y);
         }
       } else {
         const node = nodeOf(drag.id);
-        node.x = Math.round(point.x - drag.dx);
-        node.y = Math.round(point.y - drag.dy);
+        node.x = snapValue(point.x - drag.dx, event.altKey);
+        node.y = snapValue(point.y - drag.dy, event.altKey);
       }
 
       draw();
@@ -157,9 +166,18 @@
       draw();
     } else if (drag.kind === "scale") {
       const point = toWorld(event);
-      const sx = Math.max(0.1, drag.start.x * (1 + (point.x - drag.from.x) / 160));
-      const sy = Math.max(0.1, drag.start.y * (1 + (point.y - drag.from.y) / 120));
-      scales[drag.id] = { x: sx, y: sy };
+      const fx = 1 + (point.x - drag.from.x) / 160;
+      const fy = 1 + (point.y - drag.from.y) / 120;
+      // The face is drawn at its own proportions, so stretching one axis
+      // squashes its text and its picture. The handle therefore keeps the ratio
+      // and takes the axis the hand moved further; Shift asks for both.
+      const free = event.shiftKey;
+      const uniform = Math.abs(fx - 1) >= Math.abs(fy - 1) ? fx : fy;
+
+      scales[drag.id] = {
+        x: Math.max(0.1, drag.start.x * (free ? fx : uniform)),
+        y: Math.max(0.1, drag.start.y * (free ? fy : uniform)),
+      };
       draw();
     } else if (drag.kind === "pan") {
       view.x = drag.vx + (event.clientX - drag.x);
@@ -256,7 +274,9 @@
       const node = nodeOf(drag.id);
       op({ op: "param", id: node.id, key: drag.key, value: node.params[drag.key] });
     } else if (drag.kind === "scale") {
-      // The scale is a page affordance, not part of the patch.
+      // The scale is a page affordance, not part of the patch: it stays with
+      // the window, and the graph is not told about it.
+      saveSizes();
     } else if (drag.kind === "port" && drag.control && drag.output) {
       // A control wire ends either on a parameter, which is a modulation, or
       // on a control input port, which is a node that maps the signal. The

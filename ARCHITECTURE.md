@@ -513,6 +513,12 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   editors → products → canvas → menus → live → drag → view → save），由 `i_am_patch::PAGE_JS` 的 `concat!`
   按这个顺序拼起来。顺序是语义的一部分：函数声明会提升，`const` 不会，最后一份（save.js）才是启动。
   加一份新文件必须同时改那个列表，否则页面上是一半的脚本。
+- **摆放是页面的事**：拖卡片吸附 24px 网格（默认开，按住 Alt 临时自由——网格点也跟着视图平移缩放，
+  所以「吸附」和眼睛看到的线是同一条），右下角手柄等比缩放（Shift 才单独拉伸两轴；
+  卡片比例是排版的一部分，拉扁一个字会变形）。尺寸按图的签名存在 `localStorage` 的 `i_am_patch.sizes`，
+  不进 patch 文本、不动存档格式，换一张图就自动回到默认尺寸。
+  **Tidy** 按信号流的最长路径分层：列 = 层、行 = 卡片原来的上下顺序，列宽取该层最宽的卡；
+  整批 `move` 只记一次撤销，整理完自动 Fit。
 - **页面能做的，API 必须都能做**：`i_am_patch_product/src/web/tests.rs` 的
   `the_api_answers_everything_the_page_asks_for` 直接读 `i_am_patch::PAGE_JS`，把其中的 `fetch("/…")` 和 `op: "…"`
   抽出来逐条问路由表和 op 分发器。页面多出一个操作而 API 没跟上，这条测试就会红——这是给 agent 用的接口
