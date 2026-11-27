@@ -474,22 +474,31 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 			parameter_imply.push(quote! {
 				let mut sub_parameters = i_am_dsp::prelude::Parameters::get_parameters(&self.#member);
 				sub_parameters.iter_mut().for_each(|p| {
-					p.identifier = format!("{}{}", #sub_head, p.identifier);
+					// The level's name goes in front of the identifier it already owns, and
+					// the display name is built in one pass: formatting a new identifier and
+					// a new name per child was three Strings per nested parameter, which is
+					// most of what collecting a long list of them costs.
+					p.identifier.insert_str(0, #sub_head);
+
 					// A host reads a nested parameter by name, so the level that contains it names
 					// it: a `Beats` field under a `Tempo` sub-parameter shows as `Tempo Beats`.
 					// A level that declares nothing contributes its field name.
-					let child = match &p.meta.display_name {
-						Some(child) => child.clone(),
-						None => p.identifier.rsplit('.').next().unwrap_or_default().into(),
-					};
+					//
 					// A level that names itself with an empty display contributes no word, so a
 					// sub-parameter can sit flat under its product (Oscillator > Bend) instead of
 					// carrying its internal field name (Oscillator Freq Gen Bend).
-					let joined = if #display_prefix.is_empty() {
-						child.into_owned()
-					} else {
-						format!("{} {}", #display_prefix, child)
-					};
+					let mut joined = String::with_capacity(#display_prefix.len() + 1 + 24);
+
+					if !#display_prefix.is_empty() {
+						joined.push_str(#display_prefix);
+						joined.push(' ');
+					}
+
+					match &p.meta.display_name {
+						Some(child) => joined.push_str(child),
+						None => joined.push_str(p.identifier.rsplit('.').next().unwrap_or_default()),
+					}
+
 					p.meta.display_name = Some(joined.into());
 					#inherit_layout
 				});
