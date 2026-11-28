@@ -18,7 +18,9 @@ fn note_event(note: usize) -> NoteEvent {
 fn a_sidechain_wire_reaches_the_module_behind_it() {
 	let mut graph = Graph::new();
 	let input = graph.add_node("input:audio", (0.0, 0.0)).expect("in");
-	let key = graph.add_node("input:sidechain", (0.0, 100.0)).expect("key");
+	let key = graph
+		.add_node("input:sidechain", (0.0, 100.0))
+		.expect("key");
 	let ring = graph.add_node("mod:ring_mod", (100.0, 0.0)).expect("ring");
 	let out = graph.add_node("out:audio", (200.0, 0.0)).expect("out");
 
@@ -35,13 +37,17 @@ fn a_sidechain_wire_reaches_the_module_behind_it() {
 
 		engine.process_with_sidechain(&frames, sidechain, &[], &mut out);
 
-		out.iter().fold(0.0f32, |peak, frame| peak.max(frame[0].abs()))
+		out.iter()
+			.fold(0.0f32, |peak, frame| peak.max(frame[0].abs()))
 	};
 
 	let silent = rendered(&vec![[0.0f32; 2]; BLOCK]);
 	let keyed = rendered(&vec![[0.5f32; 2]; BLOCK]);
 
-	assert!(keyed > 0.1, "the key never reached the second input: {keyed}");
+	assert!(
+		keyed > 0.1,
+		"the key never reached the second input: {keyed}"
+	);
 	assert!(silent < 0.01, "a silent key still sounded: {silent}");
 }
 

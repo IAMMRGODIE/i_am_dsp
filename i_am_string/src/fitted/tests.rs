@@ -125,9 +125,7 @@ fn frequency_of(samples: &[f32], rate: f32) -> f32 {
 	}
 
 	match (first, last) {
-		(Some(first), Some(last)) if crossings > 1.0 => {
-			(crossings - 1.0) * rate / (last - first)
-		}
+		(Some(first), Some(last)) if crossings > 1.0 => (crossings - 1.0) * rate / (last - first),
 		_ => 0.0,
 	}
 }
@@ -224,8 +222,7 @@ fn coupling_takes_the_decay_of_the_note_it_came_from() {
 	);
 	assert_eq!(stretch.left[0].level, 1.0, "stretching moved the level");
 
-	let mut coupled =
-		Voice::start_sliding(&table, 69, 1.0, 0.8, rate, true, slide(Glide::Couple));
+	let mut coupled = Voice::start_sliding(&table, 69, 1.0, 0.8, rate, true, slide(Glide::Couple));
 	assert!(
 		(coupled.left[0].decay - decay(0.2)).abs() < 1e-9,
 		"coupling did not start on the other note's decay"

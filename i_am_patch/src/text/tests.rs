@@ -62,7 +62,9 @@ fn a_note_round_trips_through_the_text() {
 		"a node and its note are two lines: {text}"
 	);
 	assert_eq!(
-		text.lines().filter(|line| line.starts_with("text ")).count(),
+		text.lines()
+			.filter(|line| line.starts_with("text "))
+			.count(),
 		1,
 		"the note broke into more than one line: {text}"
 	);
@@ -148,8 +150,7 @@ fn a_scripted_effect_keeps_its_script_in_the_text() {
 		.add_node("mod:script_mapper", (0.0, 0.0))
 		.expect("a mapper");
 	let slots = crate::Slots::default();
-	let Some(crate::ScriptSlot::Mapper(worker)) =
-		slots.script_slot(node.0, "mod:script_mapper")
+	let Some(crate::ScriptSlot::Mapper(worker)) = slots.script_slot(node.0, "mod:script_mapper")
 	else {
 		panic!("the mapper's worker");
 	};
@@ -163,8 +164,7 @@ fn a_scripted_effect_keeps_its_script_in_the_text() {
 	let back = crate::Slots::default();
 	from_text_with_slots(&text, &back).expect("the text parses");
 
-	let Some(crate::ScriptSlot::Mapper(worker)) =
-		back.script_slot(node.0, "mod:script_mapper")
+	let Some(crate::ScriptSlot::Mapper(worker)) = back.script_slot(node.0, "mod:script_mapper")
 	else {
 		panic!("the mapper's worker");
 	};

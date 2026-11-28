@@ -1,8 +1,8 @@
 //! What the node builders do to the sound: the voices, the sources and the meters.
 
-use super::*;
 use super::oscillator::{ShapeTable, VoiceOsc};
 use super::table::{WarpedTable, apply_params};
+use super::*;
 
 #[cfg(test)]
 mod voice_tests {

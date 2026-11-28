@@ -1,7 +1,7 @@
 //! The envelope node.
 
-use super::*;
 use super::table::write_param;
+use super::*;
 
 /// The envelope that turns an oscillator and the block's notes into audio.
 pub(super) struct AdsrNode {

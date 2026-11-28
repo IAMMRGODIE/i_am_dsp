@@ -15,11 +15,7 @@ fn the_catalog_ports_match_what_the_products_declare() {
 	fn check<T: i_am_plugin::Plugin>(id: &str) {
 		let io = crate::catalog::module_io(id);
 
-		assert_eq!(
-			io.audio_inputs,
-			T::INPUT_PORTS.len(),
-			"{id}: audio inputs"
-		);
+		assert_eq!(io.audio_inputs, T::INPUT_PORTS.len(), "{id}: audio inputs");
 		assert_eq!(
 			io.notes,
 			!T::INPUT_MIDI_PORTS.is_empty(),

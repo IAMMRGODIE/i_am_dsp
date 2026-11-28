@@ -39,8 +39,7 @@ fn a_new_voice_takes_the_parameter_the_hand_moved() {
 		.find(|node| node.kind.id == "synth:additive")
 		.map(|node| node.id)
 		.expect("the voice patch has a generator");
-	let mut poly =
-		super::Poly::new_with(&graph, 48_000, &crate::Slots::default()).expect("plays");
+	let mut poly = super::Poly::new_with(&graph, 48_000, &crate::Slots::default()).expect("plays");
 
 	let loud = play(&mut poly, 60);
 

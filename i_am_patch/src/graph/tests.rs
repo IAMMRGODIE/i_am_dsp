@@ -286,7 +286,11 @@ fn a_log_range_that_reaches_zero_uses_the_knob_curve() {
 		.expect("gain");
 
 	// 1 % of the endpoint is the scale, the way `symlogScale` in the card has it.
-	assert!((gain.normalize(1.0) - 0.7384).abs() < 1e-3, "{}", gain.normalize(1.0));
+	assert!(
+		(gain.normalize(1.0) - 0.7384).abs() < 1e-3,
+		"{}",
+		gain.normalize(1.0)
+	);
 	assert!(
 		(gain.denormalize(0.5) - 0.2818).abs() < 1e-3,
 		"{}",

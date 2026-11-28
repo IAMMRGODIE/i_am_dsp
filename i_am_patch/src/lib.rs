@@ -237,9 +237,7 @@ pub struct Slots {
 	effect_scripts: std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<u32, ScriptSlot>>>,
 	/// The spectral dynamics curves, one node each.
 	spectral: std::sync::Arc<
-		std::sync::Mutex<
-			std::collections::BTreeMap<u32, i_am_effects::SpectralDynamicsHandle>,
-		>,
+		std::sync::Mutex<std::collections::BTreeMap<u32, i_am_effects::SpectralDynamicsHandle>>,
 	>,
 	/// The host's macro values, read by the `macro` nodes.
 	macros: Macros,
@@ -359,11 +357,21 @@ impl ScriptSlot {
 			Self::Synth(handle) => handle.state_json(),
 			Self::Mapper(worker) => {
 				let status = worker.status();
-				script_json(worker.source(), status.error, status.applied, &worker.curve())
+				script_json(
+					worker.source(),
+					status.error,
+					status.applied,
+					&worker.curve(),
+				)
 			}
 			Self::Distortion(worker) => {
 				let status = worker.status();
-				script_json(worker.source(), status.error, status.applied, &worker.curve())
+				script_json(
+					worker.source(),
+					status.error,
+					status.applied,
+					&worker.curve(),
+				)
 			}
 		}
 	}
@@ -518,10 +526,7 @@ impl Slots {
 	/// A node keeps its id when its kind changes, so a handle of the other shape is
 	/// replaced rather than answered for a node that no longer has one.
 	pub fn ott(&self, node: u32) -> std::sync::Arc<i_am_dsp::prelude::OttMeters> {
-		let mut bands = self
-			.bands
-			.lock()
-			.unwrap_or_else(|error| error.into_inner());
+		let mut bands = self.bands.lock().unwrap_or_else(|error| error.into_inner());
 
 		if let Some(BandMeter::Ott(meters)) = bands.get(&node) {
 			return meters.clone();
@@ -559,10 +564,7 @@ impl Slots {
 
 	/// The vocoder meters of one node: the handle its effect is built with.
 	pub fn vocoder(&self, node: u32) -> std::sync::Arc<i_am_dsp::prelude::VocoderMeters> {
-		let mut bands = self
-			.bands
-			.lock()
-			.unwrap_or_else(|error| error.into_inner());
+		let mut bands = self.bands.lock().unwrap_or_else(|error| error.into_inner());
 
 		if let Some(BandMeter::Vocoder(meters)) = bands.get(&node) {
 			return meters.clone();

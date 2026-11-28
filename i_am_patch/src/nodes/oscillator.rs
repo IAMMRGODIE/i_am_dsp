@@ -1,7 +1,7 @@
 //! The oscillators the constructors build, and the tables that feed them.
 
-use super::*;
 use super::table::build_table;
+use super::*;
 
 /// The oscillator a modulation node builds: two tables and a mode.
 pub(crate) struct VoiceOsc {

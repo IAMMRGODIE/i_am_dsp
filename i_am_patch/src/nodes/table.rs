@@ -217,7 +217,11 @@ pub(super) struct WarpNode {
 }
 
 impl WarpNode {
-	pub(super) fn new(mode: WarpMode, name: &'static str, params: &BTreeMap<&'static str, f32>) -> Self {
+	pub(super) fn new(
+		mode: WarpMode,
+		name: &'static str,
+		params: &BTreeMap<&'static str, f32>,
+	) -> Self {
 		Self {
 			mode,
 			param: name,
