@@ -522,6 +522,12 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   `web::route` 那一套路由（页面资源 + `/catalog` `/patch` `/text` `/op` 与全部素材槽），并在后台用
   `shared::Body` 按实时速率跑图，所以 `/scope` `/amp` `/pitch` 有数据。agent 驱动它等于驱动宿主里的
   同一个接口；`tools/preview` 的 `patch` 模式也走它。
+  参数是 `[port] [--patch file]`：带上 `--patch` 就从别人存的图开始，而不是固定跑 demo。
+  - `GET /api` 是**给 agent 的索引**：路由表、op 列表和文本语法一次返回。表在 `web/mod.rs` 的
+    `API_ROUTES`；`the_api_lists_what_the_page_uses` 保证「页面用到的每条路由都在表里」和
+    「表里每条 GET 都真的有人答」，否则索引会慢慢变成谎言。
+  - `GET /render?seconds=2&note=57` 把当前图**离线渲染成 wav**。agent 听不到，这是它唯一的耳朵：
+    generator 图要给一个音符才响（默认 57，A3），effect 图没有输入，渲出来就是静音。
 - **页面脚本是一个 IIFE，按段拆在 `i_am_patch/src/page/patch/`**（state → sources → heroes → cards →
   editors → products → canvas → menus → live → drag → view → save），由 `i_am_patch::PAGE_JS` 的 `concat!`
   按这个顺序拼起来。顺序是语义的一部分：函数声明会提升，`const` 不会，最后一份（save.js）才是启动。

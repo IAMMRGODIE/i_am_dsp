@@ -205,16 +205,17 @@ pub fn load_from_file<const CHANNELS: usize>(
 	load_from_binary(file)
 }
 
-/// Save PCM data to a WAV file.
+/// The WAV bytes for PCM data: what [`save_pcm_data`] writes, without a file.
+///
+/// Written out by hand because the workspace reads every format through
+/// symphonia, which has no encoder: a float file is format 3, and the header
+/// then carries a `fact` chunk with its frame count -- a reader that took the
+/// samples for PCM would resample noise.
 ///
 /// # Panics
 ///
 /// Panics if pcm_data is empty.
-pub fn save_pcm_data(
-	path: impl AsRef<Path>,
-	pcm_data: &[Vec<f32>],
-	sample_rate: usize,
-) -> Result<(), std::io::Error> {
+pub fn encode_wav(pcm_data: &[Vec<f32>], sample_rate: usize) -> Vec<u8> {
 	assert!(!pcm_data.is_empty(), "PCM data must not be empty");
 
 	let channels = pcm_data.len();
@@ -222,10 +223,6 @@ pub fn save_pcm_data(
 	let block_align = (channels * 4) as u16;
 	let data_len = frames * block_align as usize;
 
-	// Written out by hand because the workspace reads every format through
-	// symphonia, which has no encoder: a float file is format 3, and the header
-	// then carries a `fact` chunk with its frame count -- a reader that took the
-	// samples for PCM would resample noise.
 	let mut bytes = Vec::with_capacity(56 + data_len);
 
 	bytes.extend_from_slice(b"RIFF");
@@ -250,5 +247,18 @@ pub fn save_pcm_data(
 		}
 	}
 
-	std::fs::write(path, bytes)
+	bytes
+}
+
+/// Save PCM data to a WAV file.
+///
+/// # Panics
+///
+/// Panics if pcm_data is empty.
+pub fn save_pcm_data(
+	path: impl AsRef<Path>,
+	pcm_data: &[Vec<f32>],
+	sample_rate: usize,
+) -> Result<(), std::io::Error> {
+	std::fs::write(path, encode_wav(pcm_data, sample_rate))
 }

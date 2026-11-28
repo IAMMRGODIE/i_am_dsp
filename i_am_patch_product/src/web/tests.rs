@@ -492,6 +492,54 @@ fn a_node_with_a_fitted_sample_plays() {
 	assert!(peak > 1e-4, "the fitted node was silent: {peak}");
 }
 
+/// An agent has never seen the page: the index at `/api` is what tells it that a
+/// route exists at all. So every route the page calls has to be listed there, and
+/// every GET it lists has to be answered -- an index that lies is worse than none.
+#[test]
+fn the_api_lists_what_the_page_uses() {
+	let page = i_am_patch::PAGE_JS;
+	let mut asked: Vec<&str> = Vec::new();
+
+	for marker in ["fetch(\"", "fetch(`"] {
+		for (index, _) in page.match_indices(marker) {
+			let rest = &page[index + marker.len()..];
+			let end = rest.find(['"', '`', '?', '$']).unwrap_or(0);
+			let path = &rest[..end];
+
+			if path.starts_with('/') && path.len() > 1 {
+				asked.push(path);
+			}
+		}
+	}
+
+	for path in &asked {
+		assert!(
+			API_ROUTES.iter().any(|(_, listed, _)| listed == path),
+			"the page calls {path}, which the API index does not list"
+		);
+	}
+
+	let shared = PatcherShared::default();
+
+	for (method, path, _) in API_ROUTES {
+		if !method.contains("GET") {
+			continue;
+		}
+
+		let request = ProtocolRequest {
+			method: "GET",
+			path,
+			query: None,
+			body: &[],
+		};
+
+		assert!(
+			route(&request, &shared).is_some(),
+			"{path} is in the index but nothing answers it"
+		);
+	}
+}
+
 /// A step taken back is a change to the patch, so it is the API's: an agent that
 /// edited a graph has to be able to put it back the way a person can. What the
 /// page keeps is only *where* a step begins.

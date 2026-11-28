@@ -30,13 +30,40 @@ const PAGE_CSS: &str = concat!(
 const DEMO: &str = include_str!("../../i_am_patch/patches/demo.patch");
 
 fn main() {
-	let port: u16 = std::env::args()
-		.nth(1)
-		.and_then(|value| value.parse().ok())
-		.unwrap_or(0);
+	// [port] [--patch file]: the port first, as it always was, and a graph to
+	// open on, so an agent can start from a patch a person saved instead of the
+	// demo it has to explain to itself first.
+	let mut port = 0u16;
+	let mut patch: Option<String> = None;
+	let mut args = std::env::args().skip(1);
+
+	while let Some(arg) = args.next() {
+		match arg.as_str() {
+			"--patch" => patch = args.next(),
+			other => {
+				if let Ok(value) = other.parse() {
+					port = value;
+				}
+			}
+		}
+	}
 
 	let shared = Arc::new(PatcherShared::default());
-	shared.set_text(DEMO);
+
+	match &patch {
+		Some(path) => {
+			let text =
+				std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{path}: {error}"));
+
+			if !shared.set_text(&text) {
+				eprintln!("{path}: the graph did not parse; opening the demo instead");
+				shared.set_text(DEMO);
+			}
+		}
+		None => {
+			shared.set_text(DEMO);
+		}
+	}
 
 	// The graph runs, in real time, whether or not anyone is listening: the
 	// scopes, the meters and the control taps are what an agent reads to check
