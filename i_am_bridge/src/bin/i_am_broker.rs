@@ -89,7 +89,7 @@ impl From<Gate> for Mode {
 
 fn main() {
 	let cli = Cli::parse();
-	let token = cli.token.unwrap_or_else(|| format!("{:08x}", seed()));
+	let token = cli.token.unwrap_or_else(token);
 	let address = format!("127.0.0.1:{}", cli.port);
 
 	match cli.command {
@@ -192,13 +192,40 @@ fn connect(address: &str, token: &str) -> AgentLink {
 	})
 }
 
-/// Something that looks like a token and does not need a random number crate.
-fn seed() -> u64 {
+/// A token nobody can guess from the clock, without a random-number crate.
+///
+/// The obvious source -- nanoseconds since the epoch -- is a counter, not a
+/// secret: two brokers started a minute apart share ten of the sixteen hex
+/// digits, and the leading ones encode the year. Anyone who knows roughly when
+/// one was started can walk the rest. `RandomState` is seeded by the operating
+/// system, so hashing the clock through it costs one call and buys the entropy
+/// the token is supposed to have.
+fn token() -> String {
+	use std::collections::hash_map::RandomState;
+	use std::hash::BuildHasher;
 	use std::time::{SystemTime, UNIX_EPOCH};
 
-	SystemTime::now()
+	let now = SystemTime::now()
 		.duration_since(UNIX_EPOCH)
-		.map(|elapsed| elapsed.as_nanos() as u64)
-		.unwrap_or(0)
-		^ u64::from(std::process::id())
+		.map(|elapsed| elapsed.as_nanos())
+		.unwrap_or(0);
+
+	format!(
+		"{:016x}",
+		RandomState::new().hash_one((now, std::process::id()))
+	)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::token;
+
+	#[test]
+	fn two_brokers_get_tokens_that_do_not_look_alike() {
+		let first = token();
+		let second = token();
+
+		assert_eq!(first.len(), 16, "a token is sixteen hex digits: {first}");
+		assert_ne!(first, second, "the clock alone would hand out twins");
+	}
 }
