@@ -64,6 +64,20 @@
     }
   }
 
+  // A constructor's sampled cycle is what the envelope's Shape hero draws, and a
+  // knob on that constructor changes the answer. During a drag the pointer moves
+  // faster than the fetch, so the ask waits until it stops for a moment.
+  let waveTimer = 0;
+
+  function scheduleWaves() {
+    if (waveTimer) clearTimeout(waveTimer);
+
+    waveTimer = setTimeout(() => {
+      waveTimer = 0;
+      refreshWaves();
+    }, 120);
+  }
+
   /// Heroes that draw another node (an envelope's source, a warp's table) follow
   /// a structural edit too: rewiring changes what they should show.
   function repaintHeroes() {
@@ -74,6 +88,12 @@
 
   function postParam(node, key, value) {
     repaintDependents(node);
+
+    // The envelope's Shape hero draws the constructor feeding it: that node's
+    // sampled cycle is stale the moment one of its knobs moves.
+    const edited = patch.nodes.find((candidate) => candidate.id === node);
+
+    if (edited && /^(table|osc|warp):/.test(edited.kind)) scheduleWaves();
 
     return queued(() =>
       fetch("/op", {

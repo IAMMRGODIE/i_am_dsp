@@ -491,9 +491,9 @@
           const edge = patch.edges.find(
             (candidate) => candidate.to[0] === node.id && candidate.to[1] === 1,
           );
-          const upstream = edge ? nodeOf(edge.from[0]) : null;
-
-          return upstream ? { kind: upstream.kind, params: upstream.params || {} } : null;
+          // The whole node, not two fields: the hero asks `/wave` for that node's
+          // own sampled cycle, and it needs the id to find the answer.
+          return edge ? nodeOf(edge.from[0]) : null;
         },
       });
 
