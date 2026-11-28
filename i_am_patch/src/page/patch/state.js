@@ -74,7 +74,18 @@
 
   // The dot pitch of the stage: a card that lands on a line sits where the eye
   // already divides the canvas, and a tidy graph lands on the same lines.
-  const GRID = 24;
+  //
+  // Twenty, not twenty-four. Every card's width divides by twenty -- 260, 280,
+  // 300, 340 for the compact ones, 600 and 640 for the sources, and every face
+  // the catalog ships, 360 to 820 -- while twenty-four fits almost none of them,
+  // 600 being the only width that happens to divide. So
+  // a card placed on a line ends on one too, and the next card beside it starts
+  // on a line. Twenty-four could not do that, which is why the graph the page
+  // ships, whose columns are 340 apart, came off the grid the moment a card was
+  // dragged. Heights often end in ten (330, 430), so stacking two cards by hand
+  // still lands half a cell off; nothing a grid can fix, and the tidy steps in
+  // whole cells for that reason.
+  const GRID = 20;
   const SNAP_KEY = "i_am_patch.snap";
 
   /// Whether a drop snaps to the grid. It is a page setting, so it outlives the

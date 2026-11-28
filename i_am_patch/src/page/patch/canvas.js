@@ -299,7 +299,7 @@
     try {
       for (const item of clipboard.nodes) {
         const added = await op(
-          { op: "add", kind: item.kind, x: item.x + 24, y: item.y + 24 },
+          { op: "add", kind: item.kind, x: item.x + GRID, y: item.y + GRID },
           false,
         );
         const id = added && added.id;
@@ -559,10 +559,18 @@
     // The row a card keeps is its place in the column order it already had.
     // The grid starts at the corner the cards already occupied, so tidying a
     // corner of the canvas does not teleport it to the origin.
+    //
+    // A step is whole cells, not a width: a card that is not a multiple of the
+    // grid -- one scaled by hand, or a face whose height ends in ten -- would
+    // otherwise push the column beside it off the line, and a tidy exists to put
+    // things back on it. The corner snaps for the same reason, unless the snap
+    // is off, in which case the author asked for free placement.
     const places = [];
     const gap = 60;
-    const left = Math.min(...nodes.map((node) => node.x));
-    const top = Math.min(...nodes.map((node) => node.y));
+    const step = (length) =>
+      (snapToGrid ? Math.ceil((length + gap) / GRID) * GRID : length + gap);
+    const left = snapValue(Math.min(...nodes.map((node) => node.x)));
+    const top = snapValue(Math.min(...nodes.map((node) => node.y)));
     let x = left;
 
     for (const column of [...columns.keys()].sort((left, right) => left - right)) {
@@ -576,11 +584,11 @@
         const card = size(node);
 
         places.push({ id: node.id, x, y });
-        y += card.h + gap;
+        y += step(card.h);
         width = Math.max(width, card.w);
       }
 
-      x += width + gap;
+      x += step(width);
     }
 
     return places;

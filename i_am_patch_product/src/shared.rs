@@ -365,7 +365,10 @@ pub fn demo() -> Graph {
 	let mut graph = Graph::new();
 	// Every card is placed by the size it draws at, with a gap between them: a
 	// faceplate is 260 to 820 points wide, so a fixed step puts the wide ones on
-	// top of their neighbours. The LFO sits under the filter it sweeps.
+	// top of their neighbours. The LFO sits under the filter it sweeps, one row
+	// down. Every coordinate is a multiple of the page's twenty-pixel grid, so a
+	// card the author never touched stays where it was the first time a drag
+	// rounds it.
 	let midi = graph.add_node("input:midi", (0.0, 120.0)).expect("midi");
 	let voice_in = graph
 		.add_node("voice:in", (340.0, 120.0))
@@ -376,7 +379,7 @@ pub fn demo() -> Graph {
 	let filter = graph
 		.add_node("mod:filter", (1580.0, 120.0))
 		.expect("filter");
-	let lfo = graph.add_node("lfo", (1580.0, 530.0)).expect("lfo");
+	let lfo = graph.add_node("lfo", (1580.0, 540.0)).expect("lfo");
 	let voice_out = graph
 		.add_node("voice:out", (2180.0, 120.0))
 		.expect("voice out");
@@ -406,7 +409,7 @@ pub fn demo_effect() -> Graph {
 	let filter = graph
 		.add_node("mod:filter", (340.0, 120.0))
 		.expect("filter");
-	let lfo = graph.add_node("lfo", (340.0, 530.0)).expect("lfo");
+	let lfo = graph.add_node("lfo", (340.0, 540.0)).expect("lfo");
 	let out = graph.add_node("out:audio", (940.0, 120.0)).expect("out");
 
 	graph.connect((input, 0), (filter, 0));
