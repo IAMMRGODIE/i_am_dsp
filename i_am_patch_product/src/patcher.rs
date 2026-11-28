@@ -51,6 +51,28 @@ impl Patcher {
 	}
 }
 
+impl Drop for Patcher {
+	fn drop(&mut self) {
+		// The host is freeing this instance, and it may unload the library with it.
+		// A link left open keeps a thread running inside that library -- and the
+		// `Arc` it holds keeps this state alive with it -- so the connection is
+		// closed here, where the instance still exists to close it: dropping the
+		// connection shuts its socket and joins the thread.
+		let link = self
+			.shared
+			.bridge_link
+			.lock()
+			.expect("the bridge link")
+			.take();
+
+		if let Some(link) = link {
+			link.close();
+		}
+
+		self.shared.bridge.lock().expect("the bridge lock").online = false;
+	}
+}
+
 /// Implements the four traits a product needs, with the boundary differences
 /// passed in: the effect takes audio, the generator does not.
 macro_rules! product {
@@ -262,6 +284,86 @@ product!(
 
 #[cfg(test)]
 mod tests {
+
+	/// A deleted patch takes its link with it: a thread left running would
+	/// outlive the instance the host is about to free, and the broker would keep
+	/// listing a patch that is gone.
+	#[test]
+	fn a_deleted_patch_closes_its_link() {
+		use i_am_bridge::{AgentLink, BrokerOptions, Mode};
+
+		let broker = i_am_bridge::start(BrokerOptions {
+			token: "t".to_string(),
+			mode: Mode::Full,
+			port: 0,
+			publish: None,
+		})
+		.expect("a broker");
+		let product = PatcherEffect::default();
+		let shared = product.0.shared.clone();
+		let body = format!(
+			"{{\"connect\":{{\"address\":\"{}\",\"token\":\"t\"}}}}",
+			broker.address()
+		);
+		let connect = i_am_plugin::wry::ProtocolRequest {
+			method: "POST",
+			path: "/bridge",
+			query: None,
+			body: body.as_bytes(),
+		};
+
+		crate::web::route_linked(&connect, &shared, crate::shared::Origin::Page)
+			.expect("the bridge route");
+
+		let mut agent = AgentLink::connect(&broker.address().to_string(), "t").expect("an agent");
+		let mut listed = Vec::new();
+
+		for _ in 0..100 {
+			listed = agent.list().expect("a list");
+
+			if !listed.is_empty() {
+				break;
+			}
+
+			std::thread::sleep(std::time::Duration::from_millis(20));
+		}
+
+		assert_eq!(listed.len(), 1, "the link never reached the broker");
+		assert_eq!(
+			agent
+				.call("0000", "GET", "/state", None, &[])
+				.expect("an answer")
+				.status,
+			200,
+			"a live patch cannot be asked anything"
+		);
+
+		// What the host does when the patch is removed from the project. What
+		// matters is not the flag the drop also clears but the socket: while it is
+		// open the broker still has a patch to ask, and the thread is still running
+		// inside this library.
+		drop(product);
+
+		let mut gone = false;
+
+		for _ in 0..100 {
+			// The broker keeps a patch it can ask; a retired one answers 410.
+			let live = agent
+				.call("0000", "GET", "/state", None, &[])
+				.map(|answer| answer.status == 200)
+				.unwrap_or(false);
+
+			if !live {
+				gone = true;
+
+				break;
+			}
+
+			std::thread::sleep(std::time::Duration::from_millis(20));
+		}
+
+		assert!(gone, "a deleted patch left its link answering");
+	}
 
 	/// A save that changes nothing copies the last blob; a payload that moves makes a
 	/// new one. The stamp is what tells them apart, and it must see a new sample.
