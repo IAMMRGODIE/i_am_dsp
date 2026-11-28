@@ -4,7 +4,9 @@
   document.getElementById("redo").onclick = redo;
   document.getElementById("zoom-in").onclick = () => zoomBy(1.2);
   document.getElementById("zoom-out").onclick = () => zoomBy(1 / 1.2);
-  document.getElementById("zoom-fit").onclick = fitView;
+  // Not `fitView` itself: its first parameter is the zoom cap, and a click event
+  // there becomes `upTo`, which makes every coordinate NaN and the page unmovable.
+  document.getElementById("zoom-fit").onclick = () => fitView();
   updateHistory().catch(() => {});
 
   // The snap is a page setting, like a card's size: it decides where a drop
