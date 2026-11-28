@@ -468,19 +468,33 @@ fn a_page_edit_reaches_a_held_spectrum_note() {
 	let result = handle.set_json(&serde_json::to_string(&silent).expect("silent pages"));
 	assert!(result.contains("\"ok\":true"), "{result}");
 
-	// Let the renderer publish the new tables, then judge the tail rather than
-	// the first frames, which still belong to the old bank.
-	for _ in 0..4_000 {
-		let mut frame = [0.0f32; 2];
-		Processor::process(&mut plugin, &mut frame, &[], &mut context);
-	}
+	// The renderer publishes from its own thread, so a fixed number of samples is
+	// a race rather than a wait: under load the worker may not have run at all by
+	// the time those samples are gone, and the test fails for a reason that has
+	// nothing to do with the edit. Wait in real time, judging the tail each round
+	// rather than the first frames, which still belong to the old bank.
+	let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+	let mut after;
 
-	let mut after = 0.0f32;
+	loop {
+		for _ in 0..500 {
+			let mut frame = [0.0f32; 2];
+			Processor::process(&mut plugin, &mut frame, &[], &mut context);
+		}
 
-	for _ in 0..1_000 {
-		let mut frame = [0.0f32; 2];
-		Processor::process(&mut plugin, &mut frame, &[], &mut context);
-		after = after.max(frame[0].abs());
+		after = 0.0f32;
+
+		for _ in 0..500 {
+			let mut frame = [0.0f32; 2];
+			Processor::process(&mut plugin, &mut frame, &[], &mut context);
+			after = after.max(frame[0].abs());
+		}
+
+		if after < peak * 0.1 || std::time::Instant::now() > deadline {
+			break;
+		}
+
+		std::thread::sleep(std::time::Duration::from_millis(2));
 	}
 
 	assert!(
