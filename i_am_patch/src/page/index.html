@@ -30,7 +30,10 @@
       <input id="bridge-address" placeholder="127.0.0.1:9400" spellcheck="false" />
     </label>
     <label class="drawer-field">Token
-      <input id="bridge-token" spellcheck="false" />
+      <span class="drawer-secret">
+        <input id="bridge-token" type="password" autocomplete="new-password" spellcheck="false" />
+        <button id="bridge-reveal" class="tb" type="button" title="Show the token" aria-pressed="false">Show</button>
+      </span>
     </label>
     <div class="drawer-row">
       <button id="bridge-connect" class="tb">Connect</button>

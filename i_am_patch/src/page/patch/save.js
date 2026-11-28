@@ -302,6 +302,9 @@
   drawerToggle.onclick = () => {
     drawer.hidden = !drawer.hidden;
     paintDrawer();
+
+    // A mask left off after the panel closes is a leak, not a convenience.
+    if (drawer.hidden) maskToken();
   };
 
   paintDrawer();
@@ -393,12 +396,39 @@
         if (answer && answer.ok === false) {
           bridgeStatus.classList.add("error");
           bridgeStatus.textContent = String(answer.error || "the broker turned this down");
+        } else {
+          // The token has done its job; there is no reason to keep it readable.
+          maskToken();
         }
       })
       .catch((error) => showStatus("the bridge did not connect: " + error));
   };
 
   bridgeLeave.onclick = () => postBridge({ disconnect: true }).catch(() => {});
+
+  // A token pasted from a terminal is easy to get wrong by one character, so the
+  // field stays masked but can be looked at while it is being typed.
+  const reveal = document.getElementById("bridge-reveal");
+
+  function paintReveal() {
+    const shown = bridgeToken.type === "text";
+
+    reveal.textContent = shown ? "Hide" : "Show";
+    reveal.setAttribute("aria-pressed", shown ? "true" : "false");
+    reveal.title = shown ? "Hide the token" : "Show the token";
+  }
+
+  reveal.onclick = () => {
+    bridgeToken.type = bridgeToken.type === "text" ? "password" : "text";
+    paintReveal();
+  };
+
+  function maskToken() {
+    bridgeToken.type = "password";
+    paintReveal();
+  }
+
+  paintReveal();
   lockBox.onchange = () => postBridge({ locked: lockBox.checked }).catch(() => {});
 
   // The name goes out when the field is left or entered, not on every keystroke.

@@ -71,6 +71,10 @@ Linux 的嵌入只支持 X11，Wayland 下打开编辑器会报错。
 cargo bundle -p i_am_effects_bundle --features vst3,smoothing
 ```
 
+## 已知问题
+
+- patch 在 voice 块内 legato 不起效果
+
 ## 贡献
 
 开 PR 就行，顺便我们用的是 `cargo clippy`，所以交上来的时候记得清掉 clippy warning，还有 cargo doc 的 warning，

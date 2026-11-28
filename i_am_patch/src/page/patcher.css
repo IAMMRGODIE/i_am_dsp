@@ -258,6 +258,11 @@ header .spacer{flex:1}
   background:var(--raised); border:1px solid #454545; border-radius:5px;
 }
 .drawer-field input:focus{border-color:var(--accent); outline:none}
+/* A token is a secret on screen too: masked by default, and the button is how
+   one checks what was pasted. */
+.drawer-secret{display:flex; gap:6px; align-items:center}
+.drawer-secret input{flex:1 1 auto; min-width:0}
+.drawer-secret button{flex:0 0 auto; padding:0 7px; height:24px; font-size:10px}
 .drawer-row{display:flex; gap:8px; align-items:center}
 .drawer-status{margin:0; font:11px/1.45 var(--mono); color:var(--text3); word-break:break-all}
 .drawer-status.on{color:var(--accent)}
