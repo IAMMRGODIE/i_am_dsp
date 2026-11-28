@@ -58,7 +58,38 @@ pub struct PatcherShared {
 	pub bridge: Mutex<BridgeInfo>,
 	/// The live link to a broker, when one was asked for.
 	pub bridge_link: Mutex<Option<i_am_bridge::PatchConnection>>,
+	/// Who made the last request that changed something.
+	pub author: Mutex<Option<Origin>>,
+	/// How many requests have changed something.
+	///
+	/// The generation only moves when the graph is rebuilt, and a knob turned by an
+	/// agent is a live edit that does not rebuild: without this the page could not
+	/// tell that anything happened, let alone who did it.
+	pub changes: AtomicU64,
 }
+/// Who asked for a change.
+///
+/// The page and a bridged agent speak the same routes, so the only way to tell
+/// them apart is to carry it: the history keeps it with each step, and `/state`
+/// reports the last one so the page can say an agent was here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+	/// The editor window.
+	Page,
+	/// An agent through the bridge.
+	Agent,
+}
+
+impl Origin {
+	/// The name `/state` reports.
+	pub fn name(self) -> &'static str {
+		match self {
+			Self::Page => "page",
+			Self::Agent => "agent",
+		}
+	}
+}
+
 /// What a broker is told about one instance.
 ///
 /// The name and the lock are the user's, set in the page; `online` is the window.
@@ -86,8 +117,8 @@ pub struct BridgeInfo {
 /// until someone asks for a mark.
 #[derive(Debug, Default)]
 pub struct History {
-	past: Vec<String>,
-	future: Vec<String>,
+	past: Vec<(String, Origin)>,
+	future: Vec<(String, Origin)>,
 }
 
 impl History {
@@ -98,12 +129,12 @@ impl History {
 	/// Records where an undo should land. A mark of a graph that has not moved
 	/// since the last one is not a step: the page marks before each op, and a
 	/// burst of them would otherwise be a hundred identical entries.
-	fn mark(&mut self, text: &str) {
-		if self.past.last().map(String::as_str) == Some(text) {
+	fn mark(&mut self, text: &str, origin: Origin) {
+		if self.past.last().map(|(step, _)| step.as_str()) == Some(text) {
 			return;
 		}
 
-		self.past.push(text.to_string());
+		self.past.push((text.to_string(), origin));
 
 		if self.past.len() > Self::LIMIT {
 			self.past.remove(0);
@@ -112,16 +143,16 @@ impl History {
 		self.future.clear();
 	}
 
-	fn undo(&mut self, current: &str) -> Option<String> {
-		let previous = self.past.pop()?;
-		self.future.push(current.to_string());
+	fn undo(&mut self, current: &str, origin: Origin) -> Option<String> {
+		let (previous, _) = self.past.pop()?;
+		self.future.push((current.to_string(), origin));
 
 		Some(previous)
 	}
 
-	fn redo(&mut self, current: &str) -> Option<String> {
-		let next = self.future.pop()?;
-		self.past.push(current.to_string());
+	fn redo(&mut self, current: &str, origin: Origin) -> Option<String> {
+		let (next, _) = self.future.pop()?;
+		self.past.push((current.to_string(), origin));
 
 		Some(next)
 	}
@@ -190,6 +221,8 @@ impl PatcherShared {
 			history: Mutex::new(History::default()),
 			bridge: Mutex::new(BridgeInfo::default()),
 			bridge_link: Mutex::new(None),
+			author: Mutex::new(None),
+			changes: AtomicU64::new(0),
 		}
 	}
 }
@@ -329,10 +362,32 @@ impl PatcherShared {
 		}
 	}
 
+	/// Records who asked for the request being answered.
+	pub fn note_origin(&self, origin: Origin) {
+		*self.author.lock().expect("the author lock") = Some(origin);
+		self.changes.fetch_add(1, Ordering::Relaxed);
+	}
+
+	/// How many requests have changed something.
+	pub fn changes(&self) -> u64 {
+		self.changes.load(Ordering::Relaxed)
+	}
+
+	/// Who made the last change, for `/state`.
+	pub fn author(&self) -> Option<&'static str> {
+		self.author
+			.lock()
+			.expect("the author lock")
+			.map(Origin::name)
+	}
+
 	/// Marks the graph as a step an undo comes back to.
-	pub fn mark_history(&self) {
+	pub fn mark_history(&self, origin: Origin) {
 		let text = self.text();
-		self.history.lock().expect("the history lock").mark(&text);
+		self.history
+			.lock()
+			.expect("the history lock")
+			.mark(&text, origin);
 	}
 
 	/// Whether there is a step to take back or to take again.
@@ -343,13 +398,13 @@ impl PatcherShared {
 	}
 
 	/// Takes the patch one step back; false when there is nothing to undo.
-	pub fn undo(&self) -> bool {
+	pub fn undo(&self, origin: Origin) -> bool {
 		let current = self.text();
 		let Some(previous) = self
 			.history
 			.lock()
 			.expect("the history lock")
-			.undo(&current)
+			.undo(&current, origin)
 		else {
 			return false;
 		};
@@ -358,13 +413,13 @@ impl PatcherShared {
 	}
 
 	/// Puts back the step an undo took; false when there is nothing to redo.
-	pub fn redo(&self) -> bool {
+	pub fn redo(&self, origin: Origin) -> bool {
 		let current = self.text();
 		let Some(next) = self
 			.history
 			.lock()
 			.expect("the history lock")
-			.redo(&current)
+			.redo(&current, origin)
 		else {
 			return false;
 		};

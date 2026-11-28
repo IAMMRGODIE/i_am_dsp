@@ -232,6 +232,7 @@
   // One small request says whether anything moved, and the graph itself is only
   // read when it did.
   let patchRevision = -1;
+  let patchChanges = -1;
   let spectrumTick = 0;
 
   setInterval(async () => {
@@ -252,6 +253,18 @@
           if (entry && entry.kind && isProductCard(entry.kind, "spectrum")) refreshSpectrum(entry);
         }
 
+      }
+
+      // Whose change it was: the page says so when it was not theirs, because a
+      // card that moves on its own is alarming otherwise. The counter is what
+      // catches a live edit, which does not move the revision.
+      if (patchChanges < 0) {
+        // The first look is where the page starts counting, not a change.
+        patchChanges = state.changes;
+      } else if (state.changes !== patchChanges) {
+        patchChanges = state.changes;
+
+        if (state.author === "agent") note("An agent changed this patch");
       }
 
       if (state.revision === patchRevision) return;

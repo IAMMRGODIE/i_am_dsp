@@ -544,6 +544,24 @@ fn an_agent_drives_the_graph_through_the_bridge() {
 	);
 	assert_eq!(shared.graph().nodes.len(), before + 1, "the graph moved");
 
+	// The change is attributed: this is what the window shows as "an agent was here".
+	let state = route(
+		&ProtocolRequest {
+			method: "GET",
+			path: "/state",
+			query: None,
+			body: &[],
+		},
+		&shared,
+	)
+	.expect("the state route");
+
+	assert!(
+		String::from_utf8_lossy(&state.body).contains("\"author\":\"agent\""),
+		"{:?}",
+		String::from_utf8_lossy(&state.body)
+	);
+
 	// A read goes through the same door.
 	let text = agent.call(&id, "GET", "/text", None, &[]).expect("a read");
 
@@ -680,30 +698,33 @@ fn the_api_takes_a_step_back_and_forward() {
 		"a fresh patch has no steps"
 	);
 
-	shared.mark_history();
+	shared.mark_history(Origin::Page);
 	let added = op(&shared, r#"{"op":"add","kind":"mod:delay","x":0,"y":600}"#);
 
 	assert_eq!(added["ok"], true, "the node was added: {added}");
 	assert_eq!(shared.graph().nodes.len(), before + 1);
 	assert_eq!(shared.history_state(), (true, false));
 
-	assert!(shared.undo(), "the step was taken back");
+	assert!(shared.undo(Origin::Page), "the step was taken back");
 	assert_eq!(shared.graph().nodes.len(), before, "the node came back out");
 	assert_eq!(shared.history_state(), (false, true));
 
-	assert!(shared.redo(), "the step was taken again");
+	assert!(shared.redo(Origin::Page), "the step was taken again");
 	assert_eq!(shared.graph().nodes.len(), before + 1);
 	assert_eq!(shared.history_state(), (true, false));
 
 	// A mark over a graph that has not moved is not a second step: the page
 	// marks before every op, and a burst of them would fill the stack.
 	let fresh = PatcherShared::default();
-	fresh.mark_history();
-	fresh.mark_history();
+	fresh.mark_history(Origin::Page);
+	fresh.mark_history(Origin::Page);
 	assert_eq!(fresh.history_state(), (true, false));
 
-	assert!(fresh.undo());
-	assert!(!fresh.undo(), "two marks of one graph are one step");
+	assert!(fresh.undo(Origin::Page));
+	assert!(
+		!fresh.undo(Origin::Page),
+		"two marks of one graph are one step"
+	);
 }
 
 /// Everything the page keeps for itself, and why: each one is how the view looks,

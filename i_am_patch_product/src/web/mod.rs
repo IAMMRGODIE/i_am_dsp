@@ -10,7 +10,7 @@ use i_am_patch::scope::Scope;
 use i_am_plugin::wry::{ProtocolRequest, ProtocolResponse};
 use serde_json::{Value, json};
 
-use crate::shared::PatcherShared;
+use crate::shared::{Origin, PatcherShared};
 
 /// What every saved bundle starts with, so a text file and a bundle can be told apart.
 const BUNDLE_MAGIC: &[u8; 4] = b"IAMP";
@@ -285,6 +285,24 @@ fn save_filter(bundled: bool) -> i_am_effects::dialog::Filter {
 
 /// Answers a page request, or `None` for the kit's own routes.
 pub fn route(request: &ProtocolRequest<'_>, shared: &PatcherShared) -> Option<ProtocolResponse> {
+	route_as(request, shared, Origin::Page)
+}
+
+/// Answers a request and says who made it.
+///
+/// The page and a bridged agent speak the same routes; the only difference is
+/// this, so it is a parameter rather than a second table. Every request that is
+/// not a read records its author, which is what `/state` reports and the page
+/// shows.
+pub fn route_as(
+	request: &ProtocolRequest<'_>,
+	shared: &PatcherShared,
+	origin: Origin,
+) -> Option<ProtocolResponse> {
+	if request.method != "GET" {
+		shared.note_origin(origin);
+	}
+
 	match (request.method, request.path) {
 		("GET", "/catalog") => Some(ProtocolResponse::json(catalog_json())),
 		("GET", "/patch") => Some(ProtocolResponse::json(patch_json(&shared.graph()))),
@@ -738,6 +756,9 @@ pub fn route(request: &ProtocolRequest<'_>, shared: &PatcherShared) -> Option<Pr
 				json!({
 					"revision": shared.generation.load(Ordering::Relaxed),
 					"error": shared.error(),
+					// Who changed it last: what the page shows when it was not them.
+					"author": shared.author(),
+					"changes": shared.changes(),
 				})
 				.to_string(),
 			))
@@ -818,7 +839,7 @@ pub fn route(request: &ProtocolRequest<'_>, shared: &PatcherShared) -> Option<Pr
 			))
 		}
 		("POST", "/steps") => {
-			shared.mark_history();
+			shared.mark_history(origin);
 			let (can_undo, can_redo) = shared.history_state();
 
 			Some(ProtocolResponse::json(
@@ -826,7 +847,7 @@ pub fn route(request: &ProtocolRequest<'_>, shared: &PatcherShared) -> Option<Pr
 			))
 		}
 		("POST", "/undo") => {
-			let ok = shared.undo();
+			let ok = shared.undo(origin);
 			let (can_undo, can_redo) = shared.history_state();
 
 			Some(ProtocolResponse::json(
@@ -834,7 +855,7 @@ pub fn route(request: &ProtocolRequest<'_>, shared: &PatcherShared) -> Option<Pr
 			))
 		}
 		("POST", "/redo") => {
-			let ok = shared.redo();
+			let ok = shared.redo(origin);
 			let (can_undo, can_redo) = shared.history_state();
 
 			Some(ProtocolResponse::json(

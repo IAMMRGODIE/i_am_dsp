@@ -71,7 +71,7 @@ impl Host for Routes {
 			body: &call.body,
 		};
 
-		match crate::web::route(&request, &self.shared) {
+		match crate::web::route_as(&request, &self.shared, crate::shared::Origin::Agent) {
 			Some(response) => Answer {
 				status: response.status,
 				content_type: response.content_type.to_string(),
