@@ -383,7 +383,7 @@
     if (!sampleInput) {
       sampleInput = document.createElement("input");
       sampleInput.type = "file";
-      sampleInput.accept = ".wav,.aif,.aiff";
+      sampleInput.accept = ".wav,.flac,.ogg";
       sampleInput.style.display = "none";
       document.body.appendChild(sampleInput);
     }

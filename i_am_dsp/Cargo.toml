@@ -42,7 +42,6 @@ cfg-if = "1.0.4"
 serde = { version = "1.0.229", features = ["derive"] }
 ciborium = "0.2.2"
 # threadpool = "1.8.1"
-hound = "3.5.1"
 parry3d = { version = "0.30.2", optional = true }
 egui_file = { version = "0.28", optional = true }
 wide = "1.7.0"

@@ -50,11 +50,12 @@ pub fn load_from_binary<const CHANNELS: usize>(
 	data: impl MediaSource,
 ) -> Result<PcmOutput<CHANNELS>, ReadFileError> {
 	let stream = MediaSourceStream::new(Box::new(data), Default::default());
-	let mut binding = Hint::new();
-	let hint = binding.with_extension("wav");
+	// The format comes from the bytes, not from a name we make up: the same probe
+	// reads a wav, a flac and an ogg, and the caller may have none of the three.
+	let hint = Hint::new();
 
 	let mut format = symphonia::default::get_probe().probe(
-		hint,
+		&hint,
 		stream,
 		Default::default(),
 		Default::default(),
@@ -213,36 +214,41 @@ pub fn save_pcm_data(
 	path: impl AsRef<Path>,
 	pcm_data: &[Vec<f32>],
 	sample_rate: usize,
-) -> Result<(), hound::Error> {
+) -> Result<(), std::io::Error> {
 	assert!(!pcm_data.is_empty(), "PCM data must not be empty");
+
 	let channels = pcm_data.len();
+	let frames = pcm_data.iter().map(Vec::len).max().unwrap_or(0);
+	let block_align = (channels * 4) as u16;
+	let data_len = frames * block_align as usize;
 
-	let spec = hound::WavSpec {
-		channels: channels as u16,
-		sample_rate: sample_rate as u32,
-		bits_per_sample: 32,
-		sample_format: hound::SampleFormat::Float,
-	};
+	// Written out by hand because the workspace reads every format through
+	// symphonia, which has no encoder: a float file is format 3, and the header
+	// then carries a `fact` chunk with its frame count -- a reader that took the
+	// samples for PCM would resample noise.
+	let mut bytes = Vec::with_capacity(56 + data_len);
 
-	let max_channel_len = pcm_data
-		.iter()
-		.map(|channel| channel.len())
-		.max()
-		.unwrap_or(0);
+	bytes.extend_from_slice(b"RIFF");
+	bytes.extend_from_slice(&((48 + data_len) as u32).to_le_bytes());
+	bytes.extend_from_slice(b"WAVEfmt ");
+	bytes.extend_from_slice(&16u32.to_le_bytes());
+	bytes.extend_from_slice(&3u16.to_le_bytes());
+	bytes.extend_from_slice(&(channels as u16).to_le_bytes());
+	bytes.extend_from_slice(&(sample_rate as u32).to_le_bytes());
+	bytes.extend_from_slice(&(sample_rate as u32 * block_align as u32).to_le_bytes());
+	bytes.extend_from_slice(&block_align.to_le_bytes());
+	bytes.extend_from_slice(&32u16.to_le_bytes());
+	bytes.extend_from_slice(b"fact");
+	bytes.extend_from_slice(&4u32.to_le_bytes());
+	bytes.extend_from_slice(&(frames as u32).to_le_bytes());
+	bytes.extend_from_slice(b"data");
+	bytes.extend_from_slice(&(data_len as u32).to_le_bytes());
 
-	let mut writer = hound::WavWriter::create(path, spec)?;
-
-	for i in 0..max_channel_len {
-		for frame in pcm_data.iter() {
-			if i < frame.len() {
-				writer.write_sample(frame[i])?;
-			} else {
-				writer.write_sample(0.0)?;
-			}
+	for frame in 0..frames {
+		for channel in pcm_data {
+			bytes.extend_from_slice(&channel.get(frame).copied().unwrap_or(0.0).to_le_bytes());
 		}
 	}
 
-	writer.finalize()?;
-
-	Ok(())
+	std::fs::write(path, bytes)
 }

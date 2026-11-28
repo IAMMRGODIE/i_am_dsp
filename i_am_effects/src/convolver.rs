@@ -468,16 +468,13 @@ fn pick_ir(slot: Arc<IrSlot>) {
 
 	let done = slot.clone();
 
-	crate::dialog::pick(
-		("Impulse response", &["wav", "flac", "mp3", "ogg"]),
-		move |path| {
-			if let Some(path) = path {
-				load_ir(&done, &path);
-			}
+	crate::dialog::pick(("Impulse response", &["wav", "flac", "ogg"]), move |path| {
+		if let Some(path) = path {
+			load_ir(&done, &path);
+		}
 
-			done.set_pending(false);
-		},
-	);
+		done.set_pending(false);
+	});
 }
 
 /// Reads and decodes one picked file into the slot.

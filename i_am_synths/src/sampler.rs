@@ -1,14 +1,13 @@
 //! The sampler product: one sample, played as a sampler, a slicer or a grain
 //! cloud.
 
-use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use hound::{SampleFormat, WavReader};
 use i_am_dsp::prelude::{
 	Adsr, EqualTemperament, GeneratorEffect, ParamMap, SampleData, SampleSlot, SamplerVoice,
 };
+use i_am_dsp::tools::pcm_data::load_from_bytes;
 use i_am_plugin::processor::EffectProcessor;
 use i_am_plugin::{Descriptor, MidiPort, Plugin, Tag, WindowOptions};
 use i_am_web_gui::{
@@ -248,7 +247,8 @@ fn build_preview(sample: &Arc<SampleData>, slices: &[f32]) -> SamplePreview {
 	}
 }
 
-/// Loads a WAV into a slot, the way a drop on the product's own page does.
+/// Loads an audio file into a slot, the way a drop on the product's own page
+/// does.
 ///
 /// The page owns the slot and the voice reads it, so a patch node can take a
 /// sample without going through the product's routes.
@@ -584,53 +584,24 @@ fn peaks(pcm: &[f32]) -> Vec<f32> {
 	peaks
 }
 
-/// Reads a WAV into a sample, keeping its channels.
+/// Reads a sample out of any format the audio probe knows, keeping its channels.
+///
+/// The formats are whichever the probe was built with (wav, flac, ogg and the
+/// containers around them); a mono file fills one plane, and a file with more
+/// than two channels keeps the first two, which is all a stereo voice plays.
 fn decode_sample(bytes: &[u8], name: &str) -> Result<SampleData, String> {
-	let mut reader =
-		WavReader::new(Cursor::new(bytes)).map_err(|error| format!("read wav: {error}"))?;
-	let spec = reader.spec();
-	let channels = spec.channels.max(1) as usize;
-	let mut interleaved: Vec<f32> = Vec::new();
+	let output = load_from_bytes::<2>(bytes.to_vec()).map_err(|error| error.to_string())?;
+	let [left, right] = output.pcm_data;
 
-	match spec.sample_format {
-		SampleFormat::Float => {
-			for sample in reader.samples::<f32>() {
-				interleaved.push(sample.map_err(|error| format!("read wav: {error}"))?);
-			}
-		}
-		SampleFormat::Int => {
-			let scale = (1u32 << (spec.bits_per_sample.saturating_sub(1)).min(31)) as f32;
-
-			for sample in reader.samples::<i32>() {
-				interleaved
-					.push(sample.map_err(|error| format!("read wav: {error}"))? as f32 / scale);
-			}
-		}
-	}
-
-	if interleaved.is_empty() {
+	if left.is_empty() {
 		return Err("the file holds no samples".to_string());
 	}
 
-	let (pcm, right) = if channels == 1 {
-		(interleaved, None)
-	} else {
-		let mut left = Vec::with_capacity(interleaved.len() / channels);
-		let mut right = Vec::with_capacity(interleaved.len() / channels);
-
-		for frame in interleaved.chunks(channels) {
-			left.push(frame[0]);
-			right.push(frame.get(1).copied().unwrap_or(frame[0]));
-		}
-
-		(left, Some(right))
-	};
-
 	Ok(SampleData {
 		name: name.to_string(),
-		rate: spec.sample_rate,
-		pcm,
-		right,
+		rate: output.sample_rate as u32,
+		pcm: left,
+		right: (!right.is_empty()).then_some(right),
 	})
 }
 

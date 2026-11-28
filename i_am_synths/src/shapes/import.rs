@@ -1,3 +1,5 @@
+use i_am_dsp::tools::pcm_data::load_from_bytes;
+
 use super::*;
 
 /// How an imported file is cut into frames.
@@ -24,54 +26,32 @@ impl SliceMode {
 	}
 }
 
-/// Reads a WAV into frames: the frame size comes from the file's metadata when
-/// it has any, and otherwise from the audio itself.
+/// Reads an audio file into frames: the frame size comes from the file's
+/// metadata when it has any, and otherwise from the audio itself.
 pub(super) fn decode_table(
 	bytes: &[u8],
 	name: &str,
 	mode: SliceMode,
 ) -> Result<ImportedWave, String> {
-	let mut reader =
-		WavReader::new(Cursor::new(bytes)).map_err(|error| format!("read wav: {error}"))?;
-	let spec = reader.spec();
-	let channels = spec.channels.max(1) as usize;
-	let mut interleaved: Vec<f32> = Vec::new();
+	let output = load_from_bytes::<2>(bytes.to_vec()).map_err(|error| error.to_string())?;
+	let [left, right] = output.pcm_data;
 
-	match spec.sample_format {
-		SampleFormat::Float => {
-			for sample in reader.samples::<f32>() {
-				interleaved.push(sample.map_err(|error| format!("read wav: {error}"))?);
-			}
-		}
-		SampleFormat::Int => {
-			let scale = (1u32 << (spec.bits_per_sample.saturating_sub(1)).min(31)) as f32;
-
-			for sample in reader.samples::<i32>() {
-				interleaved
-					.push(sample.map_err(|error| format!("read wav: {error}"))? as f32 / scale);
-			}
-		}
-	}
-
-	if interleaved.is_empty() {
+	if left.is_empty() {
 		return Err("the file holds no samples".to_string());
 	}
 
-	let mono: Vec<f32> = if channels == 1 {
-		interleaved
+	// A table is one cycle wide, so the channels are summed into one: a stereo
+	// recording of a single oscillator is meant to be read, not played.
+	let mono: Vec<f32> = if right.is_empty() {
+		left
 	} else {
-		interleaved
-			.chunks(channels)
-			.map(|frame| frame.iter().sum::<f32>() / frame.len() as f32)
+		left.iter()
+			.zip(&right)
+			.map(|(a, b)| (a + b) / 2.0)
 			.collect()
 	};
 
-	let frames = slice_table(
-		&mono,
-		spec.sample_rate as usize,
-		serum_frame_len(bytes),
-		mode,
-	);
+	let frames = slice_table(&mono, output.sample_rate, serum_frame_len(bytes), mode);
 
 	if frames.is_empty() {
 		return Err("the file holds no cycles".to_string());

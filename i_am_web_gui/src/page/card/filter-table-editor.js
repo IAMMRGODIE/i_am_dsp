@@ -238,7 +238,7 @@
     var importFile = function () {
       var input = document.createElement("input");
       input.type = "file";
-      input.accept = ".wav,audio/wav";
+      input.accept = ".wav,.flac,.ogg";
 
       input.onchange = function () {
         var file = input.files && input.files[0];

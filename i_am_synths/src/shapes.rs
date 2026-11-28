@@ -1,11 +1,9 @@
 //! The morphing wavetable instrument: four classic shapes, or a table the user
-//! brought, plus the import that turns a WAV into band limited frames.
+//! brought, plus the import that turns an audio file into band limited frames.
 
-use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use hound::{SampleFormat, WavReader};
 use i_am_dsp::prelude::{
 	Adsr, EqualTemperament, GeneratorEffect, ImportedWave, MAX_WAVE_FRAMES, ParamMap, PitchTracker,
 	WAVE_FRAME_LEN, WaveBank, WaveFramesOsc, WaveSlot,
@@ -181,8 +179,8 @@ fn waves_route(
 	}
 }
 
-/// Turns a WAV into a table and puts it in a slot, the way a drop on the
-/// product's own page does.
+/// Turns an audio file into a table and puts it in a slot, the way a drop on
+/// the product's own page does.
 pub fn import_waves(
 	slot: &Arc<Mutex<WaveSlot>>,
 	bytes: &[u8],

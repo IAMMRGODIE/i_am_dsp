@@ -197,29 +197,31 @@ mod tests;
 
 #[cfg(test)]
 /// A mono 16-bit WAV file, for the tests that import one.
+///
+/// Written out by hand because every reader in the workspace goes through
+/// symphonia, which decodes but never encodes: a fixture is a header and the
+/// samples, and the header is four small chunks.
 pub(crate) fn wav(samples: &[f32], rate: u32) -> Vec<u8> {
-	use hound::{SampleFormat, WavSpec, WavWriter};
-	use std::io::Cursor;
+	let data: Vec<u8> = samples
+		.iter()
+		.flat_map(|sample| ((sample.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes())
+		.collect();
 
-	let spec = WavSpec {
-		channels: 1,
-		sample_rate: rate,
-		bits_per_sample: 16,
-		sample_format: SampleFormat::Int,
-	};
-	let mut cursor = Cursor::new(Vec::new());
+	let mut bytes = Vec::with_capacity(44 + data.len());
 
-	{
-		let mut writer = WavWriter::new(&mut cursor, spec).expect("a writer");
+	bytes.extend_from_slice(b"RIFF");
+	bytes.extend_from_slice(&((36 + data.len()) as u32).to_le_bytes());
+	bytes.extend_from_slice(b"WAVEfmt ");
+	bytes.extend_from_slice(&16u32.to_le_bytes());
+	bytes.extend_from_slice(&1u16.to_le_bytes());
+	bytes.extend_from_slice(&1u16.to_le_bytes());
+	bytes.extend_from_slice(&rate.to_le_bytes());
+	bytes.extend_from_slice(&(rate * 2).to_le_bytes());
+	bytes.extend_from_slice(&2u16.to_le_bytes());
+	bytes.extend_from_slice(&16u16.to_le_bytes());
+	bytes.extend_from_slice(b"data");
+	bytes.extend_from_slice(&(data.len() as u32).to_le_bytes());
+	bytes.extend_from_slice(&data);
 
-		for sample in samples {
-			writer
-				.write_sample((sample.clamp(-1.0, 1.0) * 32767.0) as i16)
-				.expect("a sample");
-		}
-
-		writer.finalize().expect("a finished file");
-	}
-
-	cursor.into_inner()
+	bytes
 }
