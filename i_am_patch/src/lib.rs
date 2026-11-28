@@ -392,6 +392,101 @@ fn script_json(source: String, error: Option<String>, applied: u64, curve: &[[f3
 }
 
 impl Slots {
+	/// Forgets everything one node's id owned.
+	///
+	/// Ids are handed out as `max + 1`, so removing the newest card and adding
+	/// another gives the new one the old id. Without this a fresh `table:shape`
+	/// would inherit the wavetable imported for the card it replaced, and a new
+	/// source would start from the old one's phase.
+	pub fn forget(&self, node: u32) {
+		self.fitted
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+		self.samples
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+		self.waves
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+		self.irs
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+		self.canvases
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+		self.spectra
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+		self.drummers
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+		self.filter_tables
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+		self.histories
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+		self.scripts
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+		self.effect_scripts
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+		self.spectral
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+		self.bands
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.remove(&node);
+	}
+
+	/// Copies everything one node's id owns onto another id.
+	///
+	/// A duplicate is a copy, and half of what a table node plays lives here rather
+	/// than in its parameters: without this, duplicating a Shapes card would give
+	/// a silent twin playing the built-in default instead of the imported table.
+	/// The page's own state (a drawing, a script, a curve) travels in the node's
+	/// text, so it is copied by the duplicate itself.
+	pub fn copy(&self, from: u32, to: u32) {
+		let mut whole = self.capture();
+		let mut one = crate::state::SlotState::default();
+
+		if let Some(wave) = whole.waves.remove(&from) {
+			one.waves.insert(to, wave);
+		}
+
+		if let Some(table) = whole.fitted.remove(&from) {
+			one.fitted.insert(to, table);
+		}
+
+		if let Some(sample) = whole.samples.remove(&from) {
+			one.samples.insert(to, sample);
+		}
+
+		if let Some(ir) = whole.irs.remove(&from) {
+			one.irs.insert(to, ir);
+		}
+
+		if let Some(kit) = whole.drummers.remove(&from) {
+			one.drummers.insert(to, kit);
+		}
+
+		self.restore(&one);
+	}
+
 	/// The host-driven macro values.
 	pub fn macros(&self) -> &Macros {
 		&self.macros

@@ -1631,6 +1631,10 @@ fn op(shared: &PatcherShared, body: &str) -> Value {
 				if let Some(note) = &node.text {
 					graph.set_text(new_id, note.clone());
 				}
+
+				// The table, sample or response the source plays comes along: it lives
+				// in the slots, by id, not in the parameters this copied.
+				shared.slots.copy(source.0, new_id.0);
 			}
 
 			json!({ "ok": true, "id": new_id.map(|id| id.0) })
@@ -1659,6 +1663,9 @@ fn op(shared: &PatcherShared, body: &str) -> Value {
 			}
 
 			graph.remove_node(id);
+			// The node is gone, so is everything it owned: the slot payloads and
+			// the bookkeeping are keyed by id, and that id will be handed out again.
+			shared.forget_node(id.0);
 			json!({ "ok": true })
 		}
 		"param" => {

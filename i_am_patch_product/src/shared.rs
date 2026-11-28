@@ -342,6 +342,9 @@ impl PatcherShared {
 		// happens to share an id inherits a wavetable, a sample or an IR that was
 		// never part of this patch.
 		self.slots.clear();
+		// The page reads a script node's source through this registry, by id: a
+		// node the new graph does not have would still answer with its script.
+		self.scripts.lock().expect("the script registry").clear();
 
 		let graph = i_am_patch::text::from_text_with_slots(text, &self.slots)?;
 
@@ -397,6 +400,44 @@ impl PatcherShared {
 			online: bridge.online,
 			summary: serde_json::json!({ "nodes": nodes, "kinds": kinds }),
 		}
+	}
+
+	/// Forgets everything the instance kept for one node that is gone.
+	///
+	/// A node id is handed out again as soon as it is the highest one, so what a
+	/// removed card owned -- a wavetable, a sample, the last phase it played, its
+	/// meters -- would be worn by the next card with that id.
+	pub fn forget_node(&self, node: u32) {
+		self.slots.forget(node);
+		self.scripts
+			.lock()
+			.expect("the script registry")
+			.retain(|id, _| *id != node);
+		self.taps
+			.lock()
+			.expect("the tap lock")
+			.retain(|tap| tap.node != node);
+		self.phases
+			.lock()
+			.expect("the phase lock")
+			.retain(|(id, _)| *id != node);
+		self.midi_inputs
+			.lock()
+			.expect("the midi input lock")
+			.retain(|(id, _)| *id != node);
+		self.clear_requests
+			.lock()
+			.expect("the clear requests")
+			.retain(|id| *id != node);
+		self.values
+			.lock()
+			.expect("the values lock")
+			.retain(|(id, _)| *id != node);
+		self.edits.lock().expect("the edit queue").retain(|edit| {
+			// A modulation's depth is named by its index, and the indexes shifted when
+			// the wires went; the parameter edits are the ones that carry a node.
+			!matches!(edit, i_am_patch::edit::Edit::Param { node: id, .. } if id.0 == node)
+		});
 	}
 
 	/// Records who asked for the request being answered.
@@ -1092,6 +1133,79 @@ mod tests {
 				.bank
 				.is_some(),
 			"the host's graph wiped a payload that comes in its own parameter"
+		);
+	}
+	/// Removing a card forgets what it owned: the next card gets its id back, and
+	/// it must not wear the last one's table or phase.
+	#[test]
+	fn removing_a_node_forgets_what_it_owned() {
+		let shared = PatcherShared::default();
+		shared.slots.waves(0).lock().expect("one wave slot").bank = Some(
+			i_am_dsp::prelude::WaveBank::new(Some("old".to_string()), vec![vec![0.0, 1.0]]),
+		);
+		shared.set_phase(0, 0.5);
+
+		let remove = i_am_plugin::wry::ProtocolRequest {
+			method: "POST",
+			path: "/op",
+			query: None,
+			body: br#"{"op":"remove","id":0}"#,
+		};
+		let answer = crate::web::route(&remove, &shared).expect("the op route");
+		assert_eq!(
+			serde_json::from_slice::<serde_json::Value>(&answer.body).expect("json")["ok"],
+			true
+		);
+
+		assert!(
+			shared
+				.slots
+				.waves(0)
+				.lock()
+				.expect("one wave slot")
+				.bank
+				.is_none(),
+			"the removed card's wavetable is still there"
+		);
+		assert_eq!(
+			shared.phase_for(0),
+			None,
+			"the removed card's phase is still there"
+		);
+	}
+	/// A duplicate is a copy: the table the original plays comes along, on the new
+	/// id, instead of a twin silently playing the built-in default.
+	#[test]
+	fn a_duplicate_carries_the_payload_of_its_source() {
+		let shared = PatcherShared::default();
+		shared.slots.waves(0).lock().expect("one wave slot").bank = Some(
+			i_am_dsp::prelude::WaveBank::new(Some("tone".to_string()), vec![vec![0.0, 1.0]]),
+		);
+
+		let duplicate = i_am_plugin::wry::ProtocolRequest {
+			method: "POST",
+			path: "/op",
+			query: None,
+			body: br#"{"op":"duplicate","id":0}"#,
+		};
+		let answer = crate::web::route(&duplicate, &shared).expect("the op route");
+		let answer: serde_json::Value = serde_json::from_slice(&answer.body).expect("json");
+		let copy = answer["id"].as_u64().expect("an id") as u32;
+
+		let described = |node: u32| {
+			let slot = shared.slots.waves(node);
+			let slot = slot.lock().expect("one wave slot");
+
+			slot.bank
+				.as_ref()
+				.map(|bank| (bank.name().map(str::to_string), bank.frames().len()))
+		};
+
+		assert!(described(0).is_some(), "the source lost its table");
+		assert_eq!(
+			described(copy),
+			described(0),
+			"the duplicate did not bring the table"
 		);
 	}
 	use super::*;

@@ -155,6 +155,9 @@ impl Slots {
 			.expect("the effect scripts")
 			.clear();
 		self.spectral.lock().expect("the spectral dynamics").clear();
+		// Meters are runtime state, not payloads, but they are keyed by node too:
+		// a fresh card on an old id would draw the last patch's band levels.
+		self.bands.lock().expect("the band meters").clear();
 	}
 
 	/// Everything the slots hold now, for the blob a host saves.
