@@ -9,7 +9,9 @@
 - [ARCHITECTURE.md](ARCHITECTURE.md) — 分层、线程模型、参数链路、10 条不变量。
 - 仓库根目录之上的设计稿（`../patcher-design.md`、`../multipass-rack-design.md`、
   `../patch-bridge-design.md`、`../bundle-ui-ux-design.md`、`../bpm-sync-research.md`）
-  描述正在做的事，读之前先确认是否已落地；`patch-bridge-design.md` 只有**方案**，代码还没写。
+  描述正在做的事，读之前先确认是否已落地（`patch-bridge-design.md` 的 M0–M4 已落地）。
+- 给 agent 的操作说明在 [`skills/patch-bridge/SKILL.md`](skills/patch-bridge/SKILL.md)：怎么找到 broker、
+  怎么读 `/api`、怎么建图、导入音频、自检。它是**用法**，路由与语法以实例的 `GET /api` 为准。
 
 ## 命令
 
