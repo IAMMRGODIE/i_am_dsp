@@ -355,6 +355,36 @@ fn a_published_broker_leaves_a_card_and_takes_it_back() {
 }
 
 #[test]
+fn a_wrong_token_is_refused_before_the_link_is_handed_back() {
+	let broker = broker(Mode::Full);
+	let state = Arc::new(Mutex::new(PatchState {
+		name: "Lead".to_string(),
+		locked: false,
+		online: true,
+		summary: json!({}),
+	}));
+	let watched = state.clone();
+
+	let error = match connect(
+		&broker.address().to_string(),
+		"wrong",
+		Arc::new(move || watched.lock().expect("the state").clone()),
+		Arc::new(Echo::default()),
+	) {
+		Ok(_) => panic!("a wrong token is not a link"),
+		Err(error) => error,
+	};
+
+	// The message reaches the person who typed the token.
+	assert!(error.to_string().contains("bad token"), "{error}");
+
+	// And nothing registered: the list stays empty.
+	let mut agent = Agent::connect(&broker);
+	wait_until(|| agent.list().is_empty());
+	assert!(agent.list().is_empty());
+}
+
+#[test]
 fn a_wrong_token_is_turned_away() {
 	let broker = broker(Mode::Full);
 	let mut agent = Agent::connect(&broker);

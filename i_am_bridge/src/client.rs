@@ -15,6 +15,10 @@ use crate::{Answer, Call, PatchState};
 /// How often an idle link looks at its own state for a change to push.
 const POLL: Duration = Duration::from_millis(200);
 
+/// How long a hello may take to be answered. A broker that says nothing is a
+/// broker that is not there, and the window should not wait longer than this.
+const HANDSHAKE: Duration = Duration::from_secs(2);
+
 /// What an instance answers: its route table, behind whatever doors it keeps.
 pub trait Host: Send + Sync + 'static {
 	/// Answers one call. The bridge applies the lock before this is reached, so
@@ -110,6 +114,40 @@ pub fn connect(
 	let flag = stop.clone();
 	let id: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
 	let assigned = id.clone();
+
+	// The broker answers a hello with a welcome or with a way out. Waiting for it
+	// here is what turns a wrong token into an error the window can show, rather
+	// than a link that looks alive and never lists anything.
+	reader.get_ref().set_read_timeout(Some(HANDSHAKE))?;
+
+	match read_frame(&mut reader) {
+		Ok(Some(frame)) => {
+			let Some(welcome) = frame.get("welcome") else {
+				let why = frame
+					.get("close")
+					.or_else(|| frame.get("error"))
+					.and_then(Value::as_str)
+					.unwrap_or("the broker did not answer a hello");
+
+				return Err(io::Error::other(format!("the broker said: {why}")));
+			};
+
+			if let Ok(mut slot) = id.lock() {
+				*slot = welcome["id"].as_str().map(str::to_string);
+			}
+		}
+		Ok(None) => return Err(io::Error::other("the broker closed the link")),
+		Err(error) if is_timeout(&error) => {
+			return Err(io::Error::other(format!(
+				"no answer from the broker within {} s",
+				HANDSHAKE.as_secs()
+			)));
+		}
+		Err(error) => return Err(error),
+	}
+
+	reader.get_ref().set_read_timeout(Some(POLL))?;
+
 	let thread = thread::spawn(move || {
 		let mut last = first;
 		let mut writer = writer;
@@ -145,6 +183,12 @@ pub fn connect(
 				last = now;
 			}
 		}
+
+		// The link is over, so it is not connected: the window asks this to decide
+		// whether to say so.
+		if let Ok(mut slot) = assigned.lock() {
+			*slot = None;
+		}
 	});
 
 	Ok(PatchConnection {
@@ -162,6 +206,12 @@ fn answer(
 	id: &Mutex<Option<String>>,
 	writer: &mut TcpStream,
 ) -> bool {
+	// A broker that means to be rid of this link says so; there is nothing to
+	// answer, and staying would leave a connection that is already gone.
+	if frame.get("close").is_some() {
+		return false;
+	}
+
 	if let Some(welcome) = frame.get("welcome") {
 		if let Some(given) = welcome["id"].as_str()
 			&& let Ok(mut slot) = id.lock()

@@ -589,6 +589,58 @@ fn the_page_connects_the_instance_it_is_looking_at() {
 	assert_eq!(after[0]["writable"], false);
 }
 
+/// A token typed wrong says so, and leaves the instance exactly as it was: no
+/// id, no `online`, nothing for an agent to find.
+#[test]
+fn a_wrong_token_does_not_claim_to_be_connected() {
+	use i_am_bridge::{BrokerOptions, Mode};
+
+	let broker = i_am_bridge::start(BrokerOptions {
+		token: "t".to_string(),
+		mode: Mode::Full,
+		port: 0,
+		publish: None,
+	})
+	.expect("a broker");
+	let shared = std::sync::Arc::new(PatcherShared::default());
+	let body = format!(
+		"{{\"connect\":{{\"address\":\"{}\",\"token\":\"wrong\"}}}}",
+		broker.address()
+	);
+	let connect = ProtocolRequest {
+		method: "POST",
+		path: "/bridge",
+		query: None,
+		body: body.as_bytes(),
+	};
+	let answer = route_linked(&connect, &shared, Origin::Page).expect("the bridge route");
+	let answer: Value = serde_json::from_slice(&answer.body).expect("json");
+
+	assert_eq!(answer["ok"], false);
+	assert!(
+		answer["error"]
+			.as_str()
+			.unwrap_or_default()
+			.contains("bad token"),
+		"the window has nothing to say: {answer}"
+	);
+
+	let state = ProtocolRequest {
+		method: "GET",
+		path: "/bridge",
+		query: None,
+		body: &[],
+	};
+	let state: Value =
+		serde_json::from_slice(&route(&state, &shared).expect("the route").body).expect("json");
+
+	assert_eq!(state["id"], Value::Null);
+	assert_eq!(
+		state["online"], false,
+		"a refused link claimed to be online"
+	);
+}
+
 /// The point of the bridge: an agent outside the host edits a patch through the
 /// same routes the page uses, and the graph it touches is the real one.
 #[test]

@@ -261,6 +261,7 @@ header .spacer{flex:1}
 .drawer-row{display:flex; gap:8px; align-items:center}
 .drawer-status{margin:0; font:11px/1.45 var(--mono); color:var(--text3); word-break:break-all}
 .drawer-status.on{color:var(--accent)}
+.drawer-status.error{color:#ff9a9a}
 .drawer-check{display:flex; gap:6px; align-items:center; font-size:11px; color:var(--text2)}
 #drawer-toggle.on{border-color:var(--accent); color:var(--text1); background:rgba(255,255,255,.07)}
 /* The map keeps its corner only while the drawer is out of the way. */

@@ -328,6 +328,7 @@
     bridgeToken.disabled = connected;
 
     bridgeStatus.classList.toggle("on", connected);
+    bridgeStatus.classList.remove("error");
     bridgeStatus.textContent = connected
       ? bridgeState.name + " #" + bridgeState.id + (bridgeState.locked ? " · locked" : "")
       : "Not connected.";
@@ -360,7 +361,8 @@
     }
   }
 
-  /// One POST, then whatever state the server has now.
+  /// One POST, then whatever state the server has now. Answers `ok: false` to the
+  /// caller so it can say why where the control is, not only in the status bar.
   async function postBridge(payload) {
     const answer = await (await fetch("/bridge", {
       method: "POST",
@@ -371,6 +373,8 @@
     if (answer.ok === false) showStatus(String(answer.error || "the bridge refused"));
 
     await pollBridge();
+
+    return answer;
   }
 
   bridgeConnect.onclick = () => {
@@ -382,8 +386,16 @@
       return;
     }
 
-    postBridge({ connect: { address, token: bridgeToken.value } }).catch((error) =>
-      showStatus("the bridge did not connect: " + error));
+    postBridge({ connect: { address, token: bridgeToken.value } })
+      .then((answer) => {
+        // The reason belongs next to the button the user just pressed: a token
+        // typed wrong should not have to be hunted for in the status bar.
+        if (answer && answer.ok === false) {
+          bridgeStatus.classList.add("error");
+          bridgeStatus.textContent = String(answer.error || "the broker turned this down");
+        }
+      })
+      .catch((error) => showStatus("the bridge did not connect: " + error));
   };
 
   bridgeLeave.onclick = () => postBridge({ disconnect: true }).catch(() => {});

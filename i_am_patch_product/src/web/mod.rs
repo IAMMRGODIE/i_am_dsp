@@ -335,11 +335,14 @@ fn bridge_connect(shared: &Arc<PatcherShared>, request: &Value) -> ProtocolRespo
 
 	let name = {
 		let mut bridge = shared.bridge.lock().expect("the bridge lock");
-		bridge.online = true;
 
 		if bridge.name.is_empty() {
 			bridge.name = "patch".to_string();
 		}
+
+		// The hello carries this, so it has to be true before the link says hello;
+		// a refusal below puts it back.
+		bridge.online = true;
 
 		bridge.name.clone()
 	};
@@ -357,6 +360,9 @@ fn bridge_connect(shared: &Arc<PatcherShared>, request: &Value) -> ProtocolRespo
 			ProtocolResponse::json(json!({ "ok": true }).to_string())
 		}
 		Err(error) => {
+			// Nothing is listening: the instance is exactly as it was.
+			shared.bridge.lock().expect("the bridge lock").online = false;
+
 			ProtocolResponse::json(json!({ "ok": false, "error": error.to_string() }).to_string())
 		}
 	}
