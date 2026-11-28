@@ -19,6 +19,7 @@ fn main() {
 	let mut mode = Mode::OnlineOnly;
 	let mut list = false;
 	let mut call: Option<(String, String, String)> = None;
+	let mut rename: Option<(String, String)> = None;
 	let mut body = String::new();
 	let mut args = std::env::args().skip(1);
 
@@ -45,6 +46,12 @@ fn main() {
 
 				call = Some((id, method, path));
 			}
+			"--rename" => {
+				let id = args.next().unwrap_or_default();
+				let name = args.next().unwrap_or_default();
+
+				rename = Some((id, name));
+			}
 			"--body" => body = args.next().unwrap_or_default(),
 			other => eprintln!("ignoring {other}"),
 		}
@@ -64,7 +71,7 @@ fn main() {
 	};
 
 	// An agent asks one question and leaves; a broker stays up.
-	if list || call.is_some() {
+	if list || call.is_some() || rename.is_some() {
 		let address = format!("127.0.0.1:{port}");
 		let mut agent = AgentLink::connect(&address, &token).expect("the broker");
 
@@ -73,6 +80,16 @@ fn main() {
 				"{}",
 				serde_json::json!({ "patches": agent.list().expect("a list") })
 			);
+
+			return;
+		}
+
+		if let Some((id, name)) = rename {
+			let answer = agent
+				.ask(serde_json::json!({ "rename": { "to": id, "name": name } }))
+				.expect("an answer");
+
+			println!("{}", answer["reply"]["status"]);
 
 			return;
 		}

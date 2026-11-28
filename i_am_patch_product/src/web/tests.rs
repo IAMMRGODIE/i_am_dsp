@@ -569,6 +569,51 @@ fn an_agent_drives_the_graph_through_the_bridge() {
 	assert_eq!(refused.status, 423);
 	assert_eq!(shared.graph().nodes.len(), before + 1, "nothing moved");
 
+	// An agent may ask for a name; the user answers it, so the link queues it and
+	// the name does not move until the page says so.
+	let asked = agent
+		.ask(json!({ "rename": { "to": id, "name": "Lead 2" } }))
+		.expect("a request");
+
+	assert_eq!(asked["reply"]["status"], 202);
+	assert_eq!(
+		agent.list().expect("a list")[0]["name"],
+		"Test",
+		"a name is not taken without the user"
+	);
+
+	let request = ProtocolRequest {
+		method: "GET",
+		path: "/bridge",
+		query: None,
+		body: &[],
+	};
+	let pending = route(&request, &shared).expect("the bridge route").body;
+
+	assert!(
+		String::from_utf8_lossy(&pending).contains("Lead 2"),
+		"the page has nothing to ask about: {pending:?}"
+	);
+
+	let accept = ProtocolRequest {
+		method: "POST",
+		path: "/bridge",
+		query: None,
+		body: br#"{"accept": true}"#,
+	};
+
+	assert!(route(&accept, &shared).is_some());
+
+	for _ in 0..100 {
+		if agent.list().expect("a list")[0]["name"] == json!("Lead 2") {
+			break;
+		}
+
+		std::thread::sleep(std::time::Duration::from_millis(20));
+	}
+
+	assert_eq!(agent.list().expect("a list")[0]["name"], "Lead 2");
+
 	drop(link);
 	drop(broker);
 }

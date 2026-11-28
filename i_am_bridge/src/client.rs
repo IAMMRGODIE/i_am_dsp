@@ -20,6 +20,16 @@ pub trait Host: Send + Sync + 'static {
 	/// Answers one call. The bridge applies the lock before this is reached, so
 	/// a host only has to route.
 	fn call(&self, call: Call) -> Answer;
+
+	/// A rename an agent asked for.
+	///
+	/// The name is the user's: an instance answers by asking them, so the default
+	/// says it needs the window rather than renaming behind their back.
+	fn rename(&self, name: &str) -> Answer {
+		let _ = name;
+
+		Answer::error(501, "a rename needs the window")
+	}
 }
 
 /// Reads the instance's state as it is right now: the name, the lock, whether a
@@ -187,9 +197,7 @@ fn answer(
 
 	if let Some(rename) = frame.get("rename") {
 		let number = rename["n"].as_u64().unwrap_or(0);
-		// A rename is a request the user answers in the window. Until that exists
-		// the link says so rather than pretending it changed something.
-		let response = Answer::error(501, "a rename needs the window");
+		let response = host.rename(rename["name"].as_str().unwrap_or_default());
 
 		return write_frame(writer, &reply(number, &response)).is_ok();
 	}

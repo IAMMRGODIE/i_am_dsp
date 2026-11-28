@@ -52,6 +52,17 @@ struct Routes {
 }
 
 impl Host for Routes {
+	/// Queued for the window: an agent may ask, only the user may answer.
+	fn rename(&self, name: &str) -> Answer {
+		self.shared.bridge.lock().expect("the bridge lock").pending = Some(name.to_string());
+
+		Answer::of(
+			202,
+			"application/json",
+			serde_json::json!({ "ok": true, "queued": true }).to_string(),
+		)
+	}
+
 	fn call(&self, call: Call) -> Answer {
 		let request = ProtocolRequest {
 			method: &call.method,

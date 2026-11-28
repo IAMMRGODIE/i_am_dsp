@@ -767,6 +767,7 @@ pub fn route(request: &ProtocolRequest<'_>, shared: &PatcherShared) -> Option<Pr
 					"name": state.name,
 					"locked": state.locked,
 					"online": state.online,
+					"pending": shared.bridge.lock().expect("the bridge lock").pending,
 				})
 				.to_string(),
 			))
@@ -784,6 +785,18 @@ pub fn route(request: &ProtocolRequest<'_>, shared: &PatcherShared) -> Option<Pr
 
 					if let Some(name) = value["name"].as_str() {
 						bridge.name = name.to_string();
+					}
+
+					// A rename an agent asked for is the user's to answer: agreeing
+					// takes the name it asked for, refusing drops it.
+					if value["accept"].as_bool() == Some(true)
+						&& let Some(name) = bridge.pending.take()
+					{
+						bridge.name = name;
+					}
+
+					if value["reject"].as_bool() == Some(true) {
+						bridge.pending = None;
 					}
 
 					json!({ "ok": true })

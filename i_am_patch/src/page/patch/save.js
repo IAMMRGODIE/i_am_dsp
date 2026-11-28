@@ -269,4 +269,100 @@
       // The next tick tries again.
     }
   }, 250);
+
+  // The bridge, when the user started a broker outside the host. The page owns
+  // the two things it carries -- the name an agent sees and the lock that stops
+  // it writing -- and answers a rename an agent asked for.
+  const lockButton = document.getElementById("lock");
+  const bridgeChip = document.getElementById("bridge");
+  const bridgeName = document.getElementById("bridge-name");
+  const bridgeAsk = document.getElementById("bridge-ask");
+  let bridgeState = { id: null, name: "", locked: false, online: true, pending: null };
+
+  function paintBridge() {
+    const connected = typeof bridgeState.id === "string";
+
+    bridgeChip.hidden = !connected || !bridgeName.hidden;
+    bridgeChip.textContent = connected ? bridgeState.name + " #" + bridgeState.id : "";
+    bridgeChip.title = connected
+      ? "Listed by a broker as " + bridgeState.name + " #" + bridgeState.id + ". Click to rename."
+      : "";
+
+    lockButton.disabled = !connected;
+    lockButton.classList.toggle("on", !!bridgeState.locked);
+    lockButton.setAttribute("aria-pressed", bridgeState.locked ? "true" : "false");
+    lockButton.title = !connected
+      ? "Nothing is listening: start a broker and connect this patch to lock it"
+      : bridgeState.locked
+        ? "An agent outside this window cannot change this patch"
+        : "An agent outside this window may change this patch";
+
+    bridgeAsk.hidden = !bridgeState.pending;
+
+    if (bridgeState.pending) {
+      bridgeAsk.querySelector("span").textContent =
+        'An agent asks to name this patch "' + bridgeState.pending + '"';
+    }
+  }
+
+  async function postBridge(payload) {
+    await fetch("/bridge", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    await pollBridge();
+  }
+
+  async function pollBridge() {
+    try {
+      const next = await (await fetch("/bridge", { cache: "no-store" })).json();
+
+      if (JSON.stringify(next) === JSON.stringify(bridgeState)) return;
+
+      bridgeState = next;
+      paintBridge();
+    } catch {
+      // The next tick tries again.
+    }
+  }
+
+  /// The name is the user's: a click on the chip turns it into a field.
+  function editBridgeName() {
+    bridgeName.value = bridgeState.name;
+    bridgeName.hidden = false;
+    bridgeChip.hidden = true;
+    bridgeName.focus();
+    bridgeName.select();
+  }
+
+  function settleBridgeName() {
+    if (bridgeName.hidden) return;
+
+    const name = bridgeName.value.trim();
+
+    bridgeName.hidden = true;
+    paintBridge();
+
+    if (name && name !== bridgeState.name) postBridge({ name }).catch(() => {});
+  }
+
+  lockButton.onclick = () => postBridge({ locked: !bridgeState.locked });
+  bridgeChip.onclick = editBridgeName;
+  bridgeName.onblur = settleBridgeName;
+  bridgeName.onkeydown = (event) => {
+    if (event.key === "Enter") settleBridgeName();
+
+    if (event.key === "Escape") {
+      bridgeName.hidden = true;
+      paintBridge();
+    }
+  };
+  bridgeAsk.querySelector(".yes").onclick = () => postBridge({ accept: true });
+  bridgeAsk.querySelector(".no").onclick = () => postBridge({ reject: true });
+
+  paintBridge();
+  pollBridge();
+  setInterval(pollBridge, 1000);
 })();

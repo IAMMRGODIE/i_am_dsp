@@ -22,8 +22,16 @@
   <button id="redo" class="tb" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
   <button id="save" class="tb" title="Save the graph as text, or as one file with everything it plays">Save &#9662;</button>
   <button id="open" class="tb" title="Open a text or a saved bundle">Open</button>
+  <button id="lock" class="tb" title="Lock the patch against an agent outside this window" aria-pressed="false" disabled>Lock</button>
+  <button id="bridge" class="tb" hidden title="">Bridge</button>
+  <input id="bridge-name" class="tb" hidden aria-label="The name a broker lists this patch under" />
   <input id="file" type="file" accept=".txt,.patch,.iamp" hidden />
 </header>
+<div id="bridge-ask" class="bridge-ask" hidden>
+  <span></span>
+  <button class="tb yes" title="Take the name the agent asked for">Accept</button>
+  <button class="tb no" title="Keep the name it has">No</button>
+</div>
 <div id="stage">
   <svg id="graph"></svg>
   <div id="menu"></div>

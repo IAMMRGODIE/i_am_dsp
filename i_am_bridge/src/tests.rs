@@ -272,6 +272,23 @@ fn a_patch_that_left_is_still_listed_as_offline() {
 }
 
 #[test]
+fn a_rename_waits_for_the_instance() {
+	let broker = broker(Mode::Full);
+	let (_state, _host, _link) = patch(&broker, "Lead", false, true);
+	let mut agent = Agent::connect(&broker);
+	let id = id_of(&mut agent);
+
+	let answer = agent.ask(json!({ "rename": { "to": id, "name": "Lead 2" } }));
+
+	assert_eq!(
+		status(&answer),
+		501,
+		"an instance with no window cannot ask"
+	);
+	assert_eq!(body(&answer), "{\"error\":\"a rename needs the window\"}");
+}
+
+#[test]
 fn a_wrong_token_is_turned_away() {
 	let broker = broker(Mode::Full);
 	let mut agent = Agent::connect(&broker);

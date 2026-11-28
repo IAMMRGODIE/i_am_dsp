@@ -396,10 +396,28 @@ fn call(shared: &Shared, call: &Value) -> Value {
 		patch.handle()
 	};
 
+	let answer = relay(&handle, |number| {
+		json!({
+			"call": {
+				"n": number,
+				"method": method,
+				"path": call["path"].as_str().unwrap_or("/"),
+				"query": call["query"].as_str(),
+				"body": encode_base64(&call["body"].as_str().and_then(decode_base64).unwrap_or_default()),
+			},
+		})
+	});
+
+	wrapped(&answer)
+}
+
+/// Sends one frame to an instance and returns its answer.
+///
+/// One request at a time per instance: the guard is held across the wait, so the
+/// numbers cannot overtake each other and a second agent waits its turn.
+fn relay(handle: &Handle, frame: impl FnOnce(u64) -> Value) -> Answer {
 	let number = handle.next.fetch_add(1, Ordering::Relaxed);
 	let (sender, receiver) = mpsc::channel();
-	// One call at a time: held across the wait, so the numbers cannot overtake
-	// each other and a second agent waits its turn.
 	let _one = handle.one.lock().expect("the call lock");
 
 	handle
@@ -408,35 +426,18 @@ fn call(shared: &Shared, call: &Value) -> Value {
 		.expect("the waiting calls")
 		.insert(number, sender);
 
-	let frame = json!({
-		"call": {
-			"n": number,
-			"method": method,
-			"path": call["path"].as_str().unwrap_or("/"),
-			"query": call["query"].as_str(),
-			"body": encode_base64(&call["body"].as_str().and_then(decode_base64).unwrap_or_default()),
-		},
-	});
-
-	if handle.frames.send(frame).is_err() {
+	if handle.frames.send(frame(number)).is_err() {
 		handle
 			.waiting
 			.lock()
 			.expect("the waiting calls")
 			.remove(&number);
 
-		return refusal_answer(410, "offline");
+		return Answer::error(410, "offline");
 	}
 
 	match receiver.recv_timeout(CALL_TIMEOUT) {
-		Ok(answer) => json!({
-			"reply": {
-				"n": number,
-				"status": answer.status,
-				"content_type": answer.content_type,
-				"body": encode_base64(&answer.body),
-			}
-		}),
+		Ok(answer) => answer,
 		Err(RecvTimeoutError::Timeout) => {
 			handle
 				.waiting
@@ -444,10 +445,21 @@ fn call(shared: &Shared, call: &Value) -> Value {
 				.expect("the waiting calls")
 				.remove(&number);
 
-			refusal_answer(504, "timeout")
+			Answer::error(504, "timeout")
 		}
-		Err(RecvTimeoutError::Disconnected) => refusal_answer(410, "offline"),
+		Err(RecvTimeoutError::Disconnected) => Answer::error(410, "offline"),
 	}
+}
+
+/// An answer as the agent's frame, with its body in base64.
+fn wrapped(answer: &Answer) -> Value {
+	json!({
+		"reply": {
+			"status": answer.status,
+			"content_type": answer.content_type,
+			"body": encode_base64(&answer.body),
+		}
+	})
 }
 
 /// A rename an agent asked for: the instance decides, because the user does.
@@ -462,16 +474,13 @@ fn rename(shared: &Shared, rename: &Value) -> Value {
 		patch.handle()
 	};
 
-	let number = handle.next.fetch_add(1, Ordering::Relaxed);
-	let frame = json!({
-		"rename": { "n": number, "name": rename["name"].as_str().unwrap_or_default() },
-	});
+	let name = rename["name"].as_str().unwrap_or_default().to_string();
+	let answer = relay(
+		&handle,
+		|number| json!({ "rename": { "n": number, "name": name } }),
+	);
 
-	if handle.frames.send(frame).is_err() {
-		return refusal_answer(410, "offline");
-	}
-
-	json!({ "reply": { "n": number, "status": 202, "error": "queued for the window" } })
+	wrapped(&answer)
 }
 
 /// An answer with a status and nothing else, as the JSON a caller can read.

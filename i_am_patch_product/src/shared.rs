@@ -71,6 +71,9 @@ pub struct BridgeInfo {
 	pub locked: bool,
 	/// Whether the editor window is open.
 	pub online: bool,
+	/// A name an agent asked for, waiting for the user to agree. The page shows
+	/// it and answers it; the link keeps running either way.
+	pub pending: Option<String>,
 }
 
 /// The steps a patch can be taken back through.
