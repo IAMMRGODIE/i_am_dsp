@@ -8,7 +8,8 @@
 - [README.MD](README.MD) — 面向用户，中文，含构建与协议说明。
 - [ARCHITECTURE.md](ARCHITECTURE.md) — 分层、线程模型、参数链路、10 条不变量。
 - 仓库根目录之上的设计稿（`../patcher-design.md`、`../multipass-rack-design.md`、
-  `../bundle-ui-ux-design.md`、`../bpm-sync-research.md`）描述正在做的事，读之前先确认是否已落地。
+  `../patch-bridge-design.md`、`../bundle-ui-ux-design.md`、`../bpm-sync-research.md`）
+  描述正在做的事，读之前先确认是否已落地；`patch-bridge-design.md` 只有**方案**，代码还没写。
 
 ## 命令
 
