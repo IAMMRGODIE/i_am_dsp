@@ -57,10 +57,9 @@
     const atX = (x) => x * frame.scale + frame.offsetX;
     const atY = (y) => y * frame.scale + frame.offsetY;
 
-    // The part of the graph the stage is showing, drawn before the cards so its
-    // tint sits behind them instead of washing them out. A window that already
-    // holds the whole graph makes the frame the whole panel, which says nothing:
-    // that one is left out.
+    // The part of the graph the stage is showing. A window that already holds
+    // the whole graph makes the frame the whole panel, which says nothing: that
+    // one is left out.
     const rect = svg.getBoundingClientRect();
     const box = {
       x: atX(-view.x / view.zoom),
@@ -70,8 +69,6 @@
     };
     const whole = box.x <= 0 && box.y <= 0 &&
       box.x + box.width >= MAP.width && box.y + box.height >= MAP.height;
-
-    if (!whole) mapSvg.appendChild(el("rect", { ...box, class: "map-view" }));
 
     // A straight line, not the page's curve: at this size a curve is a smudge,
     // and what the map has to say is which card feeds which.
@@ -106,6 +103,9 @@
       }));
     }
 
+    // The frame is the window, not part of the graph, so it goes over the cards:
+    // a card crossing its edge has to read as one half outside the window.
+    if (!whole) mapSvg.appendChild(el("rect", { ...box, class: "map-view" }));
   }
 
   /// Puts the window's centre on a point of the graph.
