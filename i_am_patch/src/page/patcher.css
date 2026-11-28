@@ -266,14 +266,23 @@ header .spacer{flex:1}
 /* The map keeps its corner only while the drawer is out of the way. */
 body.drawer-open #map{right:276px}
 
-/* The graph's last refusal: a compile error or a rejected op. */
+/* The graph's last refusal: a compile error or a rejected op. One line, and a
+   way out of it: a compile error is reported on every poll, so it would otherwise
+   sit there until the next thing went wrong. */
 .status{
   position:absolute; left:12px; right:12px; bottom:10px; z-index:8;
-  padding:6px 10px; border-radius:6px;
+  display:flex; align-items:center; gap:8px;
+  padding:6px 8px 6px 10px; border-radius:6px;
   background:rgba(120,24,24,.92); border:1px solid #a33;
   color:#ffd9d9; font-size:11px; font-family:var(--mono);
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
+.status-text{flex:1 1 auto; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.status-close{
+  flex:0 0 auto; width:18px; height:18px; padding:0; line-height:1;
+  font:inherit; font-size:13px; color:inherit; cursor:pointer;
+  background:transparent; border:1px solid rgba(255,217,217,.35); border-radius:4px;
+}
+.status-close:hover{border-color:#ffd9d9; background:rgba(255,255,255,.08)}
 .status[hidden]{display:none}
 
 /* The same bar saying where a file went: quiet, so a note is not read as a refusal. */

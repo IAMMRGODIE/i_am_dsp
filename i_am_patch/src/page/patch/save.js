@@ -1,6 +1,7 @@
 // Part twelve: save and open, and the page starting up.
   // The patch saves as the text the host state stores, and opens from one.
   document.getElementById("undo").onclick = undo;
+  document.querySelector("#status .status-close").onclick = dismissStatus;
   document.getElementById("redo").onclick = redo;
   document.getElementById("zoom-in").onclick = () => zoomBy(1.2);
   document.getElementById("zoom-out").onclick = () => zoomBy(1 / 1.2);

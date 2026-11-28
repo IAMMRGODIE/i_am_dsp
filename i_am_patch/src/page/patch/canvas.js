@@ -186,18 +186,35 @@
     return "";
   }
 
+  // What the user has already dismissed. A compile error is reported on every
+  // poll, so closing the bar has to remember the sentence: clearing the text
+  // alone would bring it back a quarter of a second later.
+  let dismissed = "";
+
   function paintStatus() {
     const bar = document.getElementById("status");
     const text = serverError || opError;
-    bar.textContent = text;
+    const shown = !!text && text !== dismissed;
+
+    bar.querySelector(".status-text").textContent = shown ? text : "";
     // A refusal and a note share the bar; only one of them is red.
     bar.classList.toggle("note", statusNote && !serverError);
-    bar.hidden = !text;
+    bar.hidden = !shown;
+  }
+
+  /// Puts the bar away until something else goes wrong.
+  function dismissStatus() {
+    dismissed = serverError || opError;
+    paintStatus();
   }
 
   function showStatus(text, note) {
     opError = text || "";
     statusNote = !!text && !!note;
+
+    // A new sentence is worth reading, even if one was waved away before it.
+    if (text) dismissed = "";
+
     paintStatus();
   }
 
