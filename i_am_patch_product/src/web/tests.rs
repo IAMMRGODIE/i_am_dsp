@@ -491,3 +491,76 @@ fn a_node_with_a_fitted_sample_plays() {
 
 	assert!(peak > 1e-4, "the fitted node was silent: {peak}");
 }
+
+/// A step taken back is a change to the patch, so it is the API's: an agent that
+/// edited a graph has to be able to put it back the way a person can. What the
+/// page keeps is only *where* a step begins.
+#[test]
+fn the_api_takes_a_step_back_and_forward() {
+	let shared = PatcherShared::default();
+	let before = shared.graph().nodes.len();
+
+	assert_eq!(
+		shared.history_state(),
+		(false, false),
+		"a fresh patch has no steps"
+	);
+
+	shared.mark_history();
+	let added = op(&shared, r#"{"op":"add","kind":"mod:delay","x":0,"y":600}"#);
+
+	assert_eq!(added["ok"], true, "the node was added: {added}");
+	assert_eq!(shared.graph().nodes.len(), before + 1);
+	assert_eq!(shared.history_state(), (true, false));
+
+	assert!(shared.undo(), "the step was taken back");
+	assert_eq!(shared.graph().nodes.len(), before, "the node came back out");
+	assert_eq!(shared.history_state(), (false, true));
+
+	assert!(shared.redo(), "the step was taken again");
+	assert_eq!(shared.graph().nodes.len(), before + 1);
+	assert_eq!(shared.history_state(), (true, false));
+
+	// A mark over a graph that has not moved is not a second step: the page
+	// marks before every op, and a burst of them would fill the stack.
+	let fresh = PatcherShared::default();
+	fresh.mark_history();
+	fresh.mark_history();
+	assert_eq!(fresh.history_state(), (true, false));
+
+	assert!(fresh.undo());
+	assert!(!fresh.undo(), "two marks of one graph are one step");
+}
+
+/// Everything the page keeps for itself, and why: each one is how the view looks,
+/// not what the patch holds. The list is the whole of it -- a new piece of page
+/// state has to be added here, which is the moment to ask whether it belongs on
+/// the API's side of the line.
+const PAGE_OWNED: &[(&str, &str)] = &[
+	("card sizes", "i_am_patch.sizes"),
+	("the snap switch", "i_am_patch.snap"),
+	("the selection", "const selection = new Set()"),
+	("the view", "let view = { x: 30, y: 30, zoom: 1 }"),
+	("the clipboard", "let clipboard = null"),
+	("the tidy layout", "function tidyPlaces"),
+	("where a drag begins", "function mutationKey"),
+];
+
+#[test]
+fn the_page_keeps_only_the_view() {
+	let page = i_am_patch::PAGE_JS;
+
+	for (name, marker) in PAGE_OWNED {
+		assert!(
+			page.contains(marker),
+			"{name} is registered as the page's, but {marker:?} is gone: update the list"
+		);
+	}
+
+	for gone in ["undoStack", "redoStack"] {
+		assert!(
+			!page.contains(gone),
+			"the page keeps {gone}: undo belongs to the API, or an agent cannot do it"
+		);
+	}
+}

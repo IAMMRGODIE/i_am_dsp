@@ -51,6 +51,58 @@ pub struct PatcherShared {
 	/// The last encoded payload blob, with the stamp it was made at: a save that
 	/// changes nothing copies bytes instead of encoding them again.
 	pub slot_cache: Mutex<(Option<i_am_patch::state::SlotStamp>, Arc<[u8]>)>,
+	/// Where the patch has been, so a step can be taken back without a page.
+	pub history: Mutex<History>,
+}
+/// The steps a patch can be taken back through.
+///
+/// The stack lives beside the graph rather than in the page because taking a
+/// step back changes the patch, and everything that changes the patch has to be
+/// reachable without a page: an agent that edited a graph has to be able to put
+/// it back. What counts as one step is the caller's decision -- the page marks a
+/// drag once, an agent marks each of its own actions -- so nothing is recorded
+/// until someone asks for a mark.
+#[derive(Debug, Default)]
+pub struct History {
+	past: Vec<String>,
+	future: Vec<String>,
+}
+
+impl History {
+	/// How many steps back a patch keeps. The page used to hold a hundred; a
+	/// graph is text, so the number is a memory ceiling rather than a count.
+	const LIMIT: usize = 100;
+
+	/// Records where an undo should land. A mark of a graph that has not moved
+	/// since the last one is not a step: the page marks before each op, and a
+	/// burst of them would otherwise be a hundred identical entries.
+	fn mark(&mut self, text: &str) {
+		if self.past.last().map(String::as_str) == Some(text) {
+			return;
+		}
+
+		self.past.push(text.to_string());
+
+		if self.past.len() > Self::LIMIT {
+			self.past.remove(0);
+		}
+
+		self.future.clear();
+	}
+
+	fn undo(&mut self, current: &str) -> Option<String> {
+		let previous = self.past.pop()?;
+		self.future.push(current.to_string());
+
+		Some(previous)
+	}
+
+	fn redo(&mut self, current: &str) -> Option<String> {
+		let next = self.future.pop()?;
+		self.past.push(current.to_string());
+
+		Some(next)
+	}
 }
 
 /// The host's macro controls: sixty-four floats, zero to one, always present.
@@ -113,6 +165,7 @@ impl PatcherShared {
 			params: host_macro_map(),
 			save: crate::save::SaveSlot::default(),
 			slot_cache: Mutex::new((None, Vec::new().into())),
+			history: Mutex::new(History::default()),
 		}
 	}
 }
@@ -223,6 +276,49 @@ impl PatcherShared {
 		*self.graph.lock().expect("the graph lock") = graph;
 		self.bump();
 		true
+	}
+
+	/// Marks the graph as a step an undo comes back to.
+	pub fn mark_history(&self) {
+		let text = self.text();
+		self.history.lock().expect("the history lock").mark(&text);
+	}
+
+	/// Whether there is a step to take back or to take again.
+	pub fn history_state(&self) -> (bool, bool) {
+		let history = self.history.lock().expect("the history lock");
+
+		(!history.past.is_empty(), !history.future.is_empty())
+	}
+
+	/// Takes the patch one step back; false when there is nothing to undo.
+	pub fn undo(&self) -> bool {
+		let current = self.text();
+		let Some(previous) = self
+			.history
+			.lock()
+			.expect("the history lock")
+			.undo(&current)
+		else {
+			return false;
+		};
+
+		self.set_text(&previous)
+	}
+
+	/// Puts back the step an undo took; false when there is nothing to redo.
+	pub fn redo(&self) -> bool {
+		let current = self.text();
+		let Some(next) = self
+			.history
+			.lock()
+			.expect("the history lock")
+			.redo(&current)
+		else {
+			return false;
+		};
+
+		self.set_text(&next)
 	}
 
 	/// The rings for a watched node, made on first use: output and input.

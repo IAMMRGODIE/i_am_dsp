@@ -5,7 +5,7 @@
   document.getElementById("zoom-in").onclick = () => zoomBy(1.2);
   document.getElementById("zoom-out").onclick = () => zoomBy(1 / 1.2);
   document.getElementById("zoom-fit").onclick = fitView;
-  updateHistory();
+  updateHistory().catch(() => {});
 
   // The snap is a page setting, like a card's size: it decides where a drop
   // lands, not what the patch holds.

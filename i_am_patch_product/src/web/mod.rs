@@ -506,6 +506,41 @@ pub fn route(request: &ProtocolRequest<'_>, shared: &PatcherShared) -> Option<Pr
 
 			Some(ProtocolResponse::json(json!({ "ok": ok }).to_string()))
 		}
+		// The patch's history. It is here rather than in the page because taking
+		// a step back changes the patch: an agent that edited a graph has to be
+		// able to put it back the way a person can. A mark is where a step
+		// begins, which is the caller's decision -- one drag, one step.
+		("GET", "/steps") => {
+			let (can_undo, can_redo) = shared.history_state();
+
+			Some(ProtocolResponse::json(
+				json!({ "can_undo": can_undo, "can_redo": can_redo }).to_string(),
+			))
+		}
+		("POST", "/steps") => {
+			shared.mark_history();
+			let (can_undo, can_redo) = shared.history_state();
+
+			Some(ProtocolResponse::json(
+				json!({ "ok": true, "can_undo": can_undo, "can_redo": can_redo }).to_string(),
+			))
+		}
+		("POST", "/undo") => {
+			let ok = shared.undo();
+			let (can_undo, can_redo) = shared.history_state();
+
+			Some(ProtocolResponse::json(
+				json!({ "ok": ok, "can_undo": can_undo, "can_redo": can_redo }).to_string(),
+			))
+		}
+		("POST", "/redo") => {
+			let ok = shared.redo();
+			let (can_undo, can_redo) = shared.history_state();
+
+			Some(ProtocolResponse::json(
+				json!({ "ok": ok, "can_undo": can_undo, "can_redo": can_redo }).to_string(),
+			))
+		}
 		// The OTT's three bands and the vocoder's bank are measured inside the
 		// node's effect, so a card asks the node for them: the product's own page
 		// has one product to ask, and a patch has as many as it has cards.

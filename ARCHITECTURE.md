@@ -549,6 +549,12 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   `the_api_answers_everything_the_page_asks_for` 直接读 `i_am_patch::PAGE_JS`，把其中的 `fetch("/…")` 和 `op: "…"`
   抽出来逐条问路由表和 op 分发器。页面多出一个操作而 API 没跟上，这条测试就会红——这是给 agent 用的接口
   不落后于界面的机制。（页面里的 `snapshot({op:"insert"})` 只是撤销标记，不发到服务器，测试把它排除。）
+- **分界：API 拥有 patch，页面拥有视图。** 页面本地只有这些东西，而且每一样都不进 patch：
+  卡片尺寸与吸附（`i_am_patch.sizes` / `i_am_patch.snap`）、选区、剪贴板、视野（缩放/平移/Fit）、
+  Tidy 的排版算法、以及「一次拖拽算一步」这个判断。`web/tests.rs` 的 `the_page_keeps_only_the_view`
+  钉住这张清单，并断言页面不再自己持有 `undoStack`/`redoStack`——**撤销是 API 的**
+  （`POST /steps` 立一步、`GET /steps` 问状态、`POST /undo`、`POST /redo`；路径不能叫 `/history`，那是 history 节点的分页接口），因为它改的是 patch，
+  而改 patch 的能力必须对 agent 和人都存在。栈在 `PatcherShared` 里（上限 100 步、同一份文本重复 mark 不算一步）。
 - 调制的**深度是「整段范围的百分比」**，不是相对当前值：归一化必须和**旋钮画的是同一条曲线**——
   log 参数（min > 0）用对数；**log 但 min ≤ 0** 的（gain 的 0..4、pan 的 −1..1 之类）用对称对数，
   比例尺是较大端点的 1%（Rust `ParamDesc::symlog_scale`，JS `base.js` 的 `symlogScale`）。

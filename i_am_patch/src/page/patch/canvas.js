@@ -161,11 +161,10 @@
     return !!(active && active.closest && active.closest(".card-host"));
   }
 
-  // Undo keeps the page's text form: the server already round-trips it, and
-  // every op is a graph change. Consecutive moves of one control coalesce, so
-  // one drag is one undo step.
-  const undoStack = [];
-  const redoStack = [];
+  // Undo is the server's: taking a step back changes the patch, and everything
+  // that changes the patch has to be reachable without the page, or an agent
+  // could not put back what it did. What stays here is where a step *begins*:
+  // consecutive moves of one control coalesce below, so one drag is one step.
   let lastRecord = { key: "", at: 0 };
   let serverError = "";
   let opError = "";
@@ -202,11 +201,18 @@
     paintStatus();
   }
 
-  function updateHistory() {
-    document.getElementById("undo").disabled = undoStack.length === 0;
-    document.getElementById("redo").disabled = redoStack.length === 0;
+  /// The two buttons follow the server's stack: it is the only one there is.
+  function paintHistory(state) {
+    document.getElementById("undo").disabled = !state.can_undo;
+    document.getElementById("redo").disabled = !state.can_redo;
   }
 
+  async function updateHistory() {
+    paintHistory(await (await fetch("/steps", { cache: "no-store" })).json());
+  }
+
+  /// Marks where an undo would land. The server records the text it holds, so a
+  /// mark that follows another with nothing in between is not a step.
   async function snapshot(body) {
     const key = mutationKey(body);
     const now = Date.now();
@@ -217,30 +223,23 @@
     }
 
     lastRecord = { key: key, at: now };
-    undoStack.push(await (await fetch("/text")).json());
-
-    if (undoStack.length > 100) undoStack.shift();
-    redoStack.length = 0;
-    updateHistory();
+    paintHistory(await (await fetch("/steps", { method: "POST" })).json());
   }
 
-  async function restore(text) {
-    await fetch("/text", { method: "POST", body: text });
+  /// Reads the graph back after the server moved it, and redraws.
+  async function syncPatch() {
     patch = readPatch(await (await fetch("/patch")).json());
-    updateHistory();
     draw();
   }
 
   async function undo() {
-    if (!undoStack.length) return;
-    redoStack.push(await (await fetch("/text")).json());
-    await restore(undoStack.pop());
+    paintHistory(await (await fetch("/undo", { method: "POST" })).json());
+    await syncPatch();
   }
 
   async function redo() {
-    if (!redoStack.length) return;
-    undoStack.push(await (await fetch("/text")).json());
-    await restore(redoStack.pop());
+    paintHistory(await (await fetch("/redo", { method: "POST" })).json());
+    await syncPatch();
   }
 
   /// Copies the selected nodes, the edges between them and the modulations
