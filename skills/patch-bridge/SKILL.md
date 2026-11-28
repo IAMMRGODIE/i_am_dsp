@@ -84,10 +84,16 @@ The wire is one JSON object per line; bodies are base64. One request at a time p
 instance. If you would rather write the frames yourself, `list`'s `bridge` field has
 the exact shapes.
 
-Headless instance (a checkout only): `cargo run -p i_am_patch_product --example
-serve -- [port] [--patch file] [--connect host:port --token T --name N]` prints its
-URL; the routes are the same ones, so `GET /api` on a port equals `GET /api`
-through the broker.
+A **headless instance** needs no DAW: `cargo install --path i_am_patch_product`
+puts `i_am_patch_serve` on PATH (`cargo run -p i_am_patch_product --` from a
+checkout). It prints its URL and takes the same routes, so `GET /api` on that port
+equals `GET /api` through the broker:
+
+```bash
+i_am_patch_serve 9010                                  # the demo graph, on a port
+i_am_patch_serve 9010 --patch mine.patch               # start from a saved one
+i_am_patch_serve 9010 --connect 127.0.0.1:9400 --token T --name Lead
+```
 
 ## 2. Building a patch
 

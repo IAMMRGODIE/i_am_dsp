@@ -1,10 +1,25 @@
 //! The patcher's own web API without a host.
 //!
 //! This is the server the product runs inside the plug-in, with the plug-in
-//! taken out of the way: the same page, the same routes, the same ops. An
-//! agent drives it exactly as a person drives the window.
+//! taken out of the way: the same page, the same routes, the same ops. An agent
+//! drives it exactly as a person drives the window, and a person can open the
+//! printed URL in a browser.
 //!
-//! cargo run -p i_am_patch_product --example serve -- [port]
+//! Installed with `cargo install --path i_am_patch_product`; from a checkout,
+//! `cargo run -p i_am_patch_product -- [port]`.
+
+/// What this program is, for `--help` and for whoever finds it running.
+const USAGE: &str = r#"
+i_am_patch_serve - the patcher's web API without a host
+
+usage: i_am_patch_serve [port] [--patch FILE] [--connect HOST:PORT [--token T] [--name N]]
+
+  [port]          where to listen; zero (the default) asks the system
+  --patch FILE    start from a saved patch instead of the demo
+  --connect ADDR  also connect to a broker, so an agent outside can reach it
+  --token T       that broker's token
+  --name N        the name it lists this instance under
+"#;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -17,17 +32,17 @@ use i_am_patch_product::shared::{Body, PatcherShared};
 use i_am_plugin::wry::ProtocolRequest;
 
 /// The page, as the plug-in's webview gets it.
-const PAGE_HTML: &str = include_str!("../../i_am_patch/src/page/index.html");
+const PAGE_HTML: &str = include_str!("../../../i_am_patch/src/page/index.html");
 const PAGE_JS: &str = i_am_patch::PAGE_JS;
 /// The style: the card kit's, then the page's own.
 const PAGE_CSS: &str = concat!(
-	include_str!("../../i_am_web_gui/src/page/card.css"),
+	include_str!("../../../i_am_web_gui/src/page/card.css"),
 	"\n",
-	include_str!("../../i_am_patch/src/page/patcher.css"),
+	include_str!("../../../i_am_patch/src/page/patcher.css"),
 );
 /// What the page opens on: the demo patch, so an empty canvas is not the
 /// first thing an agent has to explain to itself.
-const DEMO: &str = include_str!("../../i_am_patch/patches/demo.patch");
+const DEMO: &str = include_str!("../../../i_am_patch/patches/demo.patch");
 
 fn main() {
 	// [port] [--patch file]: the port first, as it always was, and a graph to
@@ -47,9 +62,18 @@ fn main() {
 			"--connect" => connect = args.next(),
 			"--token" => token = args.next(),
 			"--name" => name = args.next(),
+			"--help" | "-h" => {
+				println!("{USAGE}");
+
+				return;
+			}
 			other => {
 				if let Ok(value) = other.parse() {
 					port = value;
+				} else {
+					eprintln!("unknown argument {other}\n\n{USAGE}");
+
+					std::process::exit(2);
 				}
 			}
 		}

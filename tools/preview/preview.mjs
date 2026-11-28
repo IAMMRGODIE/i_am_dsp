@@ -931,7 +931,7 @@ function main() {
 		// because it is the same route table the product serves.
 		console.log("patch: starting the patcher's own server");
 		const port = flagValue("--port");
-		const args = ["run", "-q", "-p", "i_am_patch_product", "--example", "serve"];
+		const args = ["run", "-q", "-p", "i_am_patch_product", "--bin", "i_am_patch_serve"];
 		if (port) args.push(port);
 		spawn("cargo", args, {
 			cwd: REPO,

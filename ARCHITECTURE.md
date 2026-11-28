@@ -382,7 +382,8 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   mod:filter → voice:out → out:audio`，effect 走 `input:audio → mod:filter → out:audio`。插在轨道上的效果器必须过
   音频——用乐器的默认图会忽略输入、只等一个宿主不会发的音符，用户看到的就是个不响的插件。卡片按**基宽**
   （260–820）留 80 间距（固定步长会把宽卡叠起来），页面打开时 `fitView(1)` 框住全图。
-- **无头服务器就是产品的服务器**：`--example serve -- [port] [--patch file] [--connect host:port --token T --name N]`
+- **无头服务器就是产品的服务器**：`i_am_patch_serve [port] [--patch file] [--connect host:port --token T --name N]`
+  （从 checkout 跑：`cargo run -p i_am_patch_product --`）
   起 `web::route` 那一套（页面资源、`/catalog` `/patch` `/text` `/op`、全部素材槽），后台用 `Body` 按实时速率跑图，
   所以 `/scope` `/amp` `/pitch` 有数据；`tools/preview` 的 patch 模式也走它。
   - `GET /api` 是**给 agent 的索引**（路由表、op、文本语法），表在 `API_ROUTES`；
