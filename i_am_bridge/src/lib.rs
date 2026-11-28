@@ -16,6 +16,7 @@ mod agent;
 mod broker;
 mod client;
 mod frame;
+pub mod token;
 
 #[cfg(test)]
 mod tests;

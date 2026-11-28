@@ -89,7 +89,7 @@ impl From<Gate> for Mode {
 
 fn main() {
 	let cli = Cli::parse();
-	let token = cli.token.unwrap_or_else(token);
+	let token = cli.token.unwrap_or_else(i_am_bridge::token::fresh);
 	let address = format!("127.0.0.1:{}", cli.port);
 
 	match cli.command {
@@ -99,8 +99,9 @@ fn main() {
 			let mut agent = connect(&address, &token);
 			let answer = agent
 				.ask(serde_json::json!({ "list": {} }))
-				.expect("a list");
+				.unwrap_or_else(|error| refuse(error));
 
+			refused(&answer);
 			println!("{answer}");
 		}
 		Some(Command::Call {
@@ -118,8 +119,7 @@ fn main() {
 			let mut agent = connect(&address, &token);
 			let answer = agent
 				.call(&id, &method, &path, query.as_deref(), body.as_bytes())
-				.expect("an answer");
-
+				.unwrap_or_else(|error| refuse(error));
 			match save {
 				Some(path) => {
 					std::fs::write(&path, &answer.body).expect("the file");
@@ -143,6 +143,7 @@ fn main() {
 				.ask(serde_json::json!({ "rename": { "to": id, "name": name } }))
 				.expect("an answer");
 
+			refused(&answer);
 			println!("{}", answer["reply"]["status"]);
 		}
 	}
@@ -191,41 +192,17 @@ fn connect(address: &str, token: &str) -> AgentLink {
 		std::process::exit(1);
 	})
 }
-
-/// A token nobody can guess from the clock, without a random-number crate.
-///
-/// The obvious source -- nanoseconds since the epoch -- is a counter, not a
-/// secret: two brokers started a minute apart share ten of the sixteen hex
-/// digits, and the leading ones encode the year. Anyone who knows roughly when
-/// one was started can walk the rest. `RandomState` is seeded by the operating
-/// system, so hashing the clock through it costs one call and buys the entropy
-/// the token is supposed to have.
-fn token() -> String {
-	use std::collections::hash_map::RandomState;
-	use std::hash::BuildHasher;
-	use std::time::{SystemTime, UNIX_EPOCH};
-
-	let now = SystemTime::now()
-		.duration_since(UNIX_EPOCH)
-		.map(|elapsed| elapsed.as_nanos())
-		.unwrap_or(0);
-
-	format!(
-		"{:016x}",
-		RandomState::new().hash_one((now, std::process::id()))
-	)
+/// A broker that turns the token down says so once, and this is a failure: a
+/// script asking about patches should not carry on as if it had an answer.
+fn refused(answer: &serde_json::Value) {
+	if let Some(error) = answer.get("error").and_then(|error| error.as_str()) {
+		refuse(std::io::Error::other(error.to_string()));
+	}
 }
 
-#[cfg(test)]
-mod tests {
-	use super::token;
+/// The same, for a link that already turned the refusal into an error.
+fn refuse(error: std::io::Error) -> ! {
+	eprintln!("the broker said: {error}");
 
-	#[test]
-	fn two_brokers_get_tokens_that_do_not_look_alike() {
-		let first = token();
-		let second = token();
-
-		assert_eq!(first.len(), 16, "a token is sixteen hex digits: {first}");
-		assert_ne!(first, second, "the clock alone would hand out twins");
-	}
+	std::process::exit(1);
 }

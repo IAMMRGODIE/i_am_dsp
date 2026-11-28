@@ -265,7 +265,7 @@ fn serve_patch(
 	token: String,
 	id: String,
 ) {
-	if hello["hello"]["token"].as_str() != Some(token.as_str()) {
+	if !crate::token::matches(&token, hello["hello"]["token"].as_str().unwrap_or("")) {
 		let _ = write_frame(&mut writer, &json!({ "close": "bad token" }));
 		return;
 	}
@@ -359,7 +359,7 @@ fn serve_agent(
 			},
 		};
 
-		if frame["token"].as_str() != Some(token.as_str()) {
+		if !crate::token::matches(&token, frame["token"].as_str().unwrap_or("")) {
 			let _ = write_frame(&mut writer, &json!({ "error": "bad token" }));
 			return;
 		}

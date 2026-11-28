@@ -41,11 +41,16 @@ impl AgentLink {
 
 	/// Who is connected, in the broker's own words: id, name, gates, summary.
 	pub fn list(&mut self) -> io::Result<Vec<Value>> {
-		let answer = self.ask(json!({ "list": {} }))?;
+		let answer = checked(self.ask(json!({ "list": {} }))?)?;
 
 		Ok(answer["patches"].as_array().cloned().unwrap_or_default())
 	}
 
+	/// The answer, or the broker's refusal as an error.
+	///
+	/// A wrong token, an unknown patch or a misspelled request comes back as
+	/// `{"error": "…"}` with no `patches` and no `reply`: decoding that as an
+	/// empty list or a zero status hides the one thing worth reading.
 	/// One call to one instance, decoded into an [`Answer`].
 	pub fn call(
 		&mut self,
@@ -64,6 +69,7 @@ impl AgentLink {
 				"body": encode_base64(body),
 			}
 		}))?;
+		let answer = checked(answer)?;
 		let reply = &answer["reply"];
 
 		Ok(Answer {
@@ -75,4 +81,17 @@ impl AgentLink {
 				.unwrap_or_default(),
 		})
 	}
+}
+
+/// The answer, or the broker's refusal as an error.
+///
+/// A wrong token or an unknown patch comes back as `{"error": "…"}` with no
+/// `patches` and no `reply`: decoding that as an empty list or a zero status
+/// hides the one thing worth reading.
+fn checked(answer: Value) -> io::Result<Value> {
+	if let Some(error) = answer.get("error").and_then(|error| error.as_str()) {
+		return Err(io::Error::other(error.to_string()));
+	}
+
+	Ok(answer)
 }

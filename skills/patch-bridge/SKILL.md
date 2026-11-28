@@ -23,7 +23,7 @@ never dial a DAW; you dial the broker.
    (`--card <path>` puts it elsewhere):
 
    ```json
-   {"address":"127.0.0.1:9400","token":"18ec2c21","mode":"online-only","pid":24760}
+   {"address":"127.0.0.1:9400","token":"33e7e3921f6fea8af732596e93079e13…","mode":"online-only","pid":24760}
    ```
 
    No file → no broker is running (step 0b). Connection refused → the card is stale
