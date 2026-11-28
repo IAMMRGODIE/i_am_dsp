@@ -73,7 +73,8 @@ cargo bundle -p i_am_effects_bundle --features vst3,smoothing
 
 ## 贡献
 
-开 PR 就行，顺便我们用的是 `cargo clippy`，所以交上来的时候记得清掉 clippy warning，还有 cargo doc 的 warning.
+开 PR 就行，顺便我们用的是 `cargo clippy`，所以交上来的时候记得清掉 clippy warning，还有 cargo doc 的 warning，
+以及记得 `cargo fmt`.
 
 ## 开源协议
 
