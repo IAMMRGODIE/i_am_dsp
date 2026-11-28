@@ -1,13 +1,28 @@
 # i_am_dsp — 架构文档
 
-> 状态：workspace 14 个 crate、约 8.4 万行 Rust（另有约 1.5 万行网页面板 HTML/JS/CSS）、694 个 `#[test]`；
-> CLAP ✅、VST3 ✅（经 `clap-wrapper`）；界面是网页面板（Windows 走 WebView2、Linux 走 WebKitGTK、
-> macOS 走 WKWebView）；已产出 `I Am Effects Web`、
-> `I Am Synths`、`I Am Patch` 三个可加载插件，`I Am Multipass`（`i_am_rack`）自己就带 `export_plugin!`，
-> `cargo bundle -p i_am_rack --features vst3` 可单独打包。
+> 状态：15 个 crate；CLAP 与 VST3（经 `clap-wrapper`）；界面是网页面板（Windows 走 WebView2、Linux 走
+> WebKitGTK、macOS 走 WKWebView）。可加载产品：`I Am Effects Web`、`I Am Synths`、`I Am Patch`；
+> `I Am Multipass`（`i_am_rack`）自己就带 `export_plugin!`，可单独打包。
 >
-> 本文描述代码**现在是什么样**。要做什么见根目录的 `patcher-design.md`、`multipass-rack-design.md`、
-> `bundle-ui-ux-design.md`、`bpm-sync-research.md`、`drummer-roadmap.md`。
+> 本文描述代码**现在是什么样**（不写行数/测试数——它们每次提交都在变）。要做什么见根目录的
+> `patcher-design.md`、`multipass-rack-design.md`、`bundle-ui-ux-design.md`、`bpm-sync-research.md`、
+> `drummer-roadmap.md`、`patch-bridge-design.md`。
+
+## 目录
+
+| 节 | 内容 |
+| --- | --- |
+| 0 | 一句话：它是什么 |
+| 1 | 目标与非目标 |
+| 2 | workspace 全景：crate 表、依赖方向、为什么有 bundle |
+| 3 | 核心模型：处理形态、参数五层、稳定 id、时间、平滑 |
+| 4 | 宿主层 `i_am_plugin`：`Plugin` trait、线程、Editor 接缝、导出 |
+| 5 | 界面层 `i_am_web_gui`：元数据即布局、路由与 IPC、`web_plugin!` |
+| 6 | 产品层：effects、synths、patch、rack、string、打包 |
+| 7 | DSP 清单 |
+| 8 | 构建、测试与调试（命令见 `AGENTS.md`） |
+| 9 | 不变量（改代码前先读） |
+| 10 | 已知边界与待办 |
 
 ## 0. 一句话
 
@@ -47,22 +62,20 @@ DSP 对象（Effect / Generator）
 
 ### 2.1 crate 表
 
-| crate | 行数 | 职责 | 关键入口 |
-| --- | ---: | --- | --- |
-| `i_am_dsp_derive` | 1.4k | `#[derive(Parameters)]` 过程宏 | `i_am_dsp_derive/src/lib.rs` |
-| `i_am_string` | 6.3k | 物理建模弦（拨/击/弓），波导与模态两种弦核 | `i_am_string/src/lib.rs` |
-| `i_am_dsp` | 39.4k | DSP 核心：`Effect`/`Generator`/`Processor`、参数、时间线、效果与音源库、工具 | `i_am_dsp/src/lib.rs` |
-| `i_am_plugin` | 5.1k | CLAP/VST3 包装、线程模型、宿主扩展（params/state/latency/gui/timer）、Editor 接缝、WebView 后端（WebView2 / WebKitGTK / WKWebView） | `i_am_plugin/src/lib.rs` |
-| `i_am_web_gui` | 2.2k | 网页面板：faceplate、JSON 路由、IPC、Scope 遥测 | `i_am_web_gui/src/lib.rs` |
-| `i_am_effects` | 8.4k | 38 个效果器产品 | `i_am_effects/src/lib.rs` |
-| `i_am_synths` | 5.4k | 9 个合成器产品 | `i_am_synths/src/lib.rs` |
-| `i_am_patch` | 5.1k | DAG 图模型、编译、块引擎、复音、调制源、行文本格式 | `i_am_patch/src/lib.rs` |
-| `i_am_patch_product` | 1.0k | patcher 的两个产品（effect + generator）与页面路由 | `i_am_patch_product/src/patcher.rs` |
-| `i_am_rack` | 7.8k | `I Am Multipass`：四通道 rack、模块、调制矩阵、RackState | `i_am_rack/src/lib.rs` |
-| `i_am_effects_bundle` | 59 | 38 个效果的 `clap_entry` | 同名 `lib.rs` |
-| `i_am_synths_bundle` | 29 | 9 个合成器的 `clap_entry` | 同名 `lib.rs` |
-| `i_am_patch_bundle` | 7 | patcher 的 `clap_entry` | 同名 `lib.rs` |
-| `i_am_bundler` | 1.5k | `cargo bundle`：把 dylib 变成 `.clap` / `.vst3` | `i_am_bundler/src/main.rs` |
+| crate | 职责 | 关键入口 |
+| --- | --- | --- |
+| `i_am_dsp_derive` | `#[derive(Parameters)]` 过程宏 | `i_am_dsp_derive/src/lib.rs` |
+| `i_am_string` | 物理建模弦（拨/击/弓），波导与模态两种弦核 | `i_am_string/src/lib.rs` |
+| `i_am_dsp` | DSP 核心：`Effect`/`Generator`/`Processor`、参数、时间线、效果与音源库、工具 | `i_am_dsp/src/lib.rs` |
+| `i_am_plugin` | CLAP/VST3 包装、线程模型、宿主扩展、Editor 接缝、WebView 后端 | `i_am_plugin/src/lib.rs` |
+| `i_am_web_gui` | 网页面板：faceplate、JSON 路由、IPC、Scope 遥测 | `i_am_web_gui/src/lib.rs` |
+| `i_am_effects` / `i_am_synths` | 38 个效果器、9 个合成器 | 各自的 `src/lib.rs` |
+| `i_am_patch` | DAG 图模型、编译、块引擎、复音、调制源、行文本格式 | `i_am_patch/src/lib.rs` |
+| `i_am_patch_product` | patcher 的两个产品（effect + generator）与页面路由 | `i_am_patch_product/src/patcher.rs` |
+| `i_am_bridge` | broker、出站桥、agent 协议 | `i_am_bridge/src/lib.rs` |
+| `i_am_rack` | `I Am Multipass`：四通道 rack、模块、调制矩阵、RackState | `i_am_rack/src/lib.rs` |
+| `*_bundle` | 3 个 `clap_entry` 入口，只做导出 | 同名 `lib.rs` |
+| `i_am_bundler` | `cargo bundle`：把 dylib 变成 `.clap` / `.vst3` | `i_am_bundler/src/main.rs` |
 
 ### 2.2 依赖方向
 
@@ -97,17 +110,9 @@ DSP 对象（Effect / Generator）
 
 ### 2.3 为什么有 `*_bundle`
 
-`clap_entry` 是**全局符号**：一个库里只能有一个，否则两个插件链接到一起就冲突。
-所以「产品本体」放在 `i_am_effects` / `i_am_synths` / `i_am_patch_product`，可以被 rack 之类的
-别的插件**复用同一份实现**；「可加载的宿主入口」单独放一个 bundle crate，只做：
-
-```rust
-pub use i_am_effects::*;
-use i_am_plugin::export_plugin;
-export_plugin!(GainWeb, DistortionWeb, /* ... 38 个 */);
-```
-
-每个 bundle 的 `[lib] crate-type = ["cdylib"]`，由 `i_am_bundler` 按
+`clap_entry` 是**全局符号**，一个库里只能有一个，否则两个插件链接到一起就冲突。所以产品本体放在
+`i_am_effects` / `i_am_synths` / `i_am_patch_product`（rack 之类的插件能复用同一份实现），可加载入口单独放
+一个 `crate-type = ["cdylib"]` 的 bundle crate，只做 `export_plugin!(…)`，由 `i_am_bundler` 按
 `[package.metadata.i_am_dsp]`（name / vendor / id）打包。
 
 ## 3. 核心模型（`i_am_dsp`）
@@ -475,15 +480,12 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
 
 **Fitted（I Am Modal）** 是唯一表驱动的音源：`i_am_string::fitted` 的 `MODE` 表按音存一组衰减正弦
 （每个分音带 prompt/tail 两段衰减、振幅和初相），播放就是把表查出来求和，不做弦模型。表有两个来源：
+仓库自带的五张（由 `gentleman-modal/` 的 numpy 脚本拟合），或插件自己拟合（`i_am_string::fit` 是同一套流程
+的 Rust 版：补零 FFT 找分音、解调测两段衰减、一次最小二乘定振幅相位；Gram 矩阵是阻尼正弦的几何级数，
+有闭式解，所以是几百毫秒而不是几十秒），`/sample` 收下 WAV 就换成 Custom。
 
-- 仓库自带的五张（Gentleman / Peel / Bass / Celeste / Harp），由 `gentleman-modal/` 的 numpy 脚本拟合；
-- 插件自己拟合：`i_am_string::fit` 是同一套分析流程的 Rust 版（补零 FFT 找分音、解调测两段衰减、
-  一次最小二乘定振幅相位），`i_am_dsp` 的 `fit_sample` 把 WAV 变成表，`/sample` 路由收下就换成 Custom。
-  最小二乘的 Gram 矩阵是阻尼正弦的几何级数，有闭式解，所以一次拟合是几百毫秒而不是几十秒；
-  `cargo run -p i_am_dsp --release --example fit_sample -- sample.wav out.bin [note]` 是同一段代码的命令行入口。
-
-一个采样只提供自己那个音；其余键在播放时按对数音高从它派生（`derive`，导入时自动打开），
-所以单采样也能弹音阶。`transpose`（-24..+24 半音）整体移调，用来修拟合时差一个八度的采样。
+一个采样只提供自己那个音，其余键在播放时按对数音高派生（`derive`，导入时自动打开），所以单采样也能弹音阶；
+`transpose`（-24..+24 半音）整体移调，用来修拟合时差一个八度的采样。
 
 `legato` 打开时，按在另一个音上的音**接管**正在振动的那个声部：弦不停，只是被重新调音
 （`Voice::retarget`），所以那才是真正的 portamento 而不是两个音叠在一起。分音之间的比例保持在建库那个音上——
@@ -510,182 +512,121 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
    Poly: 把 voice group 切成每个音符一份图，voice:out 汇总
 ```
 
-- 节点目录（`nodes/`，按族分：`routing` `source` `product` `table` `oscillator` `adsr` `synth`）：`mixer`、`delay`（Lookahead，对齐用）、`lfo`、`random`、`table`、`pitch`、
-  `midi`、`envelope`，以及 9 个音源节点（`additive`…`strings`，直接包装 `i_am_synths` 的产品）。
-- **两个产品的默认图不一样**（`shared::demo()` / `shared::demo_effect()`）：generator 打开的是
-  `input:midi → voice:in → synth:additive → mod:filter → voice:out → out:audio`（LFO 扫 cutoff）；
-  effect 打开的是 `input:audio → mod:filter → out:audio`（同样 LFO 扫 cutoff）。一个插在轨道上的
-  效果器必须过音频，用乐器的默认图会让它忽略输入、只弹宿主根本不会发的音符——用户看到的就是一个不响的插件。
-  两张默认图的节点按**卡片基宽**（260–820 点）留 80 的间距排开，LFO 放在它扫的那个效果下面：
-  一个固定步长（以前是 100）会把宽卡叠在一起。页面打开时 `fitView(1)` 框住全图，所以默认预设第一眼是完整的。
-- **无头服务器就是产品的服务器**：`cargo run -p i_am_patch_product --example serve -- [port]` 起
-  `web::route` 那一套路由（页面资源 + `/catalog` `/patch` `/text` `/op` 与全部素材槽），并在后台用
-  `shared::Body` 按实时速率跑图，所以 `/scope` `/amp` `/pitch` 有数据。agent 驱动它等于驱动宿主里的
-  同一个接口；`tools/preview` 的 `patch` 模式也走它。
-  参数是 `[port] [--patch file]`：带上 `--patch` 就从别人存的图开始，而不是固定跑 demo。
-  - `GET /api` 是**给 agent 的索引**：路由表、op 列表和文本语法一次返回。表在 `web/mod.rs` 的
-    `API_ROUTES`；`the_api_lists_what_the_page_uses` 保证「页面用到的每条路由都在表里」和
-    「表里每条 GET 都真的有人答」，否则索引会慢慢变成谎言。
-  - **桥**（`i_am_bridge`，设计稿 `../patch-bridge-design.md`）：宿主里不开端口，实例**出站**连到
-    用户起的 broker，broker 分配短 id 并转发 `web::route` 的请求。所以桥不是第二个 API，只是另一种传输。
-    三道闸门：`online`（窗口开着）、`locked`（用户在页面里点，**实例侧执行**，broker 挂了也不失效）、
-    broker 的 `--mode full|online-only`。agent 靠三道自述找到这一切：broker 把地址与 token 写进
-    `~/.i_am_patch/bridge.json`（`--card` 可改），`list` 的回复带 `api`/`bridge` 两个 hint，
-    每条 patch 的 `GET /api` 给出路由表、op 与文本语法。页面用 `GET/POST /bridge` 读写名字与锁；`serve --connect` 是无头入口。
-  **页面自己能连**（工具条的 `…` 抽屉里填地址与 token）：`POST /bridge {"connect": …}` /
-  `{"disconnect": true}` 由 `route_linked` 处理——它是唯一带 `Arc<PatcherShared>` 的入口，因为链路的回调
-  还要调同一张路由表，所以 `route` 保持只借 `&PatcherShared`，测试不用为了它包一层 `Arc`。
-  `route_as(request, shared, Origin)` 是唯一的分叉点：页面发的是 `Origin::Page`，桥发的是 `Origin::Agent`；
-    `/state` 因此能报 `author` 和一个 `changes` 计数——**revision 只在重建时动**，agent 拧参数是 live edit，
-    光看 revision 页面不知道有人动过，所以计数是另一个东西。
-  - `GET /render?seconds=2&note=57` 把当前图**离线渲染成 wav**。agent 听不到，这是它唯一的耳朵：
-    generator 图要给一个音符才响（默认 57，A3），effect 图没有输入，渲出来就是静音。
-- **页面脚本是一个 IIFE，按段拆在 `i_am_patch/src/page/patch/`**（state → sources → heroes → cards →
-  editors → products → canvas → menus → live → drag → view → save），由 `i_am_patch::PAGE_JS` 的 `concat!`
-  按这个顺序拼起来。顺序是语义的一部分：函数声明会提升，`const` 不会，最后一份（save.js）才是启动。
-  加一份新文件必须同时改那个列表，否则页面上是一半的脚本。
-- **摆放是页面的事**：拖卡片吸附 20px 网格（默认开，按住 Alt 临时自由——网格点也跟着视图平移缩放，
-  所以「吸附」和眼睛看到的线是同一条）。为什么是 20 而不是 24：每张卡的宽度都是 20 的倍数
-  （紧凑卡 260/280/300/340，source 600/640，产品面板 520/620/760/820），所以落在格线上的卡也结束在格线上，
-  旁边那张从下一条线开始；24 除不尽其中任何一个，默认图（列距 340）被拖一下就离开了自己的列。
-  右下角手柄等比缩放（Shift 才单独拉伸两轴；卡片比例是排版的一部分，拉扁一个字会变形）。
-  **尺寸也吸附**：手柄把卡片的宽（等比时高跟着比例走）落在整格上，Shift 则两轴各自落格，Alt 放开——
-  理由和位置一样，宽是 tidy 分列的依据，624 那样半格宽的卡会让旁边那一列永远对不上。手柄的分支排在
-  「Shift 点卡片＝取消选中」之前，否则按住 Shift 去抓手柄的那一刻卡片就被取消了，Shift 拉伸永远不会开始。
-  尺寸按图的签名存在 `localStorage` 的 `i_am_patch.sizes`，
-  吸附开关存在 `i_am_patch.snap`——都不进 patch 文本、不动存档格式，换一张图尺寸自动回到默认值。
-  **Tidy** 整理**选区**（没有选区才整理全图），按信号流的最长路径分层：列 = 层、行 = 卡片原来的上下顺序，
-  列宽取该层最宽的卡；列距和行距都**向上取整到一个格**（`Math.ceil((length + gap) / GRID) * GRID`），
-  所以缩放过的卡——比如 520 宽拉到 1.2 倍是 624——不会把旁边那一列推出格线；原点也吸附（关掉吸附时不动）。
-  选区以自己的左上角为原点，所以整理一角不会把它扔到图的另一头，全图才自动 Fit。
-  整批 `move` 只记一次撤销。
-  缩放是 **0.2–2**（`ZOOM_MIN`/`ZOOM_MAX`）：0.2 时一张 520 宽的卡是 104 px，再小就不是卡了；
-  `GRID * zoom < 6` 时网格点隐掉——间距比点自己还小时，它不再是「卡坐在这里」，只是一层灰。
-  右下角的小地图（`page/patch/map.js`）画整张图和当前视野的框：窗口已经装下全图时框就是整块面板、
-  那样什么也没说，于是不画；其余时候一眼能看出「现在看的是图的哪一段」。按一下把窗口移过去，按住可以拖。
-- **页面能做的，API 必须都能做**：`i_am_patch_product/src/web/tests.rs` 的
-  `the_api_answers_everything_the_page_asks_for` 直接读 `i_am_patch::PAGE_JS`，把其中的 `fetch("/…")` 和 `op: "…"`
-  抽出来逐条问路由表和 op 分发器。页面多出一个操作而 API 没跟上，这条测试就会红——这是给 agent 用的接口
-  不落后于界面的机制。（页面里的 `snapshot({op:"insert"})` 只是撤销标记，不发到服务器，测试把它排除。）
-- **分界：API 拥有 patch，页面拥有视图。** 页面本地只有这些东西，而且每一样都不进 patch：
-  卡片尺寸与吸附（`i_am_patch.sizes` / `i_am_patch.snap`）、选区、剪贴板、视野（缩放/平移/Fit）、
-  Tidy 的排版算法、以及「一次拖拽算一步」这个判断。`web/tests.rs` 的 `the_page_keeps_only_the_view`
-  钉住这张清单，并断言页面不再自己持有 `undoStack`/`redoStack`——**撤销是 API 的**
-  （`POST /steps` 立一步、`GET /steps` 问状态、`POST /undo`、`POST /redo`；路径不能叫 `/history`，那是 history 节点的分页接口），因为它改的是 patch，
-  而改 patch 的能力必须对 agent 和人都存在。栈在 `PatcherShared` 里（上限 100 步、同一份文本重复 mark 不算一步）。
-- 调制的**深度是「整段范围的百分比」**，不是相对当前值：归一化必须和**旋钮画的是同一条曲线**——
-  log 参数（min > 0）用对数；**log 但 min ≤ 0** 的（gain 的 0..4、pan 的 −1..1 之类）用对称对数，
-  比例尺是较大端点的 1%（Rust `ParamDesc::symlog_scale`，JS `base.js` 的 `symlogScale`）。
-  以前引擎对这种参数退化成线性：gain 的 0..4 上「半个行程」= 2.0，而旋钮上 2.0 在 87% 处，
-  于是环画成半圈、声音却跑到别处。patch 和 rack 的引擎各有一份这个映射（`graph/mod.rs`、
-  `i_am_rack/src/engine/render.rs`），两边都必须和页面的 `IAmCard.norm/at` 一致；rack 页面自己的
-  「实时调制预览」（`page/rack/core.js` 的 `liveModulation`）**复算的是引擎那套算术**，所以它也要
-  拿到 `unipolar` 标记，否则环会画成两侧。
-- 引擎把基值归一化（log 参数按比例），加上
-  `depth × unit(源)` 再反归一化，所以 cutoff 的 10–21000 Hz（11 个八度）上 `depth=0.33` 是约 3.6 个八度（×12）。
-  旋钮上的环画在同一条归一化轴上，所以「环走多少」和「声音走多少」是一回事。
-  源的极性也算进去：envelope / pitch / midi 的值本来就在 0..1，`centered` 和 `frombase` 对它们是**同一个结果**
-  （只往上推），环也只画手上方那一段；LFO / random / table 是双极的，`centered` 才是两侧。
-  默认模式是 `FromBase`（`ModulationMode::default()`），新拖出来的调制只往上走。
-- `map` 是唯一**吃 control 吐 control** 的节点：一个控制输入口、一个控制输出口、没有参数，曲线就是它全部
-  的内容（`Point::curve`，点上的 bend 决定这一段怎么弯）。它和「调制」是两件事：调制是把一个控制加到某个
-  参数的现有值上，map 是把一个控制按曲线变成另一个控制，所以它可以接在两者之间说清楚「怎么变」。
-  曲线点和 LFO/MIDI 的曲线走同一条路（`set_points` + `IAmCard.sources.editLfo`），拖点即改。
-- 拆分与合并成对出现，端口同名对得上：`split:ms`/`mix:ms`（mid/side）、`split:lr`/`mix:lr`（左右各复制成双声道）、
-  `split:bands`/`mix:bands`（低/中/高，直接复用 rack 的 LR4 分频器 `crossover.rs`，两个分频点可调）。
-- 调制是控制率的：引擎每 64 样本取一次值；每个源槽各有自己的相位/包络/随机状态。
-- 调制深度是**参数自身范围的比例**（-1..1），引擎把它加在归一化空间里：`ParamDesc::normalize/denormalize`
-  对 `logarithmic` 的参数取对数，所以 cutoff 这种旋钮按比例摆动（一圈一个八度），和 rack 的调制一致；
-  没有被调制的参数原样下发，不会因为归一化被夹进范围。
-- 深度面板（alt + 右键）的每一行都是**一条链接**，页面发的必须也是链接：`patch.mods` 的下标在删除后会前移，
-  所以编辑时按「源节点 + 目标参数」找回它现在的下标（`liveModSlot`）。只按参数匹配会落到第一条上——
-  两条调制挂同一个参数时，改哪一行都改的是第一个。
-- 没开面板时 alt + 拖旋钮改的是**面板里最后一次碰到的那一行**，从没开过则改第一条：一个旋钮挂多个源时，
-  「第一条」只能是兜底，不能是约定。
-- LFO 可以 one-shot：跑完一个周期停在末尾（相位停在 1，不再回绕），在 voice group 里就是每个音符扫一次；
-  共享的 `SourceSettings` 里是 `lfo_one_shot`，patch 节点上是 `one_shot` 开关。
-- `voice:in` 的 `voices` 控制决定同时能响几个音（1–8，默认 8）：它是图参数，改一下 generation 就变，
-  引擎重建时 `Poly::voices_of` 读它。
-- 一个音符只起一个 voice：`PatchContext` 按 `set_sample_offset` 把 `events()` 收窄到块的第一帧，
-  和宿主交给产品的语义一致；否则音源节点会在一块的每一帧都看见同一个 note-on，一个音符叠 64 层。
-- `Poly` 每个音符一份完整引擎（所有节点缓冲都各一份，demo 补丁上一个 voice ≈ 276 KB、1.9% 单核），
-  上限是 `POLYPHONY`（8）。页面看的是"一个"voice 的值：控制量取最新那个，音频仍然相加。
-- **改一个值不重建图**：页面的 `op` 分两类，只有结构操作（增删节点/连线/曲线/调制）才 `bump()`；
-  `param`、`mod_depth`、`mod_mode` 走 `i_am_patch::edit::Edit`——页面把它推进 `PatcherShared.edits`，
-  音频线程在每个块边界 `try_lock` 取走（和 `clear_requests` 同一个套路），直接改引擎里的 `base`/调制表，
-  所以拖旋钮时正在响的音不会被重建掉。**`Poly::set_param` 必须同时改三处**：外层引擎、活着的 voices、
-  以及 `voice_graph`（下一个音符的模板）；只改前两处时，下一个音符会从旧模板出生，听起来就是"参数自己跳回去了"。
-  调制深度还要按 `Poly::voice_links` 的映射换算索引（voice 图只含组内的调制，行号和外层不一样）。
-- **宿主侧只有 64 个 macro 参数**（`macro1..macro64`，0..1，`i_am_patch::MACRO_COUNT`）：宿主不能事后
-  加参数，所以表在构造时定死，图里用多少算多少。图里的 `macro` 节点（Control）只带一个 `index`（1..64），
-  输出一根 control 线，接调制就是普通源。宏值**不进图**：产品每块把宿主/页面写进 `ParamMap` 的原子
-  拷进 `Slots::macros()`（`pull_macros`，只写动过的），节点直接读那块 pad——voice 的拷贝读同一份，
-  所以不欠"三处一起改"那条账。卡片上那枚 **Value** 旋钮不是图参数：拖动走 `POST /macro`，
-  和宿主写的是同一个原子，所以页面拧一下等于拉了一段自动化。
-- 控制源只有一份实现：图节点（`nodes/source.rs` 的 `SourceNode`）是 `SourceRuntime` 的适配器，
-  参数映射到 `SourceSettings`，值、相位、同步频率、随机流和平滑都与 rack 的 slot 一致；
-  `source_dsp.rs` 放两者共用的底层形状与系数。
-- 宿主存档是**两个** `Serialized` 参数：
-  - `"patch"` 是**行文本格式**（`node 1 synth:additive 100 0 decay_time=0.5`），可读、可被 agent 编辑；JSON 是真相，文本是投影。
-  - `"patch_slots"` 是**二进制 blob**（`i_am_patch::state::SlotState` 的 ciborium 编码），装那些**不是数字**的东西：
-    波表、拟合表、采样 + 切片、冲激响应 + fades、鼓机的 click 与六个一击。按节点 id 索引，
-    加载时先灌回 `Slots` 再重建图，节点建的时候拿的就是这个槽，所以不需要第二次重建。
-  - 为什么分两条：文本要保持可读可改，而一张表是四十 KB 的数字、一段采样是几 MB 的音频，
-    塞进文本行只会把 patch 变成不可读的墙。小而且**该被编辑**的页面状态（脚本、画布、频谱页、
-    滤波器页、历史页）仍留在文本里。
-- 页面：`/catalog`、`/patch`、`GET|POST /text`、`/scope?node=N`、`/sample?node=N`、`/bands?node=N`；页面编辑 bump generation，
-  音频线程在块边界重建引擎。宏走 `GET /macros` 与 `POST /macro?index=&value=`，读写的就是宿主那组原子，
-  所以页面拖动在宿主眼里等同自动化。
-- 页面状态走 `Slots`（按节点 id：拟合表、采样、波表、冲激响应、画布、频谱页、鼓手
-  click/samples/曲线、脚本）。图参数只有 f32，序列化的东西进不了图，所以页面 POST 到
-  `/sample?node=N`（Modal）、`/sampler?node=N`（Sampler）、`/waves?node=N`（Shapes）、
-  `/ir?node=N`（Convolver）、`/canvas?node=N`、`/spectrum?node=N`、
-  `/click?node=N`、`/samples?node=N`、`/pitch?node=N`、`/amp?node=N`、`/script?node=N`。
-  节点在**建的时候**就拿的是页面那个槽/句柄，所以编辑下一块就生效，不需要重建；页面用同一路径 GET 回状态。
-- 选中卡片的**波形条**（`.scope-canvas`，512×88 的 canvas）只是没有 hero 的卡片的兜底画面：卡片自带 hero 时
-  它直接返回（hero 已经在画信号），而且它只给**有音频输出**的节点（音符、宿主 MIDI 口、控制源没有可画的信号，
-  以前会给一条看着像静音的水平线）；它画的是该节点输出 tap 的最后 2048 帧，跟着选区走，一次一个节点。
-- 动态类卡片（compressor / gate / expander / limiter）的 hero 画的是「定律 + 包络窗」：产品页从 `/meter` 与
-  `/scope` 喂 `context.meter` / `context.envHistory`，patch 从同一条 `/scopes` 轮询里取 `meters=<ids>`——
-  每个节点只回一个 dB 值（整块采样帧仍然只给「正在看」的那张卡），页面把它推进包络窗口并约 17 Hz 重画。
-  缺了这两个字段，hero 会退化成「只有参数」的整幅曲线（`compressorSimpleHero` / `dynamicsSimpleHero`），
-  这就是 patch 里看不到左右结构的原因。
-- 被调制参数的**画面跟着走**：`/scopes` 每次轮询都带 `values`——每个被调制目标节点的「参数名 → 值」，
-  是引擎这一块的**结束值**（基值加上调制偏移之后真正在跑的数），`Body` 每块从 `Engine` / `Poly` 的
-  `applied` 发布到 `PatcherShared`，页面约 17 Hz 交给 `card.liveValues()` 再重画 hero：
-  滤波卡片的曲线画的是此刻的截止频率，旋钮仍停在手上设的那个值（旋钮是「点一下会改什么」，
-  图是「现在在响什么」）。编辑类 hero（画布、频谱页、滤波表、历史、鼓手、频谱）不跟——那是它自己在编的图；
-  指针按住时也停，因为重画会换掉手势所在的那一层。
-- 三个 Script 产品的脚本由**同一个 worker** 供页面和音频：`Slots::script_slot(id, kind)`——`synth:script` /
-  `table:script` 用 synth 的 handle，`mod:script_mapper` / `mod:script_distortion` 各自一个 worker。
-  节点每次重建都从槽里取同一个 worker（以前每次重建新建一个，改完的脚本会在下一次结构变化时丢掉），
-  `GET|POST /script?node=N` 按节点的 kind 回**它自己的** source / error / 曲线；卡片按产品页的 400 ms 轮询，
-  mapping 与 curve 两个 hero 画的就是这条曲线。
-- `text` 节点是画布上的便签：没有端口、没有参数，引擎把它编成静默的一步。字符串存在图里
-  （`NodeInstance::text`），在 `/text` 里是单独一行 `text <id> "<json>"`（引号与换行由 JSON 转义，
-  所以一条便签永远是一行），存档、撤销、打开文件都跟着走。页面打字只发 `op: "text"`，**不 bump**：
-  一次重建会把正在输入的光标弄丢，而提示文字不该让任何东西重新编译。
-  OTT 与 Vocoder 的表读数也在这里：它们的 hero 画的是**表**而不是参数（`OttMeters`/`VocoderMeters`），
-  句柄在节点建的时候交给效果，卡片按自己的节奏轮询 `GET /bands?node=N`——表是效果在写的，
-  页面拿不到任何副本，句柄不给出去，卡片就只剩一张空网格。
-- 节点目录只有一份：`i_am_patch/src/catalog.rs` 的 `kinds_json()` 同时喂给编辑器 example 和
-  产品的 `/catalog`；产品节点的 sections/pages/heroes/switches 从产品自己的元数据派生，
-  所以产品页有的字段 patch 一定有。
-- 产品卡由共享的 `IAmCard.faceCard` 画（sections/pages/heroes/header/visible/switches），
-  patch 只负责节点 chrome：调制环、拖放目标、端口、缩放；内置控制源仍走 `genericCard`。
-- 宿主侧链：CLAP 的第二个输入端口由 `i_am_plugin` 放进 `other`，`Body` 按块交给引擎，
-  图里用 `input:sidechain` 节点取用；VST3 由 clap-wrapper 把非 main 输入映射成 sidechain bus。
-- 产品节点的端口来自**产品自己的声明**，不是猜的：`i_am_effects::catalog::module_io(id)` 说清楚这个模块有
-  几个音频输入、有没有音符输入，`graph/mod.rs` 的 `module_catalog()` 按它建 `mod:` 节点的端口——所以 compressor /
-  gate / expander / vocoder / ring mod / filter table 的卡片上有 `sidechain`（第 1 号输入，效果从 `other[1]` 读），
-  autotune / spectral retune / resonator / unstablizer 的卡片上有 `notes`。后者的**线上不跑数据**：音符和图里
-  一样走 `BlockContext`/`PatchContext`（引擎把整块的宿主音符交给每个节点，和宿主喂插件一样），
-  `notes` 端口是声明与接线意图；`sidechain` 端口则是真的信号，`ProductNode` 把它当 `other` 交给效果。
-- 源图形（LFO/包络/随机/表）与 rack 共用 `i_am_web_gui/page/card/sources.js` 一份实现，
-  样式以 Multipass 的调制卡片为准；patch 只负责把节点数据喂进去。
-  LFO 的点编辑也在同一份实现里：patch 直接在卡片 hero 上拖点/双击加点/右键删点，
-  与 rack 的调制卡片是同一个编辑器。
-
+- 节点目录在 `nodes/`（按族分 `routing` `source` `product` `table` `oscillator` `adsr` `synth`）：`mixer`、
+  `delay`、`lfo`、`random`、`table`、`pitch`、`midi`、`envelope`，加 9 个音源节点（直接包装 `i_am_synths` 的产品）。
+- **两个产品的默认图不一样**（`shared::demo()` / `demo_effect()`）：generator 是
+  `input:midi → voice:in → synth:additive → mod:filter → voice:out → out:audio`（LFO 扫 cutoff），
+  effect 是 `input:audio → mod:filter → out:audio`。插在轨道上的效果器必须过音频，用乐器的默认图会忽略输入、
+  只等一个宿主根本不会发的音符——用户看到的就是个不响的插件。卡片按**基宽**（260–820 点）留 80 间距；
+  固定步长（以前 100）会把宽卡叠在一起；页面打开时 `fitView(1)` 框住全图。
+- **无头服务器就是产品的服务器**：`--example serve -- [port] [--patch file] [--connect host:port --token T --name N]`
+  起 `web::route` 那一套（页面资源、`/catalog` `/patch` `/text` `/op` 与全部素材槽），后台用 `Body` 按实时速率
+  跑图，所以 `/scope` `/amp` `/pitch` 有数据；`--patch` 从别人存的图开始。`tools/preview` 的 patch 模式也走它。
+  - `GET /api` 是**给 agent 的索引**：路由表、op 列表、文本语法。表在 `web/mod.rs` 的 `API_ROUTES`，
+    `the_api_lists_what_the_page_uses` 保证「页面用到的每条路由都在表里」且「表里每条 GET 都真的有人答」。
+  - **桥**（`i_am_bridge`，设计稿 `../patch-bridge-design.md`）：宿主里不开端口，实例**出站**连到用户起的
+    broker，broker 分配短 id 并转发 `web::route` 的请求——桥不是第二个 API，只是另一种传输。三道闸门：
+    `online`（窗口开着）、`locked`（用户在页面里点，**实例侧执行**，broker 挂了也不失效）、broker 的 `--mode`。
+    agent 靠三道自述找到它：卡片 `~/.i_am_patch/bridge.json`（`--card` 可改）、`list` 回复里的 `api`/`bridge`
+    hint、以及每条 patch 的 `GET /api`。页面用 `GET/POST /bridge` 读写名字与锁，也能自己**连接**：
+    `{"connect": …}`/`{"disconnect": true}` 由 `route_linked` 处理——它是唯一带 `Arc<PatcherShared>` 的入口，
+    所以 `route` 保持只借 `&PatcherShared`。`route_as(…, Origin)` 是唯一的分叉点（页面 `Page`、桥 `Agent`）；
+    `/state` 因此报 `author` 和 `changes`——**revision 只在重建时动**，agent 拧参数是 live edit，光看 revision
+    页面不知道有人动过。
+  - `GET /render?seconds=2&note=57` 把当前图**离线渲成 wav**，是 agent 唯一的耳朵。generator 图要给音符才响；
+    effect 图没有输入，渲出来就是静音；有声部组的图必须走 `Poly::render_graph_with`，用单 `Engine` 会是静音。
+- **页面脚本是一个 IIFE，按段拆在 `i_am_patch/src/page/patch/`**（state → sources → heroes → cards → editors →
+  products → canvas → menus → live → drag → view → save），由 `PAGE_JS` 的 `concat!` 按这个顺序拼起来。
+  顺序是语义：函数声明会提升、`const` 不会，最后一份（save.js）才启动。加文件必须同时改那个列表。
+- **摆放是页面的事**：吸附 20px 网格（默认开，Alt 临时自由；网格点跟着视图平移缩放，所以「吸附」和眼睛
+  看到的线是同一条）。为什么是 20：每张卡宽都是 20 的倍数（紧凑卡 260/280/300/340，source 600/640，产品页
+  520/620/760/820），落格线的卡也结束在格线上；24 除不尽其中任何一个，默认图（列距 340）拖一下就会离开自己的列。
+  **尺寸也吸附**（手柄把宽落在整格上，Shift 两轴各自落格，Alt 放开）：宽是 tidy 分列的依据，半格宽会让旁边
+  那列永远对不上；手柄的分支排在「Shift 点卡片＝取消选中」之前，否则 Shift 拉伸永远开始不了。尺寸按图的签名
+  存在 `i_am_patch.sizes`，吸附开关在 `i_am_patch.snap`——都不进 patch 文本、换图即回默认。**Tidy** 整理选区
+  （没有选区才整理全图），按信号流最长路径分层：列=层、行=原上下顺序、列宽取该层最宽卡，列距行距**向上取整到
+  一格**（缩放过的 624 宽卡才不会把旁边推出格线），原点也吸附；选区以自己的左上角为原点，整批 `move` 只记一步。
+  缩放 **0.2–2**：0.2 时 520 宽的卡是 104 px，再小就不是卡；`GRID * zoom < 6` 时隐掉网格点。右下角**小地图**
+  画整张图和视野框：视野已装下全图时不画（框=整块面板，什么也没说）；按一下移过去，按住可拖。
+- **页面能做的，API 必须都能做**：`the_api_answers_everything_the_page_asks_for` 读 `PAGE_JS`，抽出其中的
+  `fetch("/…")` 与 `op: "…"` 逐条问路由表和 op 分发器。页面多一个操作而 API 没跟上，这条就红。
+  （`snapshot({op:"insert"})` 只是撤销标记，不发服务器，测试排除。）
+- **分界：API 拥有 patch，页面拥有视图。** 页面本地只有卡片尺寸与吸附、选区、剪贴板、视野（缩放/平移/Fit）、
+  Tidy 的算法、以及「一次拖拽算一步」这个判断——每一样都不进 patch。`the_page_keeps_only_the_view` 钉住这张
+  清单，并断言页面不再持有 `undoStack`/`redoStack`：**撤销是 API 的**（`POST /steps` 立一步、`GET /steps` 问状态、
+  `POST /undo`、`POST /redo`；不能叫 `/history`，那是 history 节点的分页接口），因为它改的是 patch，而改 patch
+  的能力必须对 agent 和人同时存在。栈在 `PatcherShared`（上限 100 步，同一份文本重复 mark 不算一步）。
+- **调制的深度是「整段范围的百分比」**，不是相对当前值，所以归一化必须和**旋钮画的是同一条曲线**：log 参数用对数；
+  **log 但 min ≤ 0** 的（gain 的 0..4、pan 的 −1..1）用对称对数，比例尺是较大端点的 1%（`ParamDesc::symlog_scale`、
+  JS `base.js` 的 `symlogScale`）。引擎把基值归一化、加上 `depth × unit(源)` 再反归一化，所以 cutoff 的 11 个八度上
+  `depth=0.33` 约 3.6 个八度；环画在同一条轴上，「环走多少」和「声音走多少」是一回事。patch 与 rack 各有一份映射
+  （`graph/mod.rs`、`i_am_rack/src/engine/render.rs`），都必须与页面的 `IAmCard.norm/at` 一致；rack 的实时调制预览
+  复算的是引擎那套算术，所以它也要拿到 `unipolar` 标记。源的极性算进去：envelope/pitch/midi 的值本就在 0..1，
+  `centered` 与 `frombase` 结果相同（只往上推）；LFO/random/table 是双极的。默认 `FromBase`。控制率：每 64 样本取一次。
+- **深度面板（alt + 右键）的每一行都是一条链接**：`patch.mods` 的下标在删除后会前移，编辑时按「源节点 + 目标参数」
+  找回当前下标（`liveModSlot`）——只按参数匹配会落到第一条上。没开面板时 alt + 拖旋钮改的是**最后碰到的那一行**，
+  从没开过才改第一条：「第一条」只能是兜底，不是约定。
+- `map` 是唯一**吃 control 吐 control** 的节点：一个控制入口、一个控制出口、没有参数，曲线就是全部内容
+  （`Point::curve` 的 bend 决定这一段怎么弯）。它和调制是两件事：调制把控制加到参数的现有值上，map 把控制按曲线
+  变成另一个控制。拖点即改，走 `set_points` + `IAmCard.sources.editLfo`。
+- 拆分与合并成对、端口同名对得上：`split:ms`/`mix:ms`、`split:lr`/`mix:lr`、`split:bands`/`mix:bands`
+  （直接复用 rack 的 LR4 `crossover.rs`，两个分频点可调）。
+- LFO 可以 one-shot：跑完一个周期停在末尾（相位停在 1，不回绕），在 voice group 里就是每个音符扫一次；
+  共享的 `SourceSettings` 里是 `lfo_one_shot`，patch 节点上是 `one_shot` 开关。没有被调制的参数原样下发，
+  不会因为归一化被夹进范围。
+- `voice:in` 的 `voices`（1–8，默认 8）是图参数，改一下 generation 就变，重建时 `Poly::voices_of` 读它。
+- **一个音符只起一个 voice**：`PatchContext` 用 `set_sample_offset` 把 `events()` 收窄到块的第一帧，和宿主交给
+  产品的语义一致；否则音源会在一块的每一帧都看见同一个 note-on，一个音符叠 64 层。
+- `Poly` 每个音符一份完整引擎（demo 上每 voice ≈ 276 KB、1.9% 单核），上限 `POLYPHONY`（8）。页面看的是「一个」
+  voice 的控制值：取最新那个，音频仍然相加。
+- **改一个值不重建图**：只有结构操作（增删节点/连线/曲线/调制）才 `bump()`；`param`、`mod_depth`、`mod_mode` 走
+  `i_am_patch::edit::Edit`——页面推进 `PatcherShared.edits`，音频线程在块边界 `try_lock` 取走，直接改引擎的
+  `base`/调制表，所以拖旋钮时正在响的音不会被重建掉。**`Poly::set_param` 必须同时改三处**：外层、活着的 voices、
+  以及 `voice_graph`（下一个音符的模板）；只改前两处，下一个音会从旧模板出生，听起来就是「参数自己跳回去了」。
+  调制深度还要按 `Poly::voice_links` 换算索引（voice 图只含组内调制，行号和外层不一样）。
+- **宿主侧只有 64 个 macro 参数**（`macro1..macro64`，0..1，`MACRO_COUNT`）：宿主不能事后加参数，表在构造时定死。
+  图里的 `macro` 节点只带一个 `index`（1..64），输出一根 control 线。宏值**不进图**：产品每块把 ParamMap 的原子拷进
+  `Slots::macros()`（`pull_macros`，只写动过的），节点直接读那块 pad——voice 的拷贝读同一份，所以不欠「三处一起改」。
+  卡片上那枚 **Value** 旋钮走 `POST /macro`，和宿主写的是同一个原子，所以页面拧一下等于拉了一段自动化。
+- 控制源只有一份实现：图节点（`nodes/source.rs` 的 `SourceNode`）是 `SourceRuntime` 的适配器，参数映射到
+  `SourceSettings`，值/相位/同步频率/随机流/平滑都与 rack 的 slot 一致；`source_dsp.rs` 放两者共用的底层。
+- 宿主存档是**两个** `Serialized` 参数：`"patch"` 是**行文本**（可读、可被 agent 编辑；JSON 是真相，文本是投影）；
+  `"patch_slots"` 是**二进制 blob**（`state::SlotState` 的 ciborium 编码），装不是数字的东西：波表、拟合表、
+  采样+切片、冲激响应+fades、鼓机的 click 与六个一击，按节点 id 索引，加载时先灌回 `Slots` 再重建图，所以不用
+  重建两次。为什么分两条：一张表是四十 KB 的数字、一段采样是几 MB，塞进文本只会把 patch 变成读不了的墙；小而
+  **该被编辑**的页面状态（脚本、画布、频谱页、滤波器页、历史页）仍留在文本里。
+- 页面状态走 `Slots`（按节点 id：拟合表、采样、波表、冲激响应、画布、频谱页、鼓手 click/samples/曲线、脚本）。
+  图参数只有 f32，所以序列化的东西走 `POST /sample?node=N`（Modal）、`/sampler`、`/waves`、`/ir`、`/canvas`、
+  `/spectrum`、`/click`、`/samples`、`/pitch`、`/amp`、`/script`；节点在**建的时候**就拿到那个槽/句柄，
+  所以下一块就生效、不需要重建，页面用同一路径 GET 回状态。
+- 选中卡片的**波形条**（512×88 canvas）只是没有 hero 的卡片的兜底：卡片自带 hero 时直接返回，且只给**有音频输出**
+  的节点（音符、宿主 MIDI 口、控制源没有可画的信号）。画的是该节点输出 tap 的最后 2048 帧，跟着选区走。
+- 动态类卡片（compressor/gate/expander/limiter）的 hero 画「定律 + 包络窗」：产品页从 `/meter`/`/scope` 喂
+  `context.meter`/`envHistory`，patch 从同一条 `/scopes` 轮询里取 `meters=<ids>`（每节点一个 dB，整块采样帧只给
+  「正在看」的那张卡），约 17 Hz 重画。缺这两个字段，hero 会退化成「只有参数」的曲线。
+- **被调制参数的画面跟着走**：`/scopes` 每次轮询带 `values`——每个被调制目标节点的「参数名 → 本块结束值」
+  （基值加调制之后真正在跑的数），`Body` 从 `Engine`/`Poly` 的 `applied` 发布，页面约 17 Hz 交给 `card.liveValues()`
+  重画 hero：滤波曲线画的是此刻的截止频率，旋钮仍停在手上设的值（旋钮是「点一下会改什么」，图是「现在在响什么」）。
+  编辑类 hero 不跟（那是它自己在编的图），指针按住时也停（重画会换掉手势所在的那一层）。
+- 三个 Script 产品的脚本由**同一个 worker** 供页面和音频：`Slots::script_slot(id, kind)`。节点每次重建都从槽里取
+  同一个 worker（以前每次新建，改完的脚本会在下一次结构变化时丢掉）；`GET|POST /script?node=N` 按 kind 回它自己的
+  source/error/曲线，卡片按产品页的 400 ms 轮询。
+- `text` 节点是便签：没有端口、没有参数，引擎把它编成静默的一步。字符串存在 `NodeInstance::text`，在文本里是
+  单独一行 `text <id> "<json>"`（引号与换行由 JSON 转义，一条便签永远一行），存档、撤销、打开都跟着走。
+  页面打字只发 `op: "text"`、**不 bump**：重建会把正在输入的光标弄丢，提示文字不该让任何东西重新编译。
+  OTT 与 Vocoder 的 hero 画的是**表**而不是参数（句柄在节点建时交给效果，卡片按自己节奏轮询 `GET /bands?node=N`）。
+- 节点目录只有一份：`i_am_patch/src/catalog.rs` 的 `kinds_json()` 同时喂编辑器 example 和产品的 `/catalog`；产品节点
+  的 sections/pages/heroes/switches 从产品自己的元数据派生，所以产品页有的字段 patch 一定有。产品卡由共享的
+  `IAmCard.faceCard` 画，patch 只加节点 chrome（调制环、拖放目标、端口、缩放）；内置控制源仍走 `genericCard`。
+- 宿主侧链：CLAP 的第二个输入端口由 `i_am_plugin` 放进 `other`，`Body` 按块交给引擎，图里用 `input:sidechain` 取用；
+  VST3 由 clap-wrapper 把非 main 输入映射成 sidechain bus。
+- 产品节点的端口来自**产品自己的声明**：`i_am_effects::catalog::module_io(id)` 说明这个模块有几个音频输入、有没有
+  音符输入，`graph/mod.rs` 的 `module_catalog()` 据此建 `mod:` 节点的端口——所以 compressor/gate/expander/vocoder/
+  ring mod/filter table 的卡片上有 `sidechain`（第 1 号输入，效果从 `other[1]` 读），autotune/spectral retune/resonator/
+  unstablizer 的卡片上有 `notes`。后者的**线上不跑数据**：音符和宿主喂插件一样走 `BlockContext`/`PatchContext`，
+  `notes` 端口是声明与接线意图；`sidechain` 则是真信号。
+- 源图形（LFO/包络/随机/表）与 rack 共用 `i_am_web_gui/page/card/sources.js`，样式以 Multipass 的调制卡片为准；
+  点编辑也在同一份实现里（拖点/双击加点/右键删点），patch 与 rack 是同一个编辑器。
 #### Voice 状态：参数、槽、feed
 
 一个音符会新建一份完整 `Engine`，所以“页面改了，voice 跟不跟”要分三类看：
@@ -775,18 +716,12 @@ input ─► LR4 分频 ─┬─ Low  ─► [串行模块…] ─► gain/pan/
 
 ## 8. 构建、测试与调试
 
-```bash
-cargo build                                  # 默认 features：string + layout
-cargo test                                   # 694 个测试，含 rack/patcher 的页面路由测试
-cargo clippy --all-targets                   # README 要求零警告
-cargo bundle -p i_am_synths_bundle --features vst3
-cargo run -p i_am_dsp --features standalone  # egui + cpal 的实时 demo
-cargo run -p i_am_effects --example dump_face -- target/web-preview gain   # 把面板导出成静态页
-node tools/preview/preview.mjs product gain   # 一个入口启动预览服务器（cards/product/rack/patch）
-```
+命令与验证标准见 [AGENTS.md](AGENTS.md)。这里只记文档相关的两件事：
 
-features（`i_am_dsp/Cargo.toml`）：`layout`（布局元数据）、`string`（物理建模）、`rhai`（脚本音源）、
-`real_time_demo` / `standalone`（egui + cpal）、`room_gen`（parry3d）。`i_am_plugin` 的 `vst3` 会传递到 bundle。
+- features（`i_am_dsp/Cargo.toml`）：`layout`（布局元数据）、`string`（物理建模）、`rhai`（脚本音源）、
+  `real_time_demo` / `standalone`（egui + cpal）、`room_gen`（parry3d）。`i_am_plugin` 的 `vst3` 会传递到 bundle。
+- `cargo run -p i_am_effects --example dump_face -- target/web-preview gain` 把一份面板导出成静态页，
+  `node tools/preview/preview.mjs product gain` 起预览服务器。
 
 调试钩子：
 
