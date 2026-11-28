@@ -84,8 +84,16 @@ impl std::fmt::Display for CompileError {
 				from.0.0, from.1, to.0.0, to.1
 			),
 			Self::Cycle(ids) => {
+				// What the user sees in the window: which cards to look at, in the
+				// order the signal would have to go round.
 				let ids: Vec<String> = ids.iter().map(|id| id.0.to_string()).collect();
-				write!(formatter, "the graph has a cycle: {}", ids.join(", "))
+				let nodes = if ids.len() == 1 { "node" } else { "nodes" };
+
+				write!(
+					formatter,
+					"the signal loops back through {nodes} {}",
+					ids.join(", ")
+				)
 			}
 			Self::CrossScope { from, to } => write!(
 				formatter,

@@ -737,7 +737,9 @@ impl Body {
 				Err(error) => {
 					self.engine = None;
 					self.poly = None;
-					self.shared.set_error(Some(format!("{error:?}")));
+					// The window shows this sentence as it is, so it is the Display
+					// form: "the graph has a cycle: 2", not the Debug shape of it.
+					self.shared.set_error(Some(error.to_string()));
 				}
 			}
 		} else {
@@ -750,7 +752,7 @@ impl Body {
 				Err(error) => {
 					self.poly = None;
 					self.engine = None;
-					self.shared.set_error(Some(format!("{error:?}")));
+					self.shared.set_error(Some(error.to_string()));
 				}
 			}
 		}
@@ -1041,6 +1043,35 @@ mod tests {
 		}
 
 		peak
+	}
+
+	/// A graph that cannot run says why in words. The window shows this string as
+	/// it is, so the Debug shape of the error must never reach it.
+	#[test]
+	fn a_graph_that_cannot_run_says_why_in_words() {
+		let shared = Arc::new(PatcherShared::default());
+		let mut body = Body::new(shared.clone());
+
+		assert!(shared.set_text(
+			"node 0 synth:additive 0 0\nnode 1 mod:gain 300 0\nconnect 1.audio -> 1.audio"
+		));
+
+		// The engine is built at a block boundary, not inside `set_text`.
+		for _ in 0..8 {
+			body.process([0.0; 2], [0.0; 2]);
+		}
+
+		let error = shared.error().expect("the cycle is refused");
+
+		assert!(error.contains("loops back"), "no sentence: {error}");
+		assert!(
+			!error.contains("Compile("),
+			"the debug shape leaked: {error}"
+		);
+		assert!(
+			!error.contains("NodeId("),
+			"the debug shape leaked: {error}"
+		);
 	}
 
 	/// A control that moves reaches the engine that is already playing: the
