@@ -1,5 +1,9 @@
 //! A broker to run beside a host, and the smallest agent that can talk to one.
 //!
+//! This is the binary a person installs: `cargo install --path i_am_bridge` puts
+//! `i_am_broker` on their PATH, and the plugin connects out to it. Nothing here
+//! needs the workspace.
+//!
 //! ```bash
 //! broker                                    # a broker on 9400, online-only
 //! broker serve --mode full --token t        # a broker anyone may write through
@@ -169,9 +173,22 @@ fn serve(port: u16, token: String, mode: Mode, card: Option<PathBuf>) {
 }
 
 /// An agent's link, with a message that says what to check.
+///
+/// A program a person runs should not print a backtrace because a broker is not
+/// up: that is the expected state half the time.
 fn connect(address: &str, token: &str) -> AgentLink {
 	AgentLink::connect(address, token).unwrap_or_else(|error| {
-		panic!("no broker at {address}: {error} — is one running? see the card file")
+		eprintln!(
+			"{}",
+			match error.kind() {
+				std::io::ErrorKind::ConnectionRefused => format!(
+					"no broker at {address}: is one running? its card is ~/.i_am_patch/bridge.json"
+				),
+				_ => format!("no broker at {address}: {error}"),
+			}
+		);
+
+		std::process::exit(1);
 	})
 }
 

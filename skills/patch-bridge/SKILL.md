@@ -1,31 +1,38 @@
 ---
 name: patch-bridge
-description: Drive the I Am Patch patcher — headless or inside a DAW — through its HTTP API and the bridge broker. Use when a task asks to build, edit, inspect, hear or save a patcher graph, to import a sample, wavetable or impulse response, or to find which patcher instances are running.
+description: Drive an I Am Patch patcher instance — in a DAW or headless — through the bridge broker and its HTTP API. Use when a task asks to build, edit, inspect, hear or save a patcher graph, to import a sample, wavetable or impulse response, or to find which patcher instances are running on this machine.
 ---
 
 # Driving I Am Patch
 
-Everything a person can do to a patch, an agent can do, through one API. The API
-is **self-describing**: do not work from this file alone, ask the instance.
+I Am Patch is a modular patcher plugin (CLAP/VST3). Its graph is an API: everything
+a person can do to a patch in the window, an agent can do over HTTP. This is how to
+find that API and use it without opening the window.
 
-## 0. Find the API
+**The API is self-describing.** Do not work from this file alone: ask the instance
+(`GET /api`) and read the answer. This file only tells you where things are and
+what bites.
 
-Three steps, in this order. Nothing here needs a document.
+## 0. Find a patch
 
-1. **The card.** A broker a person started leaves `~/.i_am_patch/bridge.json`
-   (`--card` changes the path):
+A patch is reached through a **broker**: a small relay the user starts, and every
+instance (each plugin window, each headless server) connects **out** to it. So you
+never dial a DAW; you dial the broker.
+
+1. **The card.** A running broker leaves `~/.i_am_patch/bridge.json`
+   (`--card <path>` puts it elsewhere):
 
    ```json
-   {"address":"127.0.0.1:9400","token":"t","mode":"full","pid":9444}
+   {"address":"127.0.0.1:9400","token":"18ec2c21","mode":"online-only","pid":24760}
    ```
 
-   If the file is missing, no broker is running. If connecting is refused, the
-   card is stale (the broker was killed) — start one, or ask for its address.
+   No file → no broker is running (step 0b). Connection refused → the card is stale
+   (the broker was killed): start one again, or ask the user for the address.
 
-2. **`list`.** One frame, one answer:
+2. **`list`** — who is connected, and whether you may write:
 
    ```json
-   {"token":"t","list":{}}
+   {"token":"<T>","list":{}}
    → {"patches":[{"id":"7f3a","name":"Lead","locked":false,"online":true,
                   "writable":true,"why":null,
                   "summary":{"nodes":5,"kinds":["input:midi",…]}}],
@@ -33,54 +40,54 @@ Three steps, in this order. Nothing here needs a document.
       "bridge":{"version":1,"list":"…","call":"…","rename":"…"}}
    ```
 
-   `writable`/`why` tell you up front whether a write would be refused and by
-   which gate (`locked`, `offline`).
+   The reply also spells out the frames, so a fresh agent need not guess them.
+   `writable`/`why` say up front whether a write would be refused and by which gate:
+   `locked` (the user locked it in the window) or `offline` (the broker runs
+   online-only and that window is closed). **Reads always pass.**
 
-3. **`GET /api` on a patch** — the routes, the ops and the text grammar:
+3. **`GET /api` on a patch** — the routes, the ops, the text grammar:
 
    ```json
-   {"token":"t","call":{"to":"7f3a","method":"GET","path":"/api"}}
+   {"token":"<T>","call":{"to":"7f3a","method":"GET","path":"/api"}}
    ```
 
    Then `GET /catalog` for every node kind: ports (as indices), parameters with
-   ranges, units, choices and a one-sentence `hint` each.
+   their ranges, units, choices, and a one-sentence `hint` each.
 
-## 1. Talking to an instance
+### 0b. If no broker is running
 
-**Directly** (a headless server on a port):
-
-```bash
-cargo run -p i_am_patch_product --example serve -- [port] [--patch file.patch]
-# prints http://127.0.0.1:PORT
-curl -s http://127.0.0.1:PORT/api
-```
-
-The same binary is also an instance the broker can see:
+`i_am_broker` is a separate small program (`cargo install --path i_am_bridge` from
+a checkout puts it on PATH). Ask the user to start one, or start one yourself when
+you are allowed to run commands:
 
 ```bash
-cargo run -p i_am_patch_product --example serve -- 8990 \
-  --connect 127.0.0.1:9400 --token t --name Lead
+i_am_broker serve --port 9400                 # prints its address, token and card path
+i_am_broker serve --port 9400 --mode full     # write to windows that are closed too
 ```
 
-**Through a broker** (this is how a patch inside a DAW is reached):
+Then have the patch connect: in its window, the **…** drawer → address + token →
+**Connect** (`POST /bridge {"connect": …}`, same route an agent could call). Without
+a window (a headless instance) start it with `--connect host:port --token T`.
+
+## 1. Talking to the broker
+
+`i_am_broker` is both ends of the protocol. As an agent:
 
 ```bash
-# the broker (prints its address, token and the card file)
-cargo run -p i_am_bridge --example broker -- serve --port 9400 --token t --mode full
-
-# the same binary is an agent: list, call, ask for a rename
-cargo run -p i_am_bridge --example broker -- list --port 9400 --token t
-cargo run -p i_am_bridge --example broker -- call 7f3a POST /op \
-  --body '{"op":"add","kind":"mod:delay","x":0,"y":600}' --port 9400 --token t
-cargo run -p i_am_bridge --example broker -- rename 7f3a "Lead 2" --port 9400 --token t
+i_am_broker list --token <T>
+i_am_broker call 7f3a POST /op --body '{"op":"add","kind":"mod:delay","x":0,"y":600}' --token <T>
+i_am_broker call 7f3a GET "/render?seconds=2&note=57" --save out.wav --token <T>
+i_am_broker rename 7f3a "Lead 2" --token <T>
 ```
 
-The window can connect itself too: the **…** drawer has address, token and a
-Connect button, which is the same `POST /bridge {"connect": …}` an agent could
-send. Either end may start the link.
+The wire is one JSON object per line; bodies are base64. One request at a time per
+instance. If you would rather write the frames yourself, `list`'s `bridge` field has
+the exact shapes.
 
-The wire is one JSON object per line; bodies are base64. The routes are the same
-either way — the broker only relays, so `/api` through it equals `/api` on a port.
+Headless instance (a checkout only): `cargo run -p i_am_patch_product --example
+serve -- [port] [--patch file] [--connect host:port --token T --name N]` prints its
+URL; the routes are the same ones, so `GET /api` on a port equals `GET /api`
+through the broker.
 
 ## 2. Building a patch
 
@@ -115,23 +122,22 @@ For one edit at a time use `POST /op` with `{"op": …}`:
 `add` answers with the id it assigned; ports are indices, so read `/catalog`
 before connecting. `connect` replaces whatever fed that input.
 
-A refused op answers `{"ok":false,"error":"…"}` and the message names the
-problem with the numbers to fix it: `no node 7: the graph has 0, 1, 2, 3`,
-`mod:filter (node 3) has no parameter "cutooff"; it has cutoff, q, gain_db, …`.
-It is worth reading: an op that changes nothing still says `ok` if you asked it
-to connect a port that does not exist — that case is now a refusal too.
+A refused op answers `{"ok":false,"error":"…"}` and names the problem with the
+numbers to fix it: `no node 7: the graph has 0, 1, 2, 3`, `mod:filter (node 3) has
+no parameter "cutooff"; it has cutoff, q, gain_db, …`. Read it: an op that could not
+be done is a refusal, not a silent success.
 
 ## 3. Undo
 
-The history belongs to the API, not to a page: `POST /steps` marks where an undo
-would land, `GET /steps` says whether there is one, `POST /undo` and
-`POST /redo` move. Mark **before** a change; a mark over an unchanged graph is
-not a step, so marking every time is safe. Steps are shared with the user's
-window — an undo there takes back your change, and the other way round.
+The history belongs to the API, not to the window: `POST /steps` marks where an undo
+would land, `GET /steps` says whether there is one, `POST /undo` and `POST /redo`
+move. Mark **before** a change; a mark over an unchanged graph is not a step, so
+marking every time is safe. Steps are shared with the user's window — an undo there
+takes back your change, and the other way round.
 
 ## 4. Importing audio and drawings
 
-Payloads are sent as raw bytes in the POST body, never as a parameter value:
+Payloads are raw bytes in the POST body, never a parameter value:
 
 | route | what |
 | --- | --- |
@@ -150,56 +156,52 @@ You cannot hear, so look:
 
 - `GET /render?seconds=2&note=57` — the graph rendered offline as a **wav**. A
   generator patch plays nothing without a note (57 = A3); an effect patch has no
-  input and renders silence, which is not a failure. The broker CLI keeps the
-  body instead of printing binary:
-  `broker call ID GET "/render?seconds=2&note=57" --save out.wav`.
+  input and renders silence, which is not a failure. Save the body instead of
+  printing it: `i_am_broker call … --save out.wav`.
 - `GET /scopes` — meters, modulated values and the watched origins.
 - `GET /patch` — the graph as JSON (`/text` as the line format).
 - `GET /state` — `{"revision", "error", "author", "changes"}`. **`revision` only
-  moves when the graph is rebuilt**; a parameter you turned is a live edit, so
-  watch `changes` instead. `author` is `page` or `agent`.
+  moves when the graph is rebuilt**; a parameter you turned is a live edit, so watch
+  `changes` instead. `author` is `page` or `agent`.
 
-A non-empty `error` in `/state` means the graph does not compile: the page shows
-it, and the audio thread is playing the last good graph.
+A non-empty `error` means the graph does not compile: the window shows that sentence
+and the audio thread keeps playing the last good graph.
 
 ## 6. Saving
 
-`POST /save?name=…` opens the host's save dialog (through the bridge it is queued
-for the user); `GET /bundle` returns the whole patch as one file (text plus every
-payload), `POST /bundle` restores one. `GET /text` / `POST /text` move only the
-graph.
+`POST /save?name=…` opens the host's save dialog (through the broker it is queued for
+the user); `GET /bundle` returns the whole patch as one file (text plus every
+payload), `POST /bundle` restores one. `GET /text` / `POST /text` move only the graph.
 
 ## 7. Traps
 
 1. **`/history` is not the undo history.** It is a *history node's* pages. Undo is
    `/steps`, `/undo`, `/redo`.
-2. **`Value::Serialized` parameters cannot be written through the map.** A sample,
-   a table, an IR and a script go through the routes in §4; `POST /op` with a
-   `param` op for one of those returns `false` and changes nothing.
-3. **Ids in `/text` are the ids you get**, and `add` answers with the next free
-   one. Read `/patch` after a batch of adds rather than assuming.
+2. **Payload parameters cannot be written through the map.** A sample, a table, an IR
+   and a script go through the routes in §4; `POST /op` with a `param` op for one of
+   those returns a refusal and changes nothing.
+3. **`POST /text` refuses whole, and says which line.** `{"ok":false,"error":"line 2:
+   …"}` means nothing was applied — a port *name* the node does not have is the usual
+   reason (`voice:in` outputs `midi`, not `audio`). Check the reply and `GET /patch`
+   before concluding the graph is what you wrote: a render of a graph that never
+   loaded shows the previous one.
 4. **Ports are indices, not names**, and they differ per kind: read `/catalog`.
-5. **`POST /text` refuses whole, and says which line.** `{"ok":false,"error":"line 2:
-   …"}` means nothing was applied — a port *name* the node does not have is the
-   usual reason (`voice:in` outputs `midi`, not `audio`). Check the reply and
-   `GET /patch` before concluding the graph is what you wrote: a render of a graph
-   that never loaded shows the previous one.
-6. **There is no server-side layout.** `add` puts a card where you say; put cards
-   on a **20 px grid** and leave ~60 px between them, or the graph is unreadable.
-7. **A modulation depth is a share of the parameter's whole range** (0.33 sweeps
-   about two octaves). `mode=base` moves one way from the value, `mode=center`
+5. **Ids in `/text` are the ids you get**; `add` answers with the next free one.
+6. **There is no server-side layout.** `add` puts a card where you say; put cards on
+   a **20 px grid** and leave ~60 px between them, or the graph is unreadable.
+7. **A modulation depth is a share of the parameter's whole range** (0.33 sweeps about
+   two octaves on a cutoff). `mode=base` moves one way from the value, `mode=center`
    moves both ways around it.
-8. **The lock is a refusal, not an error of yours.** `423 {"error":"locked"}`
-   means the user locked the patch in the window; `410 {"error":"offline"}` means
-   the broker is in `online-only` mode and that window is closed. Reads always
-   pass. Do not retry a refusal, and do not try to lift it: only the user can.
-9. **A rename is a request.** `{"token":T,"rename":{"to":ID,"name":"Lead 2"}}`
-   answers `202` and shows a prompt in the window; the name changes only when the
-   user agrees. The name is the bridge's, not the graph's: read it from `list`
-   (or `GET /bridge` on the instance), never from `/patch`.
+8. **The lock is a refusal, not an error of yours.** `423 {"error":"locked"}` means the
+   user locked the patch in the window; `410 {"error":"offline"}` means the broker is
+   online-only and that window is closed. Do not retry a refusal, and do not try to
+   lift it: only the user can.
+9. **A rename is a request.** `{"token":T,"rename":{"to":ID,"name":"Lead 2"}}` answers
+   `202` and shows a prompt in the window; the name changes only when the user agrees.
+   The name is the broker's, not the graph's: read it from `list`, never from `/patch`.
 
 ## 8. What the API does not carry
 
-The page's own view: card sizes, the snap switch, the selection, the clipboard,
-zoom and pan, and the tidy layout. They are not part of the patch and no route
-reads them; if a layout matters, set the positions yourself.
+The window's own view: card sizes, the snap switch, the selection, the clipboard, zoom
+and pan, and the tidy layout. They are not part of the patch and no route reads them;
+if a layout matters, set the positions yourself.
