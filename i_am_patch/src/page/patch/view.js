@@ -1,9 +1,15 @@
 // Part eleven: zoom, fit and the keyboard.
+  // How far the stage may zoom out: where a 520-wide face is still 104 pixels,
+  // and where the dots below would be nearer each other than their own size.
+  // Past that the corner map is what shows the graph.
+  const ZOOM_MIN = 0.2;
+  const ZOOM_MAX = 2;
+
   function zoomAt(factor, clientX, clientY) {
     const rect = svg.getBoundingClientRect();
     const point = { x: clientX - rect.left, y: clientY - rect.top };
     const before = { x: (point.x - view.x) / view.zoom, y: (point.y - view.y) / view.zoom };
-    view.zoom = Math.min(2, Math.max(0.35, view.zoom * factor));
+    view.zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.zoom * factor));
     view.x = point.x - before.x * view.zoom;
     view.y = point.y - before.y * view.zoom;
     draw();
@@ -40,7 +46,7 @@
     const pad = 60;
     const zoom = Math.min(
       upTo,
-      Math.max(0.35, Math.min(
+      Math.max(ZOOM_MIN, Math.min(
         (rect.width - pad * 2) / Math.max(1, maxX - minX),
         (rect.height - pad * 2) / Math.max(1, maxY - minY),
       )),

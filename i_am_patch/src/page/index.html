@@ -11,7 +11,7 @@
 <header>
   <span class="title">I Am Patch</span>
   <button id="hint-toggle" class="tb hint-toggle" title="What the mouse does" aria-expanded="false" aria-controls="hint">?</button>
-  <span id="hint" class="hint">drag a card to move (Alt places it freely), a port to connect, the corner to scale it (Shift stretches one axis); right-click to add a node; Delete removes</span>
+  <span id="hint" class="hint">drag a card to move (Alt places it freely), a port to connect, the corner to scale it (Shift stretches one axis); the map in the corner jumps the window; right-click to add a node; Delete removes</span>
   <span class="spacer"></span>
   <button id="snap" class="tb on" title="Snap cards to the grid (hold Alt to place one freely)" aria-pressed="true">Snap</button>
   <button id="tidy" class="tb" title="Arrange the selection by signal flow, or the whole graph when nothing is selected">Tidy</button>
@@ -28,6 +28,8 @@
   <svg id="graph"></svg>
   <div id="menu"></div>
   <div id="status" class="status" hidden></div>
+  <!-- The whole graph, and the part of it the window is over. -->
+  <div id="map" hidden><svg id="map-svg"></svg></div>
 
 </div>
 <script src="/card.js"></script>

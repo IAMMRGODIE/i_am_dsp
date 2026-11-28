@@ -541,6 +541,10 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   所以缩放过的卡——比如 520 宽拉到 1.2 倍是 624——不会把旁边那一列推出格线；原点也吸附（关掉吸附时不动）。
   选区以自己的左上角为原点，所以整理一角不会把它扔到图的另一头，全图才自动 Fit。
   整批 `move` 只记一次撤销。
+  缩放是 **0.2–2**（`ZOOM_MIN`/`ZOOM_MAX`）：0.2 时一张 520 宽的卡是 104 px，再小就不是卡了；
+  `GRID * zoom < 6` 时网格点隐掉——间距比点自己还小时，它不再是「卡坐在这里」，只是一层灰。
+  右下角的小地图（`page/patch/map.js`）画整张图和当前视野的框：窗口已经装下全图时框就是整块面板、
+  那样什么也没说，于是不画；其余时候一眼能看出「现在看的是图的哪一段」。按一下把窗口移过去，按住可以拖。
 - **页面能做的，API 必须都能做**：`i_am_patch_product/src/web/tests.rs` 的
   `the_api_answers_everything_the_page_asks_for` 直接读 `i_am_patch::PAGE_JS`，把其中的 `fetch("/…")` 和 `op: "…"`
   抽出来逐条问路由表和 op 分发器。页面多出一个操作而 API 没跟上，这条测试就会红——这是给 agent 用的接口

@@ -660,6 +660,9 @@
     // do not sit on.
     svg.style.backgroundSize = `${GRID * view.zoom}px ${GRID * view.zoom}px`;
     svg.style.backgroundPosition = `${view.x}px ${view.y}px`;
+    // Below six pixels a dot is nearer its neighbour than its own shape: the
+    // grid stops saying "a card sits here" and turns into a grey wash.
+    svg.style.backgroundImage = GRID * view.zoom < 6 ? "none" : "";
 
     drawVoiceBox(world);
 
@@ -804,6 +807,8 @@
       }));
 
     }
+
+    drawMap();
   }
 
   /// The rings a wire drag puts on the ports it could land on, and the glow a
