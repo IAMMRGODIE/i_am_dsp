@@ -21,7 +21,7 @@ mod frame;
 mod tests;
 
 pub use agent::AgentLink;
-pub use broker::{Broker, BrokerOptions, Mode, start};
+pub use broker::{Broker, BrokerOptions, Mode, default_publish_path, start};
 pub use client::{Host, PatchConnection, connect};
 pub use frame::{decode_base64, encode_base64};
 

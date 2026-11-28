@@ -21,6 +21,7 @@ fn main() {
 	let mut call: Option<(String, String, String)> = None;
 	let mut rename: Option<(String, String)> = None;
 	let mut body = String::new();
+	let mut card: Option<String> = None;
 	let mut args = std::env::args().skip(1);
 
 	while let Some(arg) = args.next() {
@@ -39,6 +40,7 @@ fn main() {
 				}
 			}
 			"--list" => list = true,
+			"--card" => card = args.next(),
 			"--call" => {
 				let id = args.next().unwrap_or_default();
 				let method = args.next().unwrap_or_else(|| "GET".to_string());
@@ -76,9 +78,12 @@ fn main() {
 		let mut agent = AgentLink::connect(&address, &token).expect("the broker");
 
 		if list {
+			// The whole answer, not just the patches: it says what to ask next.
 			println!(
 				"{}",
-				serde_json::json!({ "patches": agent.list().expect("a list") })
+				agent
+					.ask(serde_json::json!({ "list": {} }))
+					.expect("a list")
 			);
 
 			return;
@@ -107,11 +112,25 @@ fn main() {
 		return;
 	}
 
-	let broker = start(BrokerOptions { token, mode, port }).expect("a broker");
+	// An agent cannot guess an address, so the broker leaves one behind.
+	let published = card
+		.map(std::path::PathBuf::from)
+		.unwrap_or_else(i_am_bridge::default_publish_path);
+	let broker = start(BrokerOptions {
+		token,
+		mode,
+		port,
+		publish: Some(published.clone()),
+	})
+	.expect("a broker");
 
 	println!("broker http://{}", broker.address());
 	println!("token  {}", broker.token());
 	println!("mode   {mode:?}");
+	match broker.published() {
+		Some(path) => println!("file   {}", path.display()),
+		None => println!("file   (not written: {})", published.display()),
+	}
 
 	loop {
 		thread::sleep(Duration::from_secs(3600));

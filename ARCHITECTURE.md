@@ -529,7 +529,9 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   - **桥**（`i_am_bridge`，设计稿 `../patch-bridge-design.md`）：宿主里不开端口，实例**出站**连到
     用户起的 broker，broker 分配短 id 并转发 `web::route` 的请求。所以桥不是第二个 API，只是另一种传输。
     三道闸门：`online`（窗口开着）、`locked`（用户在页面里点，**实例侧执行**，broker 挂了也不失效）、
-    broker 的 `--mode full|online-only`。页面用 `GET/POST /bridge` 读写名字与锁；`serve --connect` 是无头入口。
+    broker 的 `--mode full|online-only`。agent 靠三道自述找到这一切：broker 把地址与 token 写进
+    `~/.i_am_patch/bridge.json`（`--card` 可改），`list` 的回复带 `api`/`bridge` 两个 hint，
+    每条 patch 的 `GET /api` 给出路由表、op 与文本语法。页面用 `GET/POST /bridge` 读写名字与锁；`serve --connect` 是无头入口。
     `route_as(request, shared, Origin)` 是唯一的分叉点：页面发的是 `Origin::Page`，桥发的是 `Origin::Agent`；
     `/state` 因此能报 `author` 和一个 `changes` 计数——**revision 只在重建时动**，agent 拧参数是 live edit，
     光看 revision 页面不知道有人动过，所以计数是另一个东西。

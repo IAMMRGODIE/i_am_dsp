@@ -74,6 +74,7 @@ fn broker(mode: Mode) -> Broker {
 		token: "secret".to_string(),
 		mode,
 		port: 0,
+		publish: None,
 	})
 	.expect("a broker")
 }
@@ -286,6 +287,67 @@ fn a_rename_waits_for_the_instance() {
 		"an instance with no window cannot ask"
 	);
 	assert_eq!(body(&answer), "{\"error\":\"a rename needs the window\"}");
+}
+
+#[test]
+fn the_list_says_what_to_ask_next() {
+	let broker = broker(Mode::Full);
+	let mut agent = Agent::connect(&broker);
+	let answer = agent.ask(json!({ "list": {} }));
+
+	assert!(answer["patches"].is_array());
+	assert!(
+		answer["api"].as_str().unwrap_or_default().contains("/api"),
+		"a fresh agent is not told where the routes are: {answer}"
+	);
+	assert!(
+		answer["bridge"]["call"]
+			.as_str()
+			.unwrap_or_default()
+			.contains("/api"),
+		"a fresh agent is not told what a call looks like: {answer}"
+	);
+
+	// A request the broker does not know says how to ask properly.
+	let puzzled = agent.ask(json!({ "nonsense": true }));
+	assert_eq!(puzzled["error"], "unknown request");
+	assert!(
+		puzzled["hint"]
+			.as_str()
+			.unwrap_or_default()
+			.contains("list")
+	);
+}
+
+#[test]
+fn a_published_broker_leaves_a_card_and_takes_it_back() {
+	let card = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/bridge-card.json");
+	let _ = std::fs::remove_file(&card);
+
+	let broker = start(BrokerOptions {
+		token: "secret".to_string(),
+		mode: Mode::OnlineOnly,
+		port: 0,
+		publish: Some(card.clone()),
+	})
+	.expect("a broker");
+	let written: Value =
+		serde_json::from_str(&std::fs::read_to_string(&card).expect("the card")).expect("json");
+
+	assert_eq!(written["token"], "secret");
+	assert_eq!(written["mode"], "online-only");
+	assert_eq!(
+		written["address"].as_str().unwrap_or_default(),
+		broker.address().to_string(),
+		"the card points somewhere else"
+	);
+
+	drop(broker);
+
+	assert!(
+		!card.exists(),
+		"a closed broker left an agent a stale address"
+	);
 }
 
 #[test]

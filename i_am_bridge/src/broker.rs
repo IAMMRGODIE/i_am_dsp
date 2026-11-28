@@ -42,6 +42,26 @@ pub struct BrokerOptions {
 	/// The port to listen on. Zero asks the system for one, which is what a test
 	/// wants; a person starting a broker wants the address to stay put.
 	pub port: u16,
+	/// Where to leave the address and token, or `None` to tell nobody.
+	///
+	/// The list and `/api` answer questions, but an agent needs somewhere to send
+	/// the first one: this file is that somewhere. See [`default_publish_path`].
+	pub publish: Option<std::path::PathBuf>,
+}
+
+/// Where a broker publishes itself unless the caller says otherwise:
+/// `~/.i_am_patch/bridge.json`.
+///
+/// The user's own directory, with the token in it: the same trust the token
+/// already assumes, which is that anyone on this machine who can read it can
+/// drive an unlocked patch.
+pub fn default_publish_path() -> std::path::PathBuf {
+	let home = std::env::var_os("USERPROFILE")
+		.or_else(|| std::env::var_os("HOME"))
+		.map(std::path::PathBuf::from)
+		.unwrap_or_default();
+
+	home.join(".i_am_patch").join("bridge.json")
 }
 
 /// A running broker. Dropping it stops the listener.
@@ -50,6 +70,8 @@ pub struct Broker {
 	token: String,
 	stop: Arc<AtomicBool>,
 	thread: Option<JoinHandle<()>>,
+	/// The file this broker announced itself in, if it announced at all.
+	published: Option<std::path::PathBuf>,
 }
 
 impl Broker {
@@ -63,6 +85,14 @@ impl Broker {
 		&self.token
 	}
 
+	/// Where this broker announced itself, when it managed to.
+	///
+	/// A directory the process cannot write to is not a reason to refuse to be a
+	/// broker, so a failed write is reported here rather than returned as an error.
+	pub fn published(&self) -> Option<&std::path::Path> {
+		self.published.as_deref()
+	}
+
 	/// Stops the listener, and waits for it to unwind.
 	pub fn stop(mut self) {
 		self.shut();
@@ -73,6 +103,11 @@ impl Broker {
 
 		if let Some(thread) = self.thread.take() {
 			let _ = thread.join();
+		}
+
+		// A stale announcement would send an agent to a port nobody is on.
+		if let Some(path) = self.published.take() {
+			let _ = std::fs::remove_file(path);
 		}
 	}
 }
@@ -167,11 +202,40 @@ pub fn start(options: BrokerOptions) -> io::Result<Broker> {
 		}
 	});
 
+	let published = options.publish.and_then(|path| {
+		let announcement = json!({
+			"address": address.to_string(),
+			"token": options.token,
+			"mode": match options.mode {
+				Mode::Full => "full",
+				Mode::OnlineOnly => "online-only",
+			},
+			"pid": std::process::id(),
+		})
+		.to_string();
+
+		if let Some(parent) = path.parent() {
+			let _ = std::fs::create_dir_all(parent);
+		}
+
+		std::fs::write(&path, announcement).ok()?;
+
+		#[cfg(unix)]
+		{
+			use std::os::unix::fs::PermissionsExt;
+
+			let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+		}
+
+		Some(path)
+	});
+
 	Ok(Broker {
 		address,
 		token: options.token,
 		stop,
 		thread: Some(thread),
+		published,
 	})
 }
 
@@ -307,7 +371,10 @@ fn serve_agent(
 		} else if let Some(request) = frame.get("rename") {
 			rename(&shared, request)
 		} else {
-			json!({ "error": "unknown request" })
+			json!({
+				"error": "unknown request",
+				"hint": "send {\"token\": T, \"list\": {}}",
+			})
 		};
 
 		if write_frame(&mut writer, &reply).is_err() {
@@ -346,7 +413,19 @@ fn list(shared: &Shared) -> Value {
 			}),
 	);
 
-	json!({ "patches": entries })
+	// An agent that has only just connected needs to know what to ask next, and
+	// what the frames around these answers look like. Both are here rather than in
+	// a document nobody reads.
+	json!({
+		"patches": entries,
+		"api": "every patch answers GET /api: its routes, its ops and its text grammar",
+		"bridge": {
+			"version": 1,
+			"list": "{\"token\": T, \"list\": {}}",
+			"call": "{\"token\": T, \"call\": {\"to\": ID, \"method\": \"GET\", \"path\": \"/api\"}}",
+			"rename": "{\"token\": T, \"rename\": {\"to\": ID, \"name\": \"Lead\"}}",
+		}
+	})
 }
 
 /// One patch as the list shows it: the gates resolved, so an agent does not have

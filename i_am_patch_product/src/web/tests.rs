@@ -503,6 +503,7 @@ fn an_agent_drives_the_graph_through_the_bridge() {
 		token: "t".to_string(),
 		mode: Mode::Full,
 		port: 0,
+		publish: None,
 	})
 	.expect("a broker");
 	shared.bridge.lock().expect("the bridge lock").online = true;
