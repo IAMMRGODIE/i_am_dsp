@@ -730,6 +730,57 @@ fn an_address_with_no_broker_says_so() {
 		"the refusal does not name the address: {answer}"
 	);
 }
+/// An op that cannot be done says what was wrong, with the names to fix: a
+/// silent no-op is worse than a refusal, because the caller believes it.
+#[test]
+fn an_op_that_cannot_be_done_says_why() {
+	let shared = PatcherShared::default();
+	let cases = [
+		(
+			"{\"op\":\"add\",\"kind\":\"nope\"}",
+			"unknown kind \"nope\"",
+		),
+		("{\"op\":\"remove\",\"id\":42}", "no node 42"),
+		(
+			"{\"op\":\"param\",\"id\":99,\"key\":\"gain\",\"value\":1}",
+			"no node 99",
+		),
+		(
+			"{\"op\":\"param\",\"id\":0,\"key\":\"nope\",\"value\":1}",
+			"has no parameter \"nope\"",
+		),
+		(
+			"{\"op\":\"connect\",\"from\":[0,0],\"to\":[99,0]}",
+			"no node 99",
+		),
+		(
+			"{\"op\":\"connect\",\"from\":[0,3],\"to\":[1,0]}",
+			"has no output port 3",
+		),
+		(
+			"{\"op\":\"disconnect\",\"index\":40}",
+			"there is no wire 40",
+		),
+	];
+
+	for (body, expected) in cases {
+		let request = ProtocolRequest {
+			method: "POST",
+			path: "/op",
+			query: None,
+			body: body.as_bytes(),
+		};
+		let answer = route(&request, &shared).expect("the op route");
+		let answer: Value = serde_json::from_slice(&answer.body).expect("json");
+		let error = answer["error"].as_str().unwrap_or_default();
+
+		assert_eq!(answer["ok"], false, "{body}");
+		assert!(
+			error.contains(expected),
+			"{body} said {error:?}, not {expected:?}"
+		);
+	}
+}
 /// The point of the bridge: an agent outside the host edits a patch through the
 /// same routes the page uses, and the graph it touches is the real one.
 #[test]

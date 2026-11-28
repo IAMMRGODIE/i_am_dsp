@@ -1419,6 +1419,48 @@ pub fn patch_json(graph: &Graph) -> String {
 	.to_string()
 }
 
+/// A refusal that says what was wrong, so the caller can fix it.
+fn refused(why: String) -> Value {
+	json!({ "ok": false, "error": why })
+}
+
+/// The ids a graph has, for a message one can act on.
+fn node_ids(graph: &i_am_patch::graph::Graph) -> String {
+	let ids: Vec<String> = graph
+		.nodes
+		.iter()
+		.map(|node| node.id.0.to_string())
+		.collect();
+
+	if ids.is_empty() {
+		"the graph is empty".to_string()
+	} else {
+		format!("the graph has {}", ids.join(", "))
+	}
+}
+
+fn no_node(graph: &i_am_patch::graph::Graph, id: NodeId) -> Value {
+	refused(format!("no node {}: {}", id.0, node_ids(graph)))
+}
+
+/// The parameters a node has, cut short: a synth lists forty.
+fn param_names(node: &i_am_patch::graph::NodeInstance) -> String {
+	let mut names: Vec<&str> = node
+		.kind
+		.params
+		.iter()
+		.take(8)
+		.map(|param| param.name)
+		.collect();
+	let more = node.kind.params.len().saturating_sub(names.len());
+
+	if more > 0 {
+		names.push("...");
+	}
+
+	names.join(", ")
+}
+
 fn op(shared: &PatcherShared, body: &str) -> Value {
 	let Ok(value) = serde_json::from_str::<Value>(body) else {
 		return json!({ "error": "bad json" });
@@ -1434,11 +1476,17 @@ fn op(shared: &PatcherShared, body: &str) -> Value {
 
 			match graph.add_node(kind, (x, y)) {
 				Some(id) => json!({ "ok": true, "id": id.0 }),
-				None => json!({ "error": "unknown kind" }),
+				None => refused(format!(
+					"unknown kind \"{kind}\": GET /catalog lists the ones there are"
+				)),
 			}
 		}
 		"move" => {
 			let id = id(&value["id"]);
+
+			if !graph.nodes.iter().any(|node| node.id == id) {
+				return no_node(&graph, id);
+			}
 
 			if let Some(node) = graph.nodes.iter_mut().find(|node| node.id == id) {
 				node.position.0 = value["x"].as_f64().unwrap_or(0.0) as f32;
@@ -1456,6 +1504,37 @@ fn op(shared: &PatcherShared, body: &str) -> Value {
 				id(&value["to"][0]),
 				value["to"][1].as_u64().unwrap_or(0) as usize,
 			);
+			// An edge to nowhere is not a no-op worth a 200: the caller mistyped an
+			// id or a port, and nothing will ever sound.
+			let (source_kind, out_ports) = {
+				let Some(node) = graph.get(from.0) else {
+					return no_node(&graph, from.0);
+				};
+
+				(node.kind.id, node.kind.outputs.len())
+			};
+			let (target_kind, in_ports) = {
+				let Some(node) = graph.get(to.0) else {
+					return no_node(&graph, to.0);
+				};
+
+				(node.kind.id, node.kind.inputs.len())
+			};
+
+			if from.1 >= out_ports {
+				return refused(format!(
+					"{source_kind} (node {}) has no output port {}: it has {out_ports}",
+					from.0.0, from.1
+				));
+			}
+
+			if to.1 >= in_ports {
+				return refused(format!(
+					"{target_kind} (node {}) has no input port {}: it has {in_ports}",
+					to.0.0, to.1
+				));
+			}
+
 			let mut replaced = 0;
 
 			// A port takes one wire from the page: an older one into the same
@@ -1475,7 +1554,19 @@ fn op(shared: &PatcherShared, body: &str) -> Value {
 			json!({ "ok": true, "replaced": replaced })
 		}
 		"disconnect" => {
-			graph.remove_edge(value["index"].as_u64().unwrap_or(u64::MAX) as usize);
+			let Some(index) = value["index"].as_u64() else {
+				return refused("a disconnect needs the wire's index".to_string());
+			};
+			let index = index as usize;
+
+			if index >= graph.edges.len() {
+				return refused(format!(
+					"there is no wire {index}: the graph has {}",
+					graph.edges.len()
+				));
+			}
+
+			graph.remove_edge(index);
 			json!({ "ok": true })
 		}
 		"set_points" => {
@@ -1525,7 +1616,7 @@ fn op(shared: &PatcherShared, body: &str) -> Value {
 		"duplicate" => {
 			let source = id(&value["id"]);
 			let Some(node) = graph.get(source).cloned() else {
-				return json!({ "error": "no node" });
+				return no_node(&graph, source);
 			};
 			let new_id = graph.add_node(
 				node.kind.id,
@@ -1546,15 +1637,49 @@ fn op(shared: &PatcherShared, body: &str) -> Value {
 		}
 		"replace" => {
 			let kind = value["kind"].as_str().unwrap_or("");
-			json!({ "ok": graph.replace_kind(id(&value["id"]), kind) })
+			let id = id(&value["id"]);
+
+			if !graph.nodes.iter().any(|node| node.id == id) {
+				return no_node(&graph, id);
+			}
+
+			if i_am_patch::graph::node(kind).is_none() {
+				return refused(format!(
+					"unknown kind \"{kind}\": GET /catalog lists the ones there are"
+				));
+			}
+
+			json!({ "ok": graph.replace_kind(id, kind) })
 		}
 		"remove" => {
-			graph.remove_node(id(&value["id"]));
+			let id = id(&value["id"]);
+
+			if !graph.nodes.iter().any(|node| node.id == id) {
+				return no_node(&graph, id);
+			}
+
+			graph.remove_node(id);
 			json!({ "ok": true })
 		}
 		"param" => {
 			let id = id(&value["id"]);
 			let key = value["key"].as_str().unwrap_or("");
+
+			let Some(node) = graph.get(id) else {
+				return no_node(&graph, id);
+			};
+
+			if !node.kind.params.iter().any(|param| param.name == key) {
+				let what = format!(
+					"{} (node {}) has no parameter \"{key}\"; it has {}",
+					node.kind.id,
+					id.0,
+					param_names(node)
+				);
+
+				return refused(what);
+			}
+
 			let done = graph.set_param(id, key, value["value"].as_f64().unwrap_or(0.0) as f32);
 			json!({ "ok": done })
 		}
@@ -1563,7 +1688,13 @@ fn op(shared: &PatcherShared, body: &str) -> Value {
 		// below, which does not rebuild for it.
 		"text" => {
 			let note = value["text"].as_str().unwrap_or("").to_string();
-			let done = graph.set_text(id(&value["id"]), note);
+			let id = id(&value["id"]);
+
+			if !graph.nodes.iter().any(|node| node.id == id) {
+				return no_node(&graph, id);
+			}
+
+			let done = graph.set_text(id, note);
 			json!({ "ok": done })
 		}
 		"modulate" => {
@@ -1574,14 +1705,25 @@ fn op(shared: &PatcherShared, body: &str) -> Value {
 			let target = id(&value["to"][0]);
 			let key = value["to"][1].as_str().unwrap_or("");
 			let depth = value["depth"].as_f64().unwrap_or(0.0) as f32;
-			let Some(param) = graph.get(target).and_then(|node| {
-				node.kind
-					.params
-					.iter()
-					.find(|p| p.name == key)
-					.map(|p| p.name)
-			}) else {
-				return json!({ "error": "unknown parameter" });
+			let Some(node) = graph.get(target) else {
+				return no_node(&graph, target);
+			};
+
+			let Some(param) = node
+				.kind
+				.params
+				.iter()
+				.find(|param| param.name == key)
+				.map(|param| param.name)
+			else {
+				let what = format!(
+					"{} (node {}) has no parameter \"{key}\"; it has {}",
+					node.kind.id,
+					target.0,
+					param_names(node)
+				);
+
+				return refused(what);
 			};
 
 			graph.modulate(from, (target, param), depth);

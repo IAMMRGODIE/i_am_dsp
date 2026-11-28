@@ -115,6 +115,12 @@ For one edit at a time use `POST /op` with `{"op": …}`:
 `add` answers with the id it assigned; ports are indices, so read `/catalog`
 before connecting. `connect` replaces whatever fed that input.
 
+A refused op answers `{"ok":false,"error":"…"}` and the message names the
+problem with the numbers to fix it: `no node 7: the graph has 0, 1, 2, 3`,
+`mod:filter (node 3) has no parameter "cutooff"; it has cutoff, q, gain_db, …`.
+It is worth reading: an op that changes nothing still says `ok` if you asked it
+to connect a port that does not exist — that case is now a refusal too.
+
 ## 3. Undo
 
 The history belongs to the API, not to a page: `POST /steps` marks where an undo
