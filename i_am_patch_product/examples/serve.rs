@@ -35,11 +35,18 @@ fn main() {
 	// demo it has to explain to itself first.
 	let mut port = 0u16;
 	let mut patch: Option<String> = None;
+	let mut connect: Option<String> = None;
+	let mut token: Option<String> = None;
+	let mut name: Option<String> = None;
 	let mut args = std::env::args().skip(1);
 
 	while let Some(arg) = args.next() {
 		match arg.as_str() {
 			"--patch" => patch = args.next(),
+			// A broker is optional: without one this is the server it always was.
+			"--connect" => connect = args.next(),
+			"--token" => token = args.next(),
+			"--name" => name = args.next(),
 			other => {
 				if let Ok(value) = other.parse() {
 					port = value;
@@ -70,6 +77,24 @@ fn main() {
 	// its work, and an empty ring says the same thing as a silent patch.
 	let audio = shared.clone();
 	thread::spawn(move || play(audio));
+
+	if let Some(address) = connect {
+		shared.bridge.lock().expect("the bridge lock").online = true;
+
+		let options = i_am_patch_product::bridge::BridgeOptions {
+			address: address.clone(),
+			token: token.unwrap_or_default(),
+			name: name.unwrap_or_else(|| "serve".to_string()),
+		};
+
+		match i_am_patch_product::bridge::start(shared.clone(), options) {
+			Ok(link) => {
+				println!("bridge  {address}");
+				*shared.bridge_link.lock().expect("the bridge link") = Some(link);
+			}
+			Err(error) => eprintln!("bridge: {error}"),
+		}
+	}
 
 	let listener = TcpListener::bind(("127.0.0.1", port)).expect("bind the port");
 	let local = listener.local_addr().expect("the bound address");

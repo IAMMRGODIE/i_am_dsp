@@ -49,6 +49,11 @@ const API_ROUTES: &[(&str, &str, &str)] = &[
 		"/render",
 		"the graph as an offline WAV: ?seconds=2&note=57",
 	),
+	(
+		"GET|POST",
+		"/bridge",
+		"the name and lock an agent sees: POST a locked flag or a new name",
+	),
 	("GET", "/steps", "whether there is a step to undo or redo"),
 	(
 		"POST",
@@ -743,6 +748,50 @@ pub fn route(request: &ProtocolRequest<'_>, shared: &PatcherShared) -> Option<Pr
 			let ok = shared.set_text(body);
 
 			Some(ProtocolResponse::json(json!({ "ok": ok }).to_string()))
+		}
+		// What the bridge carries: the name an agent sees and the lock the user
+		// flipped. The page owns both, the link reads them, and a read is what the
+		// page shows -- whether a broker is listening is the id here.
+		("GET", "/bridge") => {
+			let state = shared.bridge_state();
+			let id = shared
+				.bridge_link
+				.lock()
+				.expect("the bridge link")
+				.as_ref()
+				.and_then(|link| link.id());
+
+			Some(ProtocolResponse::json(
+				json!({
+					"id": id,
+					"name": state.name,
+					"locked": state.locked,
+					"online": state.online,
+				})
+				.to_string(),
+			))
+		}
+		// `{"locked": true}` or `{"name": "Lead"}`: the two things the page owns.
+		("POST", "/bridge") => {
+			let body = std::str::from_utf8(request.body).unwrap_or("");
+			let answer = match serde_json::from_str::<Value>(body) {
+				Ok(value) => {
+					let mut bridge = shared.bridge.lock().expect("the bridge lock");
+
+					if let Some(locked) = value["locked"].as_bool() {
+						bridge.locked = locked;
+					}
+
+					if let Some(name) = value["name"].as_str() {
+						bridge.name = name.to_string();
+					}
+
+					json!({ "ok": true })
+				}
+				Err(error) => json!({ "ok": false, "error": error.to_string() }),
+			};
+
+			Some(ProtocolResponse::json(answer.to_string()))
 		}
 		// The patch's history. It is here rather than in the page because taking
 		// a step back changes the patch: an agent that edited a graph has to be

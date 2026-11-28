@@ -53,7 +53,26 @@ pub struct PatcherShared {
 	pub slot_cache: Mutex<(Option<i_am_patch::state::SlotStamp>, Arc<[u8]>)>,
 	/// Where the patch has been, so a step can be taken back without a page.
 	pub history: Mutex<History>,
+	/// What the bridge says about this instance: its name, its lock and whether a
+	/// window is open. The page owns them; the link reads them.
+	pub bridge: Mutex<BridgeInfo>,
+	/// The live link to a broker, when one was asked for.
+	pub bridge_link: Mutex<Option<i_am_bridge::PatchConnection>>,
 }
+/// What a broker is told about one instance.
+///
+/// The name and the lock are the user's, set in the page; `online` is the window.
+/// They live here rather than in the page because the link has to read them.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BridgeInfo {
+	/// The label the user gave this patch, and the one an agent sees.
+	pub name: String,
+	/// Whether an agent may write to it.
+	pub locked: bool,
+	/// Whether the editor window is open.
+	pub online: bool,
+}
+
 /// The steps a patch can be taken back through.
 ///
 /// The stack lives beside the graph rather than in the page because taking a
@@ -166,6 +185,8 @@ impl PatcherShared {
 			save: crate::save::SaveSlot::default(),
 			slot_cache: Mutex::new((None, Vec::new().into())),
 			history: Mutex::new(History::default()),
+			bridge: Mutex::new(BridgeInfo::default()),
+			bridge_link: Mutex::new(None),
 		}
 	}
 }
@@ -276,6 +297,33 @@ impl PatcherShared {
 		*self.graph.lock().expect("the graph lock") = graph;
 		self.bump();
 		true
+	}
+
+	/// What a broker is told about this instance, its summary included.
+	///
+	/// The summary is read from the graph every time rather than kept: the list
+	/// an agent sees should say what the patch is now, not what it was at hello.
+	pub fn bridge_state(&self) -> i_am_bridge::PatchState {
+		let bridge = self.bridge.lock().expect("the bridge lock").clone();
+		let (nodes, kinds) = {
+			let graph = self.graph.lock().expect("the graph lock");
+
+			(
+				graph.nodes.len(),
+				graph
+					.nodes
+					.iter()
+					.map(|node| node.kind.id)
+					.collect::<Vec<_>>(),
+			)
+		};
+
+		i_am_bridge::PatchState {
+			name: bridge.name,
+			locked: bridge.locked,
+			online: bridge.online,
+			summary: serde_json::json!({ "nodes": nodes, "kinds": kinds }),
+		}
 	}
 
 	/// Marks the graph as a step an undo comes back to.

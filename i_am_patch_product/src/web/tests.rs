@@ -492,6 +492,87 @@ fn a_node_with_a_fitted_sample_plays() {
 	assert!(peak > 1e-4, "the fitted node was silent: {peak}");
 }
 
+/// The point of the bridge: an agent outside the host edits a patch through the
+/// same routes the page uses, and the graph it touches is the real one.
+#[test]
+fn an_agent_drives_the_graph_through_the_bridge() {
+	use i_am_bridge::{AgentLink, BrokerOptions, Mode};
+
+	let shared = std::sync::Arc::new(PatcherShared::default());
+	let broker = i_am_bridge::start(BrokerOptions {
+		token: "t".to_string(),
+		mode: Mode::Full,
+		port: 0,
+	})
+	.expect("a broker");
+	shared.bridge.lock().expect("the bridge lock").online = true;
+
+	let link = crate::bridge::start(
+		shared.clone(),
+		crate::bridge::BridgeOptions {
+			address: broker.address().to_string(),
+			token: "t".to_string(),
+			name: "Test".to_string(),
+		},
+	)
+	.expect("a link");
+	let mut agent = AgentLink::connect(&broker.address().to_string(), "t").expect("an agent");
+
+	// The instance registers asynchronously; the list is the only way to know.
+	let mut id = None;
+
+	for _ in 0..100 {
+		if let Some(first) = agent.list().expect("a list").first() {
+			id = first["id"].as_str().map(str::to_string);
+
+			break;
+		}
+
+		std::thread::sleep(std::time::Duration::from_millis(20));
+	}
+
+	let id = id.expect("the instance to register");
+	let before = shared.graph().nodes.len();
+	let add = br#"{"op":"add","kind":"mod:delay","x":0,"y":600}"#;
+	let answer = agent.call(&id, "POST", "/op", None, add).expect("a call");
+
+	assert_eq!(
+		answer.status,
+		200,
+		"{}",
+		String::from_utf8_lossy(&answer.body)
+	);
+	assert_eq!(shared.graph().nodes.len(), before + 1, "the graph moved");
+
+	// A read goes through the same door.
+	let text = agent.call(&id, "GET", "/text", None, &[]).expect("a read");
+
+	assert_eq!(text.status, 200);
+	assert!(String::from_utf8_lossy(&text.body).contains("mod:delay"));
+
+	// The user's lock reaches the instance: the page flips it, the link pushes it,
+	// the broker refuses, and the instance would refuse again if it got through.
+	shared.bridge.lock().expect("the bridge lock").locked = true;
+
+	for _ in 0..100 {
+		let listed = agent.list().expect("a list");
+
+		if listed.first().map(|patch| &patch["locked"]) == Some(&json!(true)) {
+			break;
+		}
+
+		std::thread::sleep(std::time::Duration::from_millis(20));
+	}
+
+	let refused = agent.call(&id, "POST", "/op", None, add).expect("a call");
+
+	assert_eq!(refused.status, 423);
+	assert_eq!(shared.graph().nodes.len(), before + 1, "nothing moved");
+
+	drop(link);
+	drop(broker);
+}
+
 /// An agent has never seen the page: the index at `/api` is what tells it that a
 /// route exists at all. So every route the page calls has to be listed there, and
 /// every GET it lists has to be answered -- an index that lies is worse than none.

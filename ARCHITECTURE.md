@@ -526,6 +526,10 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   - `GET /api` 是**给 agent 的索引**：路由表、op 列表和文本语法一次返回。表在 `web/mod.rs` 的
     `API_ROUTES`；`the_api_lists_what_the_page_uses` 保证「页面用到的每条路由都在表里」和
     「表里每条 GET 都真的有人答」，否则索引会慢慢变成谎言。
+  - **桥**（`i_am_bridge`，设计稿 `../patch-bridge-design.md`）：宿主里不开端口，实例**出站**连到
+    用户起的 broker，broker 分配短 id 并转发 `web::route` 的请求。所以桥不是第二个 API，只是另一种传输。
+    三道闸门：`online`（窗口开着）、`locked`（用户在页面里点，**实例侧执行**，broker 挂了也不失效）、
+    broker 的 `--mode full|online-only`。页面用 `GET/POST /bridge` 读写名字与锁；`serve --connect` 是无头入口。
   - `GET /render?seconds=2&note=57` 把当前图**离线渲染成 wav**。agent 听不到，这是它唯一的耳朵：
     generator 图要给一个音符才响（默认 57，A3），effect 图没有输入，渲出来就是静音。
 - **页面脚本是一个 IIFE，按段拆在 `i_am_patch/src/page/patch/`**（state → sources → heroes → cards →

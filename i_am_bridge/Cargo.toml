@@ -1,0 +1,17 @@
+[package]
+name = "i_am_bridge"
+version = "0.1.0"
+edition = "2024"
+
+# The relay between an agent and the patcher instances inside a host: a broker
+# the user starts, the outbound link an instance opens, and the frames between
+# them. Nothing here knows the patcher -- a Call is answered by the instance.
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

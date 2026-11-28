@@ -4,6 +4,7 @@
 //! They share everything but the boundary: the effect takes audio in, the
 //! generator does not.
 
+pub mod bridge;
 pub mod patcher;
 pub mod save;
 pub mod shared;

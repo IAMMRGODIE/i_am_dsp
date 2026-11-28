@@ -10,6 +10,7 @@ edition = "2024"
 vst3 = ["i_am_plugin/vst3"]
 
 [dependencies]
+i_am_bridge = { workspace = true }
 i_am_dsp = { workspace = true }
 i_am_effects = { workspace = true }
 i_am_patch = { workspace = true }
