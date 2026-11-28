@@ -101,12 +101,22 @@ fn main() {
 	});
 
 	for seconds in [2, 30] {
+		let slots = slots_with(seconds);
+
 		let mut heavy = PatcherEffect::default();
 		heavy.set_parameter("patch", SetValue::Serialized(TEXT.as_bytes().to_vec()));
-		heavy.set_parameter("patch_slots", SetValue::Serialized(slots_with(seconds)));
-		report(&format!("patch, {seconds} s audio"), || {
+		heavy.set_parameter("patch_slots", SetValue::Serialized(slots.clone()));
+		report(&format!("save, {seconds} s audio"), || {
 			let parameters = heavy.get_parameters();
 			to_binary(&parameters).expect("the state")
+		});
+
+		// What a host pays to open the project: the state decodes, then the graph
+		// and every payload go back into their slots.
+		time_ms(&format!("open, {seconds} s audio"), || {
+			let mut fresh = PatcherEffect::default();
+			fresh.set_parameter("patch", SetValue::Serialized(TEXT.as_bytes().to_vec()));
+			black_box(fresh.set_parameter("patch_slots", SetValue::Serialized(slots.clone())));
 		});
 	}
 

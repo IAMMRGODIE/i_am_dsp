@@ -192,6 +192,63 @@ impl AtomicValue {
 	}
 }
 
+/// The payload of a [`Value::Serialized`], written as one byte string.
+///
+/// A derived `Vec<u8>` is a sequence: thirty seconds of audio went onto the wire
+/// as 55 MB of one-byte items for a 28 MB payload, and reading it back cost four
+/// times what writing it did. One byte string is a memcpy in both directions --
+/// the same project saves in 12 ms and 28 MB.
+///
+/// The reader still takes the old shape, one integer per byte, because a project
+/// saved before this change has to open. The writer never emits it: nothing has
+/// been released, so an older build reading a newer save is not a direction that
+/// has to work.
+mod serialized_bytes {
+	use std::fmt;
+
+	use serde::de::{SeqAccess, Visitor};
+	use serde::{Deserializer, Serializer};
+
+	pub(super) fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+		serializer.serialize_bytes(bytes)
+	}
+
+	/// Reads a byte string, or the sequence an older build wrote.
+	struct Bytes;
+
+	impl<'de> Visitor<'de> for Bytes {
+		type Value = Vec<u8>;
+
+		fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+			formatter.write_str("a byte string or a list of bytes")
+		}
+
+		fn visit_bytes<E: serde::de::Error>(self, value: &[u8]) -> Result<Self::Value, E> {
+			Ok(value.to_vec())
+		}
+
+		fn visit_byte_buf<E: serde::de::Error>(self, value: Vec<u8>) -> Result<Self::Value, E> {
+			Ok(value)
+		}
+
+		fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+			let mut bytes = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+
+			while let Some(byte) = seq.next_element()? {
+				bytes.push(byte);
+			}
+
+			Ok(bytes)
+		}
+	}
+
+	pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+		deserializer: D,
+	) -> Result<Vec<u8>, D::Error> {
+		deserializer.deserialize_any(Bytes)
+	}
+}
+
 /// A helper enum for parameter values.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[non_exhaustive]
@@ -219,7 +276,10 @@ pub enum Value {
 	/// A serialized value, used for data that needs to persist across sessions,
 	/// While it can be any type, it is recommended to use a binary format for this value.
 	/// Also the crate will mark this value as non-editable in the host UI.
-	Serialized(Vec<u8>),
+	///
+	/// The bytes ride as one byte string: a payload is tens of megabytes, and a
+	/// sequence puts one item on the wire for every byte of it.
+	Serialized(#[serde(with = "serialized_bytes")] Vec<u8>),
 	/// A placeholder value, used for parameters that are not yet implemented or is None.
 	#[default]
 	Nothing,

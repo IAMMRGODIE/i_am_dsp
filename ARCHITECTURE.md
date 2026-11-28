@@ -165,6 +165,10 @@ Paramed { value: T, params: ParamMap }            ← 「DSP 对象 + 它的参�
 - `Value` 有五种：`Float` / `Int` / `Bool` / `Serialized(Vec<u8>)` / `Nothing`。
   **`Serialized` 是保留通道**：宿主把它当不可编辑的 blob 存进工程，rack 的 `rack_state`、
   patcher 的 `patch` 都靠它把结构化状态塞进宿主存档。
+  字节在存档里是**一个 CBOR 字节串**（`value.rs` 的 `serialized_bytes`），不是「一字节一个整数」：
+  派生 serde 的 `Vec<u8>` 是序列，28 MB 的音频会长成 55 MB，外层编码 127 ms、解码 456 ms；
+  字节串是同一份数据 5 ms / 19 ms（音频自身的 f32 编解码 41 ms / 58 ms 是数据量决定的，两不相干）。
+  旧工程里那种「一字节一整数」的形状仍然读得进，写出去只有字节串。
 - 元数据 `ParameterMeta`：默认值、`Unit`（ms/Hz/beats/s/samples/dB/%）、`ParamLayout`
   （group/order/widget/size/bipolar/step/hero）。`Unit::format` 会把 `0.5` 渲染成 `1/8`，
   反过来也能解析。
@@ -328,7 +332,7 @@ macOS 的后端代码齐全，但**没有在真机上验证过**。其余平台�
 | 扩展 | 实现 | 要点 |
 | --- | --- | --- |
 | params | `PluginMainThreadParams` | 用稳定 id；CLAP 没有 log 标志，所以对数参数对宿主呈现为 0..1，跨境范围用 symlog |
-| state | `PluginStateImpl` | 保存 = `to_binary(Vec<Parameter>)`（ciborium）；载入时 `Serialized` 交给 `set_parameter`，普通值写回 map |
+| state | `PluginStateImpl` | 保存 = `to_binary(Vec<Parameter>)`（ciborium）；`Serialized` 的字节写成一个字节串；载入时 `Serialized` 交给 `set_parameter`，普通值写回 map |
 | latency | `LatencyPublisher` → `LatencyWatch` | 音频线程发布，主线程发现变化后调 `host_latency.changed()`（clack 的绑定没覆盖这个调用，故经 `clap-sys` 直接取 `clap_host` 的函数指针） |
 | gui | `PluginGuiImpl` | 打开/关闭/缩放/重设父窗口，全部转发给 `Editor` |
 | timer | `PluginTimerImpl` | 宿主支持 timer 时跟窗口尺寸；Linux 上还负责推进 GTK 循环（`Editor::pump`） |

@@ -459,3 +459,51 @@ fn a_count_follows_what_a_wrapper_holds() {
 
 	assert_eq!(paramed.param_count(), paramed.get_parameters().len());
 }
+
+/// A payload is one string on the wire, not one item per byte: the sequence
+/// doubled the saved state and made reading it back four times slower than
+/// writing it.
+#[test]
+fn a_payload_rides_as_one_byte_string() {
+	use crate::parameters::traits::{from_binary, to_binary};
+
+	let payload: Vec<u8> = (0..64 * 1024).map(|index| index as u8).collect();
+	let encoded = to_binary(&Value::Serialized(payload.clone())).expect("the value encodes");
+
+	assert!(
+		encoded.len() <= payload.len() + 32,
+		"a byte string is the payload plus a header: {} bytes for a {} byte payload",
+		encoded.len(),
+		payload.len()
+	);
+
+	let back: Value = from_binary(encoded).expect("the value decodes");
+
+	assert_eq!(back, Value::Serialized(payload));
+}
+
+/// A project saved before the byte string change still opens: the payload used
+/// to be a sequence of integers, and the reader takes that shape too.
+#[test]
+fn a_payload_saved_as_a_list_still_reads() {
+	use crate::parameters::traits::{from_binary, to_binary};
+
+	// What the derive wrote then: the variant tag, then one integer per byte.
+	#[derive(serde::Serialize)]
+	enum Before {
+		Serialized(Vec<u8>),
+	}
+
+	let payload: Vec<u8> = (0..1024).map(|index| index as u8).collect();
+	let encoded = to_binary(&Before::Serialized(payload.clone())).expect("the old shape encodes");
+
+	assert!(
+		encoded.len() > payload.len(),
+		"an integer per byte is wider than the bytes: {}",
+		encoded.len()
+	);
+
+	let back: Value = from_binary(encoded).expect("the old shape decodes");
+
+	assert_eq!(back, Value::Serialized(payload));
+}
