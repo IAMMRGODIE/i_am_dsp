@@ -15,50 +15,5 @@
 
 pub use i_am_effects::*;
 
-use i_am_plugin::export_plugin;
-
-export_plugin!(
-	GainWeb,
-	DistortionWeb,
-	FilterWeb,
-	CombWeb,
-	AllpassWeb,
-	WidthWeb,
-	OuterWiderWeb,
-	RingModWeb,
-	PitchWeb,
-	AutoTuneWeb,
-	SpectralRetuneWeb,
-	ShifterWeb,
-	DisperserWeb,
-	BalanceWeb,
-	DelayWeb,
-	CompressorWeb,
-	ReverbWeb,
-	SchroederWeb,
-	ParticleWiderWeb,
-	UnstablizerWeb,
-	IrReverbWeb,
-	ChorusWeb,
-	FlangerWeb,
-	PhaserWeb,
-	CrusherWeb,
-	ConvolverWeb,
-	ScriptDistortionWeb,
-	ScriptMapperWeb,
-	OttWeb,
-	VocoderWeb,
-	StftVocoderWeb,
-	TapeStopWeb,
-	GateWeb,
-	ExpanderWeb,
-	LimiterWeb,
-	ResonatorWeb,
-	FormantFilterWeb,
-	TransientWeb,
-	RouterWeb,
-	EqWeb,
-	HistoryWeb,
-	FilterTableWeb,
-	SpectralDynamicsWeb
-);
+// The list itself lives with the products: this crate only holds the symbol.
+i_am_effects::export_all!();

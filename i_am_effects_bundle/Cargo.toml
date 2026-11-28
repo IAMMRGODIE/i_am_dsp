@@ -3,9 +3,9 @@ name = "i_am_effects_bundle"
 version = "0.1.0"
 edition = "2024"
 
-# Only the entry points: every product type, its DSP and its faceplate live in
-# i_am_effects. This crate is separate so that another plug-in (the rack) can link
-# i_am_effects without linking a second clap_entry.
+# Only the entry point: every product type, its DSP, its faceplate and the list
+# of exports live in i_am_effects (see `export_all!`). This crate is separate so that
+# another plug-in (the rack) can link i_am_effects without a second clap_entry.
 [features]
 # Adds the VST3 entry points to the exported library (through i_am_plugin).
 vst3 = ["i_am_plugin/vst3"]

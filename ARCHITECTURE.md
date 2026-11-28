@@ -112,8 +112,13 @@ DSP 对象（Effect / Generator）
 
 `clap_entry` 是**全局符号**，一个库里只能有一个，否则两个插件链接到一起就冲突。所以产品本体放在
 `i_am_effects` / `i_am_synths` / `i_am_patch_product`（rack 之类的插件能复用同一份实现），可加载入口单独放
-一个 `crate-type = ["cdylib"]` 的 bundle crate，只做 `export_plugin!(…)`，由 `i_am_bundler` 按
-`[package.metadata.i_am_dsp]`（name / vendor / id）打包。
+一个 `crate-type = ["cdylib"]` 的 bundle crate：它只有一行 `i_am_effects::export_all!()`，插件清单住在产品
+crate 里（加一个产品只改一处），由 `i_am_bundler` 按 `[package.metadata.i_am_dsp]`（name / vendor / id）打包。
+
+  为什么清单不能直接放进产品 crate 再靠 `--features export` 打开：`vst3` 是**依赖特性**，`cargo build -p
+  i_am_rack --features vst3` 会让整张图里的 `i_am_plugin` 都带 `vst3`，而 clap-wrapper 的 `fsutil.o` 无条件
+  引用 `clap_entry`——产品 crate 一旦有 cdylib 目标，它也必须导出，否则链接就断；而真导出又会在 rack 的库里
+  撞上第二个 `clap_entry`。crate-type 不能按 feature 切换，所以那道边界只能是一个单独的 crate。
 
 ## 3. 核心模型（`i_am_dsp`）
 

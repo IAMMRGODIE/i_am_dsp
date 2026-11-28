@@ -2,6 +2,5 @@
 
 pub use i_am_patch_product::*;
 
-use i_am_plugin::export_plugin;
-
-export_plugin!(PatcherEffect, PatcherGenerator);
+// The list itself lives with the products: this crate only holds the symbol.
+i_am_patch_product::export_all!();

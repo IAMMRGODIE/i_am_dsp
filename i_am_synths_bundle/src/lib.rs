@@ -14,16 +14,5 @@
 
 pub use i_am_synths::*;
 
-use i_am_plugin::export_plugin;
-
-export_plugin!(
-	StringWeb,
-	FittedWeb,
-	ShapesWeb,
-	AdditiveWeb,
-	SpectrumWeb,
-	ScriptWeb,
-	CanvasWeb,
-	DrummerWeb,
-	SamplerWeb
-);
+// The list itself lives with the products: this crate only holds the symbol.
+i_am_synths::export_all!();

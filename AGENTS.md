@@ -110,7 +110,7 @@ node tools/preview/preview.mjs patch          # patcher 的实时编辑器
 2. 包装：`i_am_effects/src/lib.rs` 加一行 `web_plugin!(…)`。
 3. 参数上写 `#[layout(group, order, widget, size)]`、`#[unit]`、`#[default]`；面板由元数据生成，
    **不要**在页面里硬编码位置。
-4. 导出：加进 `i_am_effects_bundle/src/lib.rs` 的 `export_plugin!`。
+4. 导出：加进 `i_am_effects` 的 `export_all!` 列表（`src/lib.rs` 末尾）；bundle crate 只调它。
 
 ### 加一个合成器
 
@@ -163,5 +163,5 @@ node tools/preview/preview.mjs patch          # patcher 的实时编辑器
 - [ ] `cargo test -p <改动的 crate>` 通过（动了共享层就跑全量）
 - [ ] 新增公共项有 doc comment；没有重排/改变已有参数 id
 - [ ] 音频路径没有新增分配、锁、I/O、日志
-- [ ] 产品有增减时 `*_bundle` 的 `export_plugin!` 已同步，`cargo bundle` 仍能打包
+- [ ] 产品有增减时产品 crate 的 `export_all!` 已同步，`cargo bundle` 仍能打包
 - [ ] 结构变了就同步 [ARCHITECTURE.md](ARCHITECTURE.md)

@@ -225,3 +225,25 @@ pub(crate) fn wav(samples: &[f32], rate: u32) -> Vec<u8> {
 
 	bytes
 }
+
+/// Every product this crate exports, for the bundle crate that holds `clap_entry`.
+///
+/// The list lives here, next to the registrations, so adding a product is one
+/// edit; the bundle stays separate because `clap_entry` is a global symbol and
+/// this crate can be linked into another plug-in.
+#[macro_export]
+macro_rules! export_all {
+	() => {
+		i_am_plugin::export_plugin!(
+			$crate::StringWeb,
+			$crate::FittedWeb,
+			$crate::ShapesWeb,
+			$crate::AdditiveWeb,
+			$crate::SpectrumWeb,
+			$crate::ScriptWeb,
+			$crate::CanvasWeb,
+			$crate::DrummerWeb,
+			$crate::SamplerWeb
+		);
+	};
+}

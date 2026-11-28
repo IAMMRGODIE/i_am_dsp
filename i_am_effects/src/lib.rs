@@ -677,3 +677,60 @@ web_plugin!(
 #[cfg(test)]
 #[cfg(test)]
 mod tests;
+
+/// Every product this crate exports, for the bundle crate that holds `clap_entry`.
+///
+/// The list lives here, next to the registrations, so adding a product is one
+/// edit. [`i_am_effects_bundle`] calls it: `clap_entry` is a global symbol, so the
+/// crate that exports it has to stay separate from the one that can be linked
+/// into another plug-in.
+#[macro_export]
+macro_rules! export_all {
+	() => {
+		i_am_plugin::export_plugin!(
+			$crate::GainWeb,
+			$crate::DistortionWeb,
+			$crate::FilterWeb,
+			$crate::CombWeb,
+			$crate::AllpassWeb,
+			$crate::WidthWeb,
+			$crate::OuterWiderWeb,
+			$crate::RingModWeb,
+			$crate::PitchWeb,
+			$crate::AutoTuneWeb,
+			$crate::SpectralRetuneWeb,
+			$crate::ShifterWeb,
+			$crate::DisperserWeb,
+			$crate::BalanceWeb,
+			$crate::DelayWeb,
+			$crate::CompressorWeb,
+			$crate::ReverbWeb,
+			$crate::SchroederWeb,
+			$crate::ParticleWiderWeb,
+			$crate::UnstablizerWeb,
+			$crate::IrReverbWeb,
+			$crate::ChorusWeb,
+			$crate::FlangerWeb,
+			$crate::PhaserWeb,
+			$crate::CrusherWeb,
+			$crate::ConvolverWeb,
+			$crate::ScriptDistortionWeb,
+			$crate::ScriptMapperWeb,
+			$crate::OttWeb,
+			$crate::VocoderWeb,
+			$crate::StftVocoderWeb,
+			$crate::TapeStopWeb,
+			$crate::GateWeb,
+			$crate::ExpanderWeb,
+			$crate::LimiterWeb,
+			$crate::ResonatorWeb,
+			$crate::FormantFilterWeb,
+			$crate::TransientWeb,
+			$crate::RouterWeb,
+			$crate::EqWeb,
+			$crate::HistoryWeb,
+			$crate::FilterTableWeb,
+			$crate::SpectralDynamicsWeb
+		);
+	};
+}
