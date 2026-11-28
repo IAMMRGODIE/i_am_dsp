@@ -319,6 +319,10 @@ impl PatcherShared {
 			return false;
 		};
 
+		// A blob is the whole of what the patch carries, not a patch-up of it:
+		// restoring over the old payloads would leave every table the previous
+		// project had and this one does not.
+		self.slots.clear();
 		self.slots.restore(&state);
 		self.bump();
 		true
@@ -329,6 +333,16 @@ impl PatcherShared {
 	/// A caller that only wants a yes or no uses [`Self::set_text`]; the page and an
 	/// agent get the line number, because "no" on its own leaves them guessing.
 	pub fn set_text_checked(&self, text: &str) -> Result<(), i_am_patch::text::TextError> {
+		// Parse once without touching anything: a line that does not parse has to
+		// leave the patch that is playing exactly as it was, payloads included.
+		i_am_patch::text::from_text(text)?;
+
+		// The second parse writes the text's own page state into the slots, so what
+		// the previous graph left there has to go first -- otherwise a node that
+		// happens to share an id inherits a wavetable, a sample or an IR that was
+		// never part of this patch.
+		self.slots.clear();
+
 		let graph = i_am_patch::text::from_text_with_slots(text, &self.slots)?;
 
 		*self.graph.lock().expect("the graph lock") = graph;
@@ -340,6 +354,22 @@ impl PatcherShared {
 	/// Replaces the graph from text; false when the text does not parse.
 	pub fn set_text(&self, text: &str) -> bool {
 		self.set_text_checked(text).is_ok()
+	}
+
+	/// Replaces the graph and keeps the payloads the slots hold.
+	///
+	/// This is the host's restore path, and it cannot clear: a host may write
+	/// `patch_slots` before or after `patch`, and the two arrive as separate
+	/// parameters. The blob replaces the payloads whatever order it comes in, so
+	/// this side must not throw them away first.
+	pub fn set_text_keeping_payloads(&self, text: &str) -> bool {
+		let Ok(graph) = i_am_patch::text::from_text_with_slots(text, &self.slots) else {
+			return false;
+		};
+
+		*self.graph.lock().expect("the graph lock") = graph;
+		self.bump();
+		true
 	}
 
 	/// What a broker is told about this instance, its summary included.
@@ -975,6 +1005,95 @@ impl Default for UiState {
 
 #[cfg(test)]
 mod tests {
+
+	/// A graph loaded from text carries no payloads, so a table imported for the
+	/// last graph must not be inherited by a node that happens to share its id.
+	#[test]
+	fn loading_a_graph_forgets_the_payloads_of_the_old_one() {
+		let shared = PatcherShared::default();
+		shared.slots.waves(0).lock().expect("one wave slot").bank = Some(
+			i_am_dsp::prelude::WaveBank::new(Some("old".to_string()), vec![vec![0.0, 1.0]]),
+		);
+
+		assert!(shared.set_text("node 0 table:shape 0 0\n"));
+
+		// The rebuilt graph asks for its slots again and gets one that holds nothing.
+		assert!(
+			shared
+				.slots
+				.waves(0)
+				.lock()
+				.expect("one wave slot")
+				.bank
+				.is_none(),
+			"the new graph inherited the table of the old one"
+		);
+	}
+
+	/// The other side of that: text that does not parse changes nothing at all.
+	#[test]
+	fn a_refused_graph_keeps_what_the_slots_hold() {
+		let shared = PatcherShared::default();
+		shared.slots.waves(0).lock().expect("one wave slot").bank = Some(
+			i_am_dsp::prelude::WaveBank::new(Some("kept".to_string()), vec![vec![0.0, 1.0]]),
+		);
+
+		assert!(!shared.set_text("node 0 nope 0 0\n"));
+		assert!(
+			shared
+				.slots
+				.waves(0)
+				.lock()
+				.expect("one wave slot")
+				.bank
+				.is_some(),
+			"a refused load threw the playing patch's table away"
+		);
+	}
+	/// A blob is the whole of what a patch carries: restoring one must drop the
+	/// payloads it does not name, or the previous project's tables come along.
+	#[test]
+	fn a_restored_blob_replaces_what_it_does_not_carry() {
+		let empty = PatcherShared::default().slot_state_bytes();
+		let shared = PatcherShared::default();
+		shared.slots.waves(0).lock().expect("one wave slot").bank = Some(
+			i_am_dsp::prelude::WaveBank::new(Some("old".to_string()), vec![vec![0.0, 1.0]]),
+		);
+
+		assert!(shared.set_slot_state(&empty));
+		assert!(
+			shared
+				.slots
+				.waves(0)
+				.lock()
+				.expect("one wave slot")
+				.bank
+				.is_none(),
+			"a blob left a table it did not carry"
+		);
+	}
+
+	/// The host restores `patch` and `patch_slots` as two parameters in any order,
+	/// so the graph side must leave the payloads where they are.
+	#[test]
+	fn a_host_restore_leaves_the_payloads_for_the_blob() {
+		let shared = PatcherShared::default();
+		shared.slots.waves(0).lock().expect("one wave slot").bank = Some(
+			i_am_dsp::prelude::WaveBank::new(Some("kept".to_string()), vec![vec![0.0, 1.0]]),
+		);
+
+		assert!(shared.set_text_keeping_payloads("node 0 table:shape 0 0\n"));
+		assert!(
+			shared
+				.slots
+				.waves(0)
+				.lock()
+				.expect("one wave slot")
+				.bank
+				.is_some(),
+			"the host's graph wiped a payload that comes in its own parameter"
+		);
+	}
 	use super::*;
 	use i_am_dsp::prelude::NoteEvent;
 

@@ -126,6 +126,37 @@ impl Slots {
 		SlotStamp(stamp)
 	}
 
+	/// Forgets every payload the slots hold.
+	///
+	/// A graph that comes from text carries none of them: a table, a sample or an
+	/// impulse response is stored per node id, so without this the node 3 of the
+	/// next patch inherits the wavetable of the last one.
+	///
+	/// The map is emptied rather than each slot reset: slots are handed out as
+	/// `Arc`s, so a handle someone still holds keeps what it holds. That is the
+	/// intent -- the caller bumps the generation right after, and the rebuilt graph
+	/// asks for its slots again, getting fresh ones.
+	pub fn clear(&self) {
+		self.fitted.lock().expect("the fitted slots").clear();
+		self.samples.lock().expect("the sample slots").clear();
+		self.waves.lock().expect("the wave slots").clear();
+		self.irs.lock().expect("the ir slots").clear();
+		self.canvases.lock().expect("the canvases").clear();
+		self.spectra.lock().expect("the spectra").clear();
+		self.drummers.lock().expect("the drummers").clear();
+		self.filter_tables
+			.lock()
+			.expect("the filter tables")
+			.clear();
+		self.histories.lock().expect("the histories").clear();
+		self.scripts.lock().expect("the scripts").clear();
+		self.effect_scripts
+			.lock()
+			.expect("the effect scripts")
+			.clear();
+		self.spectral.lock().expect("the spectral dynamics").clear();
+	}
+
 	/// Everything the slots hold now, for the blob a host saves.
 	pub fn capture(&self) -> SlotState {
 		let mut state = SlotState::default();

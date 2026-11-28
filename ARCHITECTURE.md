@@ -452,6 +452,10 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
 - 页面状态走 `Slots`（按节点 id），图参数只有 f32，所以素材走 `POST /sample` `/sampler` `/waves` `/ir` `/canvas`
   `/spectrum` `/click` `/samples` `/pitch` `/amp` `/script`（都带 `?node=N`）；节点在**建的时候**就拿到那个槽/句柄，
   所以下一块就生效、不需要重建，页面用同一路径 GET 回状态。
+- **换图就换素材**：槽按节点 id 存，所以 `POST /text`（页面 Open、agent 整图替换）会先清空它们，否则新图里
+  恰好同号、同类的节点会继承上一张图的波表/采样/IR；解析失败则什么都不动（先按不带槽的方式解析一遍）。
+  宿主恢复工程走另一条路：`patch` 与 `patch_slots` 是**两个**参数，到达顺序不确定，所以 `patch` 保留素材、
+  `patch_slots` 整体替换（解码成功才清），两边都不依赖顺序。
 - 选中卡片的**波形条**（512×88 canvas）只是没有 hero 的卡片的兜底：卡片自带 hero 时直接返回，且只给**有音频输出**的
   节点（音符、宿主 MIDI 口、控制源没有可画的信号）。动态类 card 的 hero 画「定律 + 包络窗」：产品页从 `/meter` 与
   `/scope` 喂，patch 从同一条 `/scopes` 轮询取 `meters=<ids>`（每节点一个 dB，整块采样帧只给正在看的那张卡）。

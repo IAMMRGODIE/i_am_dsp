@@ -177,7 +177,11 @@ and the audio thread keeps playing the last good graph.
 
 `POST /save?name=…` opens the host's save dialog (through the broker it is queued for
 the user); `GET /bundle` returns the whole patch as one file (text plus every
-payload), `POST /bundle` restores one. `GET /text` / `POST /text` move only the graph.
+payload), `POST /bundle` restores one. `GET /text` / `POST /text` move only the graph —
+and that means **`POST /text` forgets every payload the previous graph had**: a
+wavetable, a sample or an impulse response is stored per node id, so it would
+otherwise be inherited by a node that happens to share the id. Send a bundle when
+the tables matter.
 
 ## 7. Traps
 

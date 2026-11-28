@@ -142,7 +142,9 @@ macro_rules! product {
 						let Ok(text) = std::str::from_utf8(&bytes) else {
 							return false;
 						};
-						self.0.shared.set_text(text)
+						// The payloads arrive in their own parameter, in whichever order the
+						// host likes: this side must not clear them.
+						self.0.shared.set_text_keeping_payloads(text)
 					}
 					("patch_slots", SetValue::Serialized(bytes)) => {
 						self.0.shared.set_slot_state(&bytes)
