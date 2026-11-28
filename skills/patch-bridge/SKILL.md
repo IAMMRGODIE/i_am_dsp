@@ -173,11 +173,11 @@ graph.
 3. **Ids in `/text` are the ids you get**, and `add` answers with the next free
    one. Read `/patch` after a batch of adds rather than assuming.
 4. **Ports are indices, not names**, and they differ per kind: read `/catalog`.
-5. **`POST /text` can refuse in silence.** It answers `{"ok":false}` when a line
-   does not parse — a port *name* that node does not have is the usual reason
-   (`voice:in` outputs `midi`, not `audio`). Check the reply, and `GET /patch`,
-   before concluding that a graph is what you wrote: rendering a graph that never
-   loaded shows the previous one.
+5. **`POST /text` refuses whole, and says which line.** `{"ok":false,"error":"line 2:
+   …"}` means nothing was applied — a port *name* the node does not have is the
+   usual reason (`voice:in` outputs `midi`, not `audio`). Check the reply and
+   `GET /patch` before concluding the graph is what you wrote: a render of a graph
+   that never loaded shows the previous one.
 6. **There is no server-side layout.** `add` puts a card where you say; put cards
    on a **20 px grid** and leave ~60 px between them, or the graph is unreadable.
 7. **A modulation depth is a share of the parameter's whole range** (0.33 sweeps

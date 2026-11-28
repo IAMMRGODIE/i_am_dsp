@@ -347,6 +347,8 @@ fn bridge_connect(shared: &Arc<PatcherShared>, request: &Value) -> ProtocolRespo
 		bridge.name.clone()
 	};
 
+	// Kept for the refusal: the options take the address away.
+	let shown = address.clone();
 	let options = crate::bridge::BridgeOptions {
 		address,
 		token,
@@ -363,7 +365,18 @@ fn bridge_connect(shared: &Arc<PatcherShared>, request: &Value) -> ProtocolRespo
 			// Nothing is listening: the instance is exactly as it was.
 			shared.bridge.lock().expect("the bridge lock").online = false;
 
-			ProtocolResponse::json(json!({ "ok": false, "error": error.to_string() }).to_string())
+			// A refused port is the commonest mistake, and the system's own words
+			// for it ("connection refused", in the shell's language) explain
+			// nothing about what the user was trying to do.
+			let why = match error.kind() {
+				std::io::ErrorKind::ConnectionRefused => {
+					format!("no broker at {shown}: is one running?")
+				}
+				std::io::ErrorKind::TimedOut => format!("no answer from {shown}"),
+				_ => error.to_string(),
+			};
+
+			ProtocolResponse::json(json!({ "ok": false, "error": why }).to_string())
 		}
 	}
 }
@@ -868,9 +881,16 @@ pub fn route_as(
 		("GET", "/text") => Some(ProtocolResponse::json(json!(shared.text()).to_string())),
 		("POST", "/text") => {
 			let body = std::str::from_utf8(request.body).unwrap_or("");
-			let ok = shared.set_text(body);
 
-			Some(ProtocolResponse::json(json!({ "ok": ok }).to_string()))
+			Some(ProtocolResponse::json(
+				match shared.set_text_checked(body) {
+					Ok(()) => json!({ "ok": true }),
+					// The line and the reason: an agent that is told "no" alone
+					// cannot fix its text, and the page has nowhere to show a why.
+					Err(error) => json!({ "ok": false, "error": error.to_string() }),
+				}
+				.to_string(),
+			))
 		}
 		// What the bridge carries: the name an agent sees and the lock the user
 		// flipped. The page owns both, the link reads them, and a read is what the

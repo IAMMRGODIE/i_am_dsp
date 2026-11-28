@@ -324,15 +324,22 @@ impl PatcherShared {
 		true
 	}
 
-	/// Replaces the graph from text; false when the text does not parse.
-	pub fn set_text(&self, text: &str) -> bool {
-		let Ok(graph) = i_am_patch::text::from_text_with_slots(text, &self.slots) else {
-			return false;
-		};
+	/// Replaces the graph from text, saying which line was refused.
+	///
+	/// A caller that only wants a yes or no uses [`Self::set_text`]; the page and an
+	/// agent get the line number, because "no" on its own leaves them guessing.
+	pub fn set_text_checked(&self, text: &str) -> Result<(), i_am_patch::text::TextError> {
+		let graph = i_am_patch::text::from_text_with_slots(text, &self.slots)?;
 
 		*self.graph.lock().expect("the graph lock") = graph;
 		self.bump();
-		true
+
+		Ok(())
+	}
+
+	/// Replaces the graph from text; false when the text does not parse.
+	pub fn set_text(&self, text: &str) -> bool {
+		self.set_text_checked(text).is_ok()
 	}
 
 	/// What a broker is told about this instance, its summary included.

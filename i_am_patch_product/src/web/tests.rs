@@ -679,6 +679,57 @@ fn a_polyphonic_patch_renders_sound() {
 		"a polyphonic patch rendered silence"
 	);
 }
+/// A graph written as text that does not parse says which line, and leaves the
+/// graph that was playing alone.
+#[test]
+fn a_refused_text_names_the_line_and_changes_nothing() {
+	let shared = PatcherShared::default();
+	let before = shared.text();
+	let text = ProtocolRequest {
+		method: "POST",
+		path: "/text",
+		query: None,
+		body: b"node 0 input:midi 0 120\nconnect 0.audio -> 9.audio\n",
+	};
+	let answer = route(&text, &shared).expect("the text route");
+	let answer: Value = serde_json::from_slice(&answer.body).expect("json");
+
+	assert_eq!(answer["ok"], false);
+	let error = answer["error"].as_str().unwrap_or_default();
+	assert!(
+		error.starts_with("line 2"),
+		"no line in the refusal: {error}"
+	);
+	assert_eq!(
+		shared.text(),
+		before,
+		"a refused graph replaced the playing one"
+	);
+}
+
+/// An address with nothing behind it says so in words that name the address.
+#[test]
+fn an_address_with_no_broker_says_so() {
+	let shared = std::sync::Arc::new(PatcherShared::default());
+	// Port 1 is never a broker, and nothing else listens there either.
+	let connect = ProtocolRequest {
+		method: "POST",
+		path: "/bridge",
+		query: None,
+		body: br#"{"connect":{"address":"127.0.0.1:1","token":"t"}}"#,
+	};
+	let answer = route_linked(&connect, &shared, Origin::Page).expect("the bridge route");
+	let answer: Value = serde_json::from_slice(&answer.body).expect("json");
+
+	assert_eq!(answer["ok"], false);
+	assert!(
+		answer["error"]
+			.as_str()
+			.unwrap_or_default()
+			.contains("no broker at 127.0.0.1:1"),
+		"the refusal does not name the address: {answer}"
+	);
+}
 /// The point of the bridge: an agent outside the host edits a patch through the
 /// same routes the page uses, and the graph it touches is the real one.
 #[test]
