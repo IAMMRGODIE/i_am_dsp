@@ -144,7 +144,9 @@ You cannot hear, so look:
 
 - `GET /render?seconds=2&note=57` — the graph rendered offline as a **wav**. A
   generator patch plays nothing without a note (57 = A3); an effect patch has no
-  input and renders silence, which is not a failure.
+  input and renders silence, which is not a failure. The broker CLI keeps the
+  body instead of printing binary:
+  `broker call ID GET "/render?seconds=2&note=57" --save out.wav`.
 - `GET /scopes` — meters, modulated values and the watched origins.
 - `GET /patch` — the graph as JSON (`/text` as the line format).
 - `GET /state` — `{"revision", "error", "author", "changes"}`. **`revision` only
@@ -171,16 +173,21 @@ graph.
 3. **Ids in `/text` are the ids you get**, and `add` answers with the next free
    one. Read `/patch` after a batch of adds rather than assuming.
 4. **Ports are indices, not names**, and they differ per kind: read `/catalog`.
-5. **There is no server-side layout.** `add` puts a card where you say; put cards
+5. **`POST /text` can refuse in silence.** It answers `{"ok":false}` when a line
+   does not parse — a port *name* that node does not have is the usual reason
+   (`voice:in` outputs `midi`, not `audio`). Check the reply, and `GET /patch`,
+   before concluding that a graph is what you wrote: rendering a graph that never
+   loaded shows the previous one.
+6. **There is no server-side layout.** `add` puts a card where you say; put cards
    on a **20 px grid** and leave ~60 px between them, or the graph is unreadable.
-6. **A modulation depth is a share of the parameter's whole range** (0.33 sweeps
+7. **A modulation depth is a share of the parameter's whole range** (0.33 sweeps
    about two octaves). `mode=base` moves one way from the value, `mode=center`
    moves both ways around it.
-7. **The lock is a refusal, not an error of yours.** `423 {"error":"locked"}`
+8. **The lock is a refusal, not an error of yours.** `423 {"error":"locked"}`
    means the user locked the patch in the window; `410 {"error":"offline"}` means
    the broker is in `online-only` mode and that window is closed. Reads always
    pass. Do not retry a refusal, and do not try to lift it: only the user can.
-8. **A rename is a request.** `{"token":T,"rename":{"to":ID,"name":"Lead 2"}}`
+9. **A rename is a request.** `{"token":T,"rename":{"to":ID,"name":"Lead 2"}}`
    answers `202` and shows a prompt in the window; the name changes only when the
    user agrees. The name is the bridge's, not the graph's: read it from `list`
    (or `GET /bridge` on the instance), never from `/patch`.

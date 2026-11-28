@@ -419,13 +419,27 @@ pub fn route_as(
 			)];
 			let graph = shared.graph();
 
-			match i_am_patch::engine::Engine::render_graph_with(
-				&graph,
-				rate,
-				seconds,
-				&events,
-				&shared.slots,
-			) {
+			// A patch with a voice group is played by `Poly`; a plain `Engine` would
+			// render it silent, because nothing in it spawns a voice.
+			let rendered = if i_am_patch::compile::voice_group(&graph).is_empty() {
+				i_am_patch::engine::Engine::render_graph_with(
+					&graph,
+					rate,
+					seconds,
+					&events,
+					&shared.slots,
+				)
+			} else {
+				i_am_patch::poly::Poly::render_graph_with(
+					&graph,
+					rate,
+					seconds,
+					&events,
+					&shared.slots,
+				)
+			};
+
+			match rendered {
 				Ok(frames) => {
 					let left: Vec<f32> = frames.iter().map(|frame| frame[0]).collect();
 					let right: Vec<f32> = frames.iter().map(|frame| frame[1]).collect();

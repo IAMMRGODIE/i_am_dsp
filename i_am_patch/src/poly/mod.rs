@@ -462,6 +462,39 @@ impl Poly {
 		self.outer.latency() + self.voice_latency
 	}
 
+	/// Renders a graph offline, the way the host plays it: notes arrive at block
+	/// boundaries and the voices are summed as they are live.
+	///
+	/// This is what `/render` uses for a patch with a voice group. A plain
+	/// [`Engine`] cannot play one -- nothing inside it spawns a voice -- so the
+	/// same graph renders silence, which to whoever asked reads as a broken patch.
+	pub fn render_graph_with(
+		graph: &Graph,
+		rate: usize,
+		seconds: f32,
+		events: &[(u64, NoteEvent)],
+		slots: &crate::Slots,
+	) -> Result<Vec<[f32; 2]>, EngineError> {
+		let mut poly = Self::new_with(graph, rate, slots)?;
+		let blocks = (seconds.max(0.01) * rate as f32 / BLOCK as f32).ceil() as u64;
+		let mut out = Vec::with_capacity(blocks as usize * BLOCK);
+
+		for block in 0..blocks {
+			let due: Vec<NoteEvent> = events
+				.iter()
+				.filter(|(at, _)| *at == block)
+				.map(|(_, event)| event.clone())
+				.collect();
+			let input = vec![[0.0f32; 2]; BLOCK];
+			let mut frame = vec![[0.0f32; 2]; BLOCK];
+
+			poly.process(&input, &due, &mut frame);
+			out.extend(frame);
+		}
+
+		Ok(out)
+	}
+
 	/// Runs one block: notes start voices, the voices are summed and the outer
 	/// graph processes the rest.
 	pub fn process(&mut self, input: &[[f32; 2]], events: &[NoteEvent], out: &mut [[f32; 2]]) {

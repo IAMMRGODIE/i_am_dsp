@@ -641,6 +641,44 @@ fn a_wrong_token_does_not_claim_to_be_connected() {
 	);
 }
 
+/// A patch with a voice group is played by voices, so `/render` has to play it
+/// the same way: a plain engine renders it silent, which reads as a broken patch.
+#[test]
+fn a_polyphonic_patch_renders_sound() {
+	let shared = PatcherShared::default();
+	let graph = "node 0 input:midi 0 120\nnode 1 voice:in 300 120\nnode 2 synth:additive 600 120\nnode 3 voice:out 1200 120\nnode 4 out:audio 1500 120\nconnect 0.midi -> 1.midi\nconnect 1.midi -> 2.notes\nconnect 2.audio -> 3.audio\nconnect 3.audio -> 4.audio\n";
+	let text = ProtocolRequest {
+		method: "POST",
+		path: "/text",
+		query: None,
+		body: graph.as_bytes(),
+	};
+	let answer = route(&text, &shared).expect("the text route");
+	assert_eq!(
+		serde_json::from_slice::<Value>(&answer.body).expect("json")["ok"],
+		true,
+		"the graph did not load: {:?}",
+		String::from_utf8_lossy(&answer.body)
+	);
+
+	let render = ProtocolRequest {
+		method: "GET",
+		path: "/render",
+		query: Some("seconds=0.5&note=57"),
+		body: &[],
+	};
+	let wav = route(&render, &shared).expect("the render route").body;
+	let data = wav
+		.windows(4)
+		.position(|window| window == b"data")
+		.expect("a data chunk")
+		+ 8;
+
+	assert!(
+		wav[data..].iter().any(|byte| *byte != 0),
+		"a polyphonic patch rendered silence"
+	);
+}
 /// The point of the bridge: an agent outside the host edits a patch through the
 /// same routes the page uses, and the graph it touches is the real one.
 #[test]

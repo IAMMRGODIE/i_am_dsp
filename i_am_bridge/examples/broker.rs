@@ -57,6 +57,10 @@ enum Command {
 		/// The request body, as text: an op's JSON, a script, a note.
 		#[arg(long, default_value = "")]
 		body: String,
+		/// Write the answer's body here instead of printing it. A render is a wav,
+		/// and printing binary to a terminal tells nobody anything.
+		#[arg(long)]
+		save: Option<PathBuf>,
 	},
 	/// Ask the user to give a patch another name.
 	Rename { id: String, name: String },
@@ -100,17 +104,34 @@ fn main() {
 			method,
 			path,
 			body,
+			save,
 		}) => {
+			// A path may carry its query, as a browser writes it.
+			let (path, query) = match path.split_once('?') {
+				Some((path, query)) => (path.to_string(), Some(query.to_string())),
+				None => (path, None),
+			};
 			let mut agent = connect(&address, &token);
 			let answer = agent
-				.call(&id, &method, &path, None, body.as_bytes())
+				.call(&id, &method, &path, query.as_deref(), body.as_bytes())
 				.expect("an answer");
 
-			println!(
-				"{} {}",
-				answer.status,
-				String::from_utf8_lossy(&answer.body)
-			);
+			match save {
+				Some(path) => {
+					std::fs::write(&path, &answer.body).expect("the file");
+					println!(
+						"{} {} bytes to {}",
+						answer.status,
+						answer.body.len(),
+						path.display()
+					);
+				}
+				None => println!(
+					"{} {}",
+					answer.status,
+					String::from_utf8_lossy(&answer.body)
+				),
+			}
 		}
 		Some(Command::Rename { id, name }) => {
 			let mut agent = connect(&address, &token);
