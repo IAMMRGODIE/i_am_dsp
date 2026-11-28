@@ -482,7 +482,7 @@
             var input = element("input", "");
 
             input.type = "file";
-            input.accept = ".wav,.flac,.ogg";
+            input.accept = ".wav,.flac,.mp3,.ogg";
             input.style.display = "none";
             input.addEventListener("change", function () {
               if (input.files && input.files[0]) uploadSampleSlot(slot, input.files[0]);
@@ -702,7 +702,7 @@
     if (wantsIr) {
       irInput = document.createElement("input");
       irInput.type = "file";
-      irInput.accept = ".wav,.flac,.ogg";
+      irInput.accept = ".wav,.flac,.mp3,.ogg";
       irInput.style.display = "none";
       irInput.addEventListener("change", uploadIr);
       document.body.appendChild(irInput);
@@ -714,7 +714,7 @@
     if (wantsSample) {
       sampleInput = document.createElement("input");
       sampleInput.type = "file";
-      sampleInput.accept = ".wav,.flac,.ogg";
+      sampleInput.accept = ".wav,.flac,.mp3,.ogg";
       sampleInput.style.display = "none";
       sampleInput.addEventListener("change", uploadSample);
       document.body.appendChild(sampleInput);
@@ -726,7 +726,7 @@
     if (wantsWaves) {
       waveInput = document.createElement("input");
       waveInput.type = "file";
-      waveInput.accept = ".wav,.flac,.ogg";
+      waveInput.accept = ".wav,.flac,.mp3,.ogg";
       waveInput.style.display = "none";
       waveInput.addEventListener("change", uploadWave);
       document.body.appendChild(waveInput);
@@ -738,7 +738,7 @@
     if (wantsTable) {
       tableInput = document.createElement("input");
       tableInput.type = "file";
-      tableInput.accept = ".bin,.wav,.flac,.ogg";
+      tableInput.accept = ".bin,.wav,.flac,.mp3,.ogg";
       tableInput.style.display = "none";
       tableInput.addEventListener("change", uploadTable);
       document.body.appendChild(tableInput);
@@ -765,7 +765,7 @@
     if (wantsClick) {
       clickInput = document.createElement("input");
       clickInput.type = "file";
-      clickInput.accept = ".wav,.flac,.ogg";
+      clickInput.accept = ".wav,.flac,.mp3,.ogg";
       clickInput.style.display = "none";
       clickInput.addEventListener("change", uploadClick);
       document.body.appendChild(clickInput);
