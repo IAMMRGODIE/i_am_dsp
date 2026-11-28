@@ -12,7 +12,7 @@ use i_am_plugin::{
 };
 use i_am_web_gui::{Faceplate, PageAssets};
 
-use crate::shared::{Body, PatcherShared, UiState};
+use crate::shared::{Body, Origin, PatcherShared, UiState};
 use crate::web;
 
 /// The faceplate size, in points.
@@ -232,7 +232,7 @@ macro_rules! product {
 					self.0.ui.bypass.clone(),
 					self.0.ui.scope.clone(),
 					48_000,
-					move |request| web::route(request, &shared),
+					move |request| web::route_linked(request, &shared, Origin::Page),
 					|_: &str| false,
 				)
 			}

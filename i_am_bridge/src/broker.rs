@@ -388,7 +388,7 @@ fn list(shared: &Shared) -> Value {
 	let patches = shared.patches.lock().expect("the patch registry");
 	let mut entries: Vec<Value> = patches
 		.iter()
-		.map(|(id, patch)| entry(id, &patch.state, shared.mode))
+		.map(|(id, patch)| entry(id, &patch.state, shared.mode, true))
 		.collect();
 
 	entries.sort_by(|left, right| {
@@ -409,7 +409,7 @@ fn list(shared: &Shared) -> Value {
 				let mut state = state.clone();
 				state.online = false;
 
-				entry(id, &state, shared.mode)
+				entry(id, &state, shared.mode, false)
 			}),
 	);
 
@@ -430,8 +430,8 @@ fn list(shared: &Shared) -> Value {
 
 /// One patch as the list shows it: the gates resolved, so an agent does not have
 /// to guess why a write would be refused.
-fn entry(id: &str, state: &PatchState, mode: Mode) -> Value {
-	let why = refusal(state, mode);
+fn entry(id: &str, state: &PatchState, mode: Mode, connected: bool) -> Value {
+	let why = refusal(state, mode, connected);
 
 	json!({
 		"id": id,
@@ -445,10 +445,13 @@ fn entry(id: &str, state: &PatchState, mode: Mode) -> Value {
 }
 
 /// Why a write would be turned away, if it would.
-fn refusal(state: &PatchState, mode: Mode) -> Option<&'static str> {
+///
+/// A departed instance is refused before any gate is consulted: it is gone, and
+/// `writable` on a list entry has to say so even in `full` mode.
+fn refusal(state: &PatchState, mode: Mode, connected: bool) -> Option<&'static str> {
 	if state.locked {
 		Some("locked")
-	} else if mode == Mode::OnlineOnly && !state.online {
+	} else if !connected || (mode == Mode::OnlineOnly && !state.online) {
 		Some("offline")
 	} else {
 		None
@@ -468,7 +471,7 @@ fn call(shared: &Shared, call: &Value) -> Value {
 			return refusal_answer(410, "offline");
 		};
 
-		if write && let Some(why) = refusal(&patch.state, shared.mode) {
+		if write && let Some(why) = refusal(&patch.state, shared.mode, true) {
 			return refusal_answer(if why == "locked" { 423 } else { 410 }, why);
 		}
 

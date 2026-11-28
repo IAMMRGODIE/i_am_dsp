@@ -65,11 +65,19 @@ cargo run -p i_am_patch_product --example serve -- 8990 \
 **Through a broker** (this is how a patch inside a DAW is reached):
 
 ```bash
-cargo run -p i_am_bridge --example broker -- --port 9400 --token t --mode full
-cargo run -p i_am_bridge --example broker -- --list   --port 9400 --token t
-cargo run -p i_am_bridge --example broker -- --call 7f3a POST /op \
+# the broker (prints its address, token and the card file)
+cargo run -p i_am_bridge --example broker -- serve --port 9400 --token t --mode full
+
+# the same binary is an agent: list, call, ask for a rename
+cargo run -p i_am_bridge --example broker -- list --port 9400 --token t
+cargo run -p i_am_bridge --example broker -- call 7f3a POST /op \
   --body '{"op":"add","kind":"mod:delay","x":0,"y":600}' --port 9400 --token t
+cargo run -p i_am_bridge --example broker -- rename 7f3a "Lead 2" --port 9400 --token t
 ```
+
+The window can connect itself too: the **…** drawer has address, token and a
+Connect button, which is the same `POST /bridge {"connect": …}` an agent could
+send. Either end may start the link.
 
 The wire is one JSON object per line; bodies are base64. The routes are the same
 either way — the broker only relays, so `/api` through it equals `/api` on a port.

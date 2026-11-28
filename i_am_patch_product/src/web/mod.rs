@@ -1,6 +1,7 @@
 //! The routes the patcher page owns: the catalog, the graph and the ops.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use std::sync::atomic::Ordering;
 
@@ -286,6 +287,87 @@ fn save_filter(bundled: bool) -> i_am_effects::dialog::Filter {
 /// Answers a page request, or `None` for the kit's own routes.
 pub fn route(request: &ProtocolRequest<'_>, shared: &PatcherShared) -> Option<ProtocolResponse> {
 	route_as(request, shared, Origin::Page)
+}
+
+/// Answers a request from a caller that holds the instance itself.
+///
+/// Almost every route only reads the shared state. Connecting to a broker cannot:
+/// the link answers through this very table, so it needs an `Arc` that outlives
+/// the call. Keeping that here is why the plain [`route`] does not make every test
+/// wrap a state in an `Arc` it never clones.
+pub fn route_linked(
+	request: &ProtocolRequest<'_>,
+	shared: &Arc<PatcherShared>,
+	origin: Origin,
+) -> Option<ProtocolResponse> {
+	if request.method == "POST" && request.path == "/bridge" {
+		let body: Value = serde_json::from_slice(request.body).unwrap_or(Value::Null);
+
+		if let Some(connect) = body.get("connect") {
+			return Some(bridge_connect(shared, connect));
+		}
+
+		if body["disconnect"].as_bool() == Some(true) {
+			return Some(bridge_disconnect(shared));
+		}
+	}
+
+	route_as(request, shared, origin)
+}
+
+/// Starts the link a page asked for.
+fn bridge_connect(shared: &Arc<PatcherShared>, request: &Value) -> ProtocolResponse {
+	let address = request["address"]
+		.as_str()
+		.unwrap_or_default()
+		.trim()
+		.to_string();
+	let token = request["token"].as_str().unwrap_or_default().to_string();
+
+	if !address.contains(':') {
+		return ProtocolResponse::json(
+			json!({ "ok": false, "error": "an address like 127.0.0.1:9400" }).to_string(),
+		);
+	}
+
+	// Whatever was there gives way: one link per instance.
+	*shared.bridge_link.lock().expect("the bridge link") = None;
+
+	let name = {
+		let mut bridge = shared.bridge.lock().expect("the bridge lock");
+		bridge.online = true;
+
+		if bridge.name.is_empty() {
+			bridge.name = "patch".to_string();
+		}
+
+		bridge.name.clone()
+	};
+
+	let options = crate::bridge::BridgeOptions {
+		address,
+		token,
+		name,
+	};
+
+	match crate::bridge::start(shared.clone(), options) {
+		Ok(link) => {
+			*shared.bridge_link.lock().expect("the bridge link") = Some(link);
+
+			ProtocolResponse::json(json!({ "ok": true }).to_string())
+		}
+		Err(error) => {
+			ProtocolResponse::json(json!({ "ok": false, "error": error.to_string() }).to_string())
+		}
+	}
+}
+
+/// Drops the link, if there is one.
+fn bridge_disconnect(shared: &PatcherShared) -> ProtocolResponse {
+	*shared.bridge_link.lock().expect("the bridge link") = None;
+	shared.bridge.lock().expect("the bridge lock").online = false;
+
+	ProtocolResponse::json(json!({ "ok": true }).to_string())
 }
 
 /// Answers a request and says who made it.

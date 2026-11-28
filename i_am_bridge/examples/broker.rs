@@ -1,126 +1,136 @@
 //! A broker to run beside a host, and the smallest agent that can talk to one.
 //!
-//! cargo run -p i_am_bridge --example broker -- [--port N] [--token T] [--mode full|online-only]
-//! cargo run -p i_am_bridge --example broker -- --list [--port N] [--token T]
-//! cargo run -p i_am_bridge --example broker -- --call ID METHOD PATH [--body TEXT] [--port N] [--token T]
+//! ```bash
+//! broker                                    # a broker on 9400, online-only
+//! broker serve --mode full --token t        # a broker anyone may write through
+//! broker list                               # who is connected
+//! broker call 7f3a GET /api                 # one route, answered as it comes
+//! broker call 7f3a POST /op --body '{"op":"add","kind":"mod:delay","x":0,"y":600}'
+//! broker rename 7f3a "Lead 2"               # ask the user for a name
+//! ```
 //!
-//! The second and third forms are an agent: they connect to a broker that is
-//! already running and ask it one thing, which is enough to check that a patch
-//! found the broker and that a route answers through it.
+//! `serve` is the default. The agent subcommands connect to a broker that is
+//! already running, so one binary is both ends of the same protocol.
 
+use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
 
+use clap::{Parser, Subcommand, ValueEnum};
 use i_am_bridge::{AgentLink, BrokerOptions, Mode, start};
 
-fn main() {
-	let mut port = 9400u16;
-	let mut token = String::new();
-	let mut mode = Mode::OnlineOnly;
-	let mut list = false;
-	let mut call: Option<(String, String, String)> = None;
-	let mut rename: Option<(String, String)> = None;
-	let mut body = String::new();
-	let mut card: Option<String> = None;
-	let mut args = std::env::args().skip(1);
+#[derive(Parser)]
+#[command(
+	name = "broker",
+	about = "Relay between an agent and the patcher instances inside a host",
+	version
+)]
+struct Cli {
+	/// The port to listen on, or the one an agent asks.
+	#[arg(long, global = true, default_value_t = 9400)]
+	port: u16,
+	/// The token a patch and an agent both present. Generated for a broker.
+	#[arg(long, global = true)]
+	token: Option<String>,
+	#[command(subcommand)]
+	command: Option<Command>,
+}
 
-	while let Some(arg) = args.next() {
-		match arg.as_str() {
-			"--port" => {
-				port = args
-					.next()
-					.and_then(|value| value.parse().ok())
-					.unwrap_or(port)
-			}
-			"--token" => token = args.next().unwrap_or_default(),
-			"--mode" => {
-				mode = match args.next().as_deref() {
-					Some("full") => Mode::Full,
-					_ => Mode::OnlineOnly,
-				}
-			}
-			"--list" => list = true,
-			"--card" => card = args.next(),
-			"--call" => {
-				let id = args.next().unwrap_or_default();
-				let method = args.next().unwrap_or_else(|| "GET".to_string());
-				let path = args.next().unwrap_or_else(|| "/patch".to_string());
+#[derive(Subcommand)]
+enum Command {
+	/// Run a broker (the default when no subcommand is given).
+	Serve {
+		/// Which gate the write side has.
+		#[arg(long, value_enum, default_value_t = Gate::OnlineOnly)]
+		mode: Gate,
+		/// Where to leave the address and token for an agent to find.
+		#[arg(long)]
+		card: Option<PathBuf>,
+	},
+	/// Who is connected, and whether an agent may write to them.
+	List,
+	/// Call one route on one patch.
+	Call {
+		id: String,
+		method: String,
+		path: String,
+		/// The request body, as text: an op's JSON, a script, a note.
+		#[arg(long, default_value = "")]
+		body: String,
+	},
+	/// Ask the user to give a patch another name.
+	Rename { id: String, name: String },
+}
 
-				call = Some((id, method, path));
-			}
-			"--rename" => {
-				let id = args.next().unwrap_or_default();
-				let name = args.next().unwrap_or_default();
+#[derive(Clone, Copy, ValueEnum)]
+enum Gate {
+	/// Anything connected, locked patches aside.
+	Full,
+	/// Only instances whose editor window is open.
+	OnlineOnly,
+}
 
-				rename = Some((id, name));
-			}
-			"--body" => body = args.next().unwrap_or_default(),
-			other => eprintln!("ignoring {other}"),
+impl From<Gate> for Mode {
+	fn from(gate: Gate) -> Self {
+		match gate {
+			Gate::Full => Self::Full,
+			Gate::OnlineOnly => Self::OnlineOnly,
 		}
 	}
+}
 
-	let token = if token.is_empty() {
-		format!(
-			"{:08x}",
-			std::time::SystemTime::now()
-				.duration_since(std::time::UNIX_EPOCH)
-				.map(|elapsed| elapsed.as_nanos())
-				.unwrap_or(0) as u64
-				& 0xffff_ffff
-		)
-	} else {
-		token
-	};
+fn main() {
+	let cli = Cli::parse();
+	let token = cli.token.unwrap_or_else(|| format!("{:08x}", seed()));
+	let address = format!("127.0.0.1:{}", cli.port);
 
-	// An agent asks one question and leaves; a broker stays up.
-	if list || call.is_some() || rename.is_some() {
-		let address = format!("127.0.0.1:{port}");
-		let mut agent = AgentLink::connect(&address, &token).expect("the broker");
+	match cli.command {
+		None => serve(cli.port, token, Mode::OnlineOnly, None),
+		Some(Command::Serve { mode, card }) => serve(cli.port, token, mode.into(), card),
+		Some(Command::List) => {
+			let mut agent = connect(&address, &token);
+			let answer = agent
+				.ask(serde_json::json!({ "list": {} }))
+				.expect("a list");
 
-		if list {
-			// The whole answer, not just the patches: it says what to ask next.
-			println!(
-				"{}",
-				agent
-					.ask(serde_json::json!({ "list": {} }))
-					.expect("a list")
-			);
-
-			return;
+			println!("{answer}");
 		}
+		Some(Command::Call {
+			id,
+			method,
+			path,
+			body,
+		}) => {
+			let mut agent = connect(&address, &token);
+			let answer = agent
+				.call(&id, &method, &path, None, body.as_bytes())
+				.expect("an answer");
 
-		if let Some((id, name)) = rename {
+			println!(
+				"{} {}",
+				answer.status,
+				String::from_utf8_lossy(&answer.body)
+			);
+		}
+		Some(Command::Rename { id, name }) => {
+			let mut agent = connect(&address, &token);
 			let answer = agent
 				.ask(serde_json::json!({ "rename": { "to": id, "name": name } }))
 				.expect("an answer");
 
 			println!("{}", answer["reply"]["status"]);
-
-			return;
 		}
-
-		let (id, method, path) = call.expect("a call");
-		let answer = agent
-			.call(&id, &method, &path, None, body.as_bytes())
-			.expect("an answer");
-		println!(
-			"{} {}",
-			answer.status,
-			String::from_utf8_lossy(&answer.body)
-		);
-
-		return;
 	}
+}
 
-	// An agent cannot guess an address, so the broker leaves one behind.
-	let published = card
-		.map(std::path::PathBuf::from)
-		.unwrap_or_else(i_am_bridge::default_publish_path);
+/// Runs a broker until the process is stopped.
+fn serve(port: u16, token: String, mode: Mode, card: Option<PathBuf>) {
+	let card = card.unwrap_or_else(i_am_bridge::default_publish_path);
 	let broker = start(BrokerOptions {
 		token,
 		mode,
 		port,
-		publish: Some(published.clone()),
+		publish: Some(card.clone()),
 	})
 	.expect("a broker");
 
@@ -129,10 +139,28 @@ fn main() {
 	println!("mode   {mode:?}");
 	match broker.published() {
 		Some(path) => println!("file   {}", path.display()),
-		None => println!("file   (not written: {})", published.display()),
+		None => println!("file   (not written: {})", card.display()),
 	}
 
 	loop {
 		thread::sleep(Duration::from_secs(3600));
 	}
+}
+
+/// An agent's link, with a message that says what to check.
+fn connect(address: &str, token: &str) -> AgentLink {
+	AgentLink::connect(address, token).unwrap_or_else(|error| {
+		panic!("no broker at {address}: {error} — is one running? see the card file")
+	})
+}
+
+/// Something that looks like a token and does not need a random number crate.
+fn seed() -> u64 {
+	use std::time::{SystemTime, UNIX_EPOCH};
+
+	SystemTime::now()
+		.duration_since(UNIX_EPOCH)
+		.map(|elapsed| elapsed.as_nanos() as u64)
+		.unwrap_or(0)
+		^ u64::from(std::process::id())
 }

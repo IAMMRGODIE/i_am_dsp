@@ -240,20 +240,31 @@ header .spacer{flex:1}
   outline:2px solid var(--accent); outline-offset:2px; border-radius:50%;
 }
 
-/* The bridge: a broker outside the host, when the user started one. The chip is
-   the name an agent sees, and the field is what a click on it becomes. */
-#bridge{font-family:var(--mono); font-size:10px; color:var(--accent); max-width:160px;
-  overflow:hidden; text-overflow:ellipsis}
-#bridge-name{width:120px; font-family:var(--mono); font-size:10px}
-#lock.on{border-color:var(--accent); color:var(--text1); background:rgba(224,122,47,.14)}
-/* A rename an agent asked for hangs under the toolbar until the user answers it. */
-.bridge-ask{
-  position:absolute; top:44px; right:14px; z-index:20; display:flex; gap:8px; align-items:center;
-  max-width:min(420px, calc(100vw - 28px)); padding:8px 10px;
-  background:var(--card); border:1px solid var(--accent); border-radius:6px;
-  box-shadow:0 12px 34px rgba(0,0,0,.55); color:var(--text2); font-size:12px;
+/* The drawer: what the toolbar had no room for. It covers the stage's right edge
+   rather than pushing it, so the graph does not jump when it opens. */
+#drawer{
+  position:absolute; top:40px; right:0; bottom:0; width:264px; z-index:9;
+  display:flex; flex-direction:column; gap:16px; padding:12px;
+  overflow:auto; background:var(--header); border-left:1px solid var(--border);
+  box-shadow:-14px 0 34px rgba(0,0,0,.4);
 }
-.bridge-ask[hidden]{display:none}
+#drawer[hidden]{display:none}
+#drawer h3{margin:0; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--text3)}
+.drawer-block{display:flex; flex-direction:column; gap:8px}
+.drawer-note{margin:0; font-size:11px; line-height:1.45; color:var(--text3)}
+.drawer-field{display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--text2)}
+.drawer-field input{
+  height:24px; padding:0 8px; font:inherit; font-size:11px; color:var(--text1);
+  background:var(--raised); border:1px solid #454545; border-radius:5px;
+}
+.drawer-field input:focus{border-color:var(--accent); outline:none}
+.drawer-row{display:flex; gap:8px; align-items:center}
+.drawer-status{margin:0; font:11px/1.45 var(--mono); color:var(--text3); word-break:break-all}
+.drawer-status.on{color:var(--accent)}
+.drawer-check{display:flex; gap:6px; align-items:center; font-size:11px; color:var(--text2)}
+#drawer-toggle.on{border-color:var(--accent); color:var(--text1); background:rgba(255,255,255,.07)}
+/* The map keeps its corner only while the drawer is out of the way. */
+body.drawer-open #map{right:276px}
 
 /* The graph's last refusal: a compile error or a rejected op. */
 .status{

@@ -492,6 +492,103 @@ fn a_node_with_a_fitted_sample_plays() {
 	assert!(peak > 1e-4, "the fitted node was silent: {peak}");
 }
 
+/// The page connects the instance it is looking at: the window is where the user
+/// says which broker, so the connect has to be a route and not a flag.
+#[test]
+fn the_page_connects_the_instance_it_is_looking_at() {
+	use i_am_bridge::{AgentLink, BrokerOptions, Mode};
+
+	let broker = i_am_bridge::start(BrokerOptions {
+		token: "t".to_string(),
+		mode: Mode::Full,
+		port: 0,
+		publish: None,
+	})
+	.expect("a broker");
+	let shared = std::sync::Arc::new(PatcherShared::default());
+	let body = format!(
+		"{{\"connect\":{{\"address\":\"{}\",\"token\":\"t\"}}}}",
+		broker.address()
+	);
+	let connect = ProtocolRequest {
+		method: "POST",
+		path: "/bridge",
+		query: None,
+		body: body.as_bytes(),
+	};
+	let answer = route_linked(&connect, &shared, Origin::Page).expect("the bridge route");
+
+	assert_eq!(
+		serde_json::from_slice::<Value>(&answer.body).expect("json")["ok"],
+		true,
+		"{:?}",
+		String::from_utf8_lossy(&answer.body)
+	);
+
+	let mut agent = AgentLink::connect(&broker.address().to_string(), "t").expect("an agent");
+	let mut listed = Vec::new();
+
+	for _ in 0..100 {
+		listed = agent.list().expect("a list");
+
+		if !listed.is_empty() {
+			break;
+		}
+
+		std::thread::sleep(std::time::Duration::from_millis(20));
+	}
+
+	assert_eq!(listed.len(), 1, "the instance never reached the broker");
+	assert_eq!(listed[0]["online"], true);
+
+	// Leaving the broker takes it off the list again.
+	let leave = ProtocolRequest {
+		method: "POST",
+		path: "/bridge",
+		query: None,
+		body: br#"{"disconnect":true}"#,
+	};
+
+	assert!(route_linked(&leave, &shared, Origin::Page).is_some());
+
+	let gone = ProtocolRequest {
+		method: "GET",
+		path: "/bridge",
+		query: None,
+		body: &[],
+	};
+	let after_leave = route(&gone, &shared).expect("the bridge route").body;
+
+	assert!(
+		String::from_utf8_lossy(&after_leave).contains("\"id\":null"),
+		"the link is still there: {:?}",
+		String::from_utf8_lossy(&after_leave)
+	);
+
+	// It stays in the list for a while, marked offline: an agent that was editing
+	// it should see that it left rather than find a hole where it was.
+	let mut after = Vec::new();
+
+	for _ in 0..250 {
+		after = agent.list().expect("a list");
+
+		if after.first().map(|patch| &patch["online"]) == Some(&json!(false)) {
+			break;
+		}
+
+		std::thread::sleep(std::time::Duration::from_millis(20));
+	}
+
+	assert_eq!(after.len(), 1);
+	assert_eq!(
+		after[0]["online"],
+		false,
+		"the broker still thinks it is here: {}",
+		serde_json::json!({ "patches": after })
+	);
+	assert_eq!(after[0]["writable"], false);
+}
+
 /// The point of the bridge: an agent outside the host edits a patch through the
 /// same routes the page uses, and the graph it touches is the real one.
 #[test]

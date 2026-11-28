@@ -532,7 +532,10 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
     broker 的 `--mode full|online-only`。agent 靠三道自述找到这一切：broker 把地址与 token 写进
     `~/.i_am_patch/bridge.json`（`--card` 可改），`list` 的回复带 `api`/`bridge` 两个 hint，
     每条 patch 的 `GET /api` 给出路由表、op 与文本语法。页面用 `GET/POST /bridge` 读写名字与锁；`serve --connect` 是无头入口。
-    `route_as(request, shared, Origin)` 是唯一的分叉点：页面发的是 `Origin::Page`，桥发的是 `Origin::Agent`；
+  **页面自己能连**（工具条的 `…` 抽屉里填地址与 token）：`POST /bridge {"connect": …}` /
+  `{"disconnect": true}` 由 `route_linked` 处理——它是唯一带 `Arc<PatcherShared>` 的入口，因为链路的回调
+  还要调同一张路由表，所以 `route` 保持只借 `&PatcherShared`，测试不用为了它包一层 `Arc`。
+  `route_as(request, shared, Origin)` 是唯一的分叉点：页面发的是 `Origin::Page`，桥发的是 `Origin::Agent`；
     `/state` 因此能报 `author` 和一个 `changes` 计数——**revision 只在重建时动**，agent 拧参数是 live edit，
     光看 revision 页面不知道有人动过，所以计数是另一个东西。
   - `GET /render?seconds=2&note=57` 把当前图**离线渲染成 wav**。agent 听不到，这是它唯一的耳朵：

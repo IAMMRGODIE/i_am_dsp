@@ -13,5 +13,9 @@ crate-type = ["rlib"]
 [dependencies]
 serde_json = "1"
 
+[dev-dependencies]
+# The broker's own CLI: subcommands read better than a wall of flags.
+clap = { version = "4", features = ["derive"] }
+
 [lints]
 workspace = true

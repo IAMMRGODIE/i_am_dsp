@@ -283,32 +283,58 @@
     }
   }, 250);
 
-  // The bridge, when the user started a broker outside the host. The page owns
-  // the two things it carries -- the name an agent sees and the lock that stops
-  // it writing -- and answers a rename an agent asked for.
-  const lockButton = document.getElementById("lock");
-  const bridgeChip = document.getElementById("bridge");
+  // The drawer: the broker and the files. It is a panel rather than more toolbar
+  // -- the row was already long, and these are things a person sets once.
+  const drawer = document.getElementById("drawer");
+  const drawerToggle = document.getElementById("drawer-toggle");
+
+  function paintDrawer() {
+    const open = !drawer.hidden;
+
+    drawerToggle.classList.toggle("on", open);
+    drawerToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    document.body.classList.toggle("drawer-open", open);
+  }
+
+  drawerToggle.onclick = () => {
+    drawer.hidden = !drawer.hidden;
+    paintDrawer();
+  };
+
+  paintDrawer();
+
+  // The bridge. The page owns the two things it carries -- the name an agent sees
+  // and the lock that stops it writing -- and answers a rename an agent asked for.
+  const bridgeAddress = document.getElementById("bridge-address");
+  const bridgeToken = document.getElementById("bridge-token");
+  const bridgeConnect = document.getElementById("bridge-connect");
+  const bridgeLeave = document.getElementById("bridge-disconnect");
+  const bridgeStatus = document.getElementById("bridge-status");
   const bridgeName = document.getElementById("bridge-name");
+  const lockBox = document.getElementById("lock");
   const bridgeAsk = document.getElementById("bridge-ask");
   let bridgeState = { id: null, name: "", locked: false, online: true, pending: null };
+  let askedName = "";
 
   function paintBridge() {
     const connected = typeof bridgeState.id === "string";
 
-    bridgeChip.hidden = !connected || !bridgeName.hidden;
-    bridgeChip.textContent = connected ? bridgeState.name + " #" + bridgeState.id : "";
-    bridgeChip.title = connected
-      ? "Listed by a broker as " + bridgeState.name + " #" + bridgeState.id + ". Click to rename."
-      : "";
+    bridgeConnect.hidden = connected;
+    bridgeLeave.hidden = !connected;
+    bridgeAddress.disabled = connected;
+    bridgeToken.disabled = connected;
 
-    lockButton.disabled = !connected;
-    lockButton.classList.toggle("on", !!bridgeState.locked);
-    lockButton.setAttribute("aria-pressed", bridgeState.locked ? "true" : "false");
-    lockButton.title = !connected
-      ? "Nothing is listening: start a broker and connect this patch to lock it"
-      : bridgeState.locked
-        ? "An agent outside this window cannot change this patch"
-        : "An agent outside this window may change this patch";
+    bridgeStatus.classList.toggle("on", connected);
+    bridgeStatus.textContent = connected
+      ? bridgeState.name + " #" + bridgeState.id + (bridgeState.locked ? " · locked" : "")
+      : "Not connected.";
+
+    lockBox.disabled = !connected;
+    lockBox.checked = !!bridgeState.locked;
+
+    if (document.activeElement !== bridgeName) bridgeName.value = bridgeState.name;
+
+    bridgeName.disabled = !connected;
 
     bridgeAsk.hidden = !bridgeState.pending;
 
@@ -316,16 +342,6 @@
       bridgeAsk.querySelector("span").textContent =
         'An agent asks to name this patch "' + bridgeState.pending + '"';
     }
-  }
-
-  async function postBridge(payload) {
-    await fetch("/bridge", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-
-    await pollBridge();
   }
 
   async function pollBridge() {
@@ -341,37 +357,53 @@
     }
   }
 
-  /// The name is the user's: a click on the chip turns it into a field.
-  function editBridgeName() {
-    bridgeName.value = bridgeState.name;
-    bridgeName.hidden = false;
-    bridgeChip.hidden = true;
-    bridgeName.focus();
-    bridgeName.select();
+  /// One POST, then whatever state the server has now.
+  async function postBridge(payload) {
+    const answer = await (await fetch("/bridge", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    })).json();
+
+    if (answer.ok === false) showStatus(String(answer.error || "the bridge refused"));
+
+    await pollBridge();
   }
 
-  function settleBridgeName() {
-    if (bridgeName.hidden) return;
+  bridgeConnect.onclick = () => {
+    const address = bridgeAddress.value.trim();
 
+    if (!address.includes(":")) {
+      showStatus("the address looks like 127.0.0.1:9400");
+
+      return;
+    }
+
+    postBridge({ connect: { address, token: bridgeToken.value } }).catch((error) =>
+      showStatus("the bridge did not connect: " + error));
+  };
+
+  bridgeLeave.onclick = () => postBridge({ disconnect: true }).catch(() => {});
+  lockBox.onchange = () => postBridge({ locked: lockBox.checked }).catch(() => {});
+
+  // The name goes out when the field is left or entered, not on every keystroke.
+  function sendName() {
     const name = bridgeName.value.trim();
 
-    bridgeName.hidden = true;
-    paintBridge();
+    if (!name || name === bridgeState.name || name === askedName) return;
 
-    if (name && name !== bridgeState.name) postBridge({ name }).catch(() => {});
+    askedName = name;
+    postBridge({ name }).catch(() => {});
   }
 
-  lockButton.onclick = () => postBridge({ locked: !bridgeState.locked });
-  bridgeChip.onclick = editBridgeName;
-  bridgeName.onblur = settleBridgeName;
+  bridgeName.onblur = sendName;
   bridgeName.onkeydown = (event) => {
-    if (event.key === "Enter") settleBridgeName();
-
-    if (event.key === "Escape") {
-      bridgeName.hidden = true;
-      paintBridge();
+    if (event.key === "Enter") {
+      sendName();
+      bridgeName.blur();
     }
   };
+
   bridgeAsk.querySelector(".yes").onclick = () => postBridge({ accept: true });
   bridgeAsk.querySelector(".no").onclick = () => postBridge({ reject: true });
 

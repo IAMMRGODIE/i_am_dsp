@@ -270,6 +270,10 @@ fn a_patch_that_left_is_still_listed_as_offline() {
 
 		listed.len() == 1 && listed[0]["online"] == json!(false)
 	});
+
+	// Gone is gone: `full` mode is about a closed window, not a missing instance.
+	assert_eq!(agent.list()[0]["writable"], false);
+	assert_eq!(agent.list()[0]["why"], "offline");
 }
 
 #[test]

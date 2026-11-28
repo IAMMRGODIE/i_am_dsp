@@ -143,7 +143,7 @@ fn play(shared: Arc<PatcherShared>) {
 }
 
 /// One request: the page's files, or the routes the product answers.
-fn answer(mut stream: TcpStream, shared: &PatcherShared) {
+fn answer(mut stream: TcpStream, shared: &Arc<PatcherShared>) {
 	let mut request = Vec::new();
 	let mut buffer = [0u8; 8 * 1024];
 
@@ -212,7 +212,11 @@ fn answer(mut stream: TcpStream, shared: &PatcherShared) {
 				body,
 			};
 
-			match i_am_patch_product::web::route(&request, shared) {
+			match i_am_patch_product::web::route_linked(
+				&request,
+				shared,
+				i_am_patch_product::shared::Origin::Page,
+			) {
 				Some(response) => (response.status, response.content_type, response.body),
 				None => (404, "text/plain", b"not found".to_vec()),
 			}
