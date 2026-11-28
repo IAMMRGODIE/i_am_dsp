@@ -114,6 +114,18 @@
     return snapToGrid && !free ? Math.round(value / GRID) * GRID : Math.round(value);
   }
 
+  /// One card size on the grid, for the handle that resizes a card.
+  ///
+  /// A width is what a tidy steps by and what a neighbour lines up with, so a
+  /// card that grew by a hand's width has to be able to come back onto the
+  /// lines. Alt asks for a free size the way it asks for a free position; with
+  /// the snap off the size is left alone rather than rounded.
+  function snapSize(value, free) {
+    if (!snapToGrid || free) return value;
+
+    return Math.max(GRID, Math.round(value / GRID) * GRID);
+  }
+
   const SIZES_KEY = "i_am_patch.sizes";
 
   /// What a stored size belongs to: the same nodes with the same kinds. A patch

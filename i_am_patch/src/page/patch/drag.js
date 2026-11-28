@@ -71,6 +71,21 @@
       const node = nodeOf(id);
       const additive = event.shiftKey || event.metaKey || event.ctrlKey;
 
+      // The handle scales the card, not moves it, and it is answered before the
+      // selection bookkeeping: Shift on it asks for both axes to be sized, and
+      // read as a shift-click it would deselect the card the handle belongs to
+      // and the drag would never start.
+      if (event.target.closest(".scale-handle")) {
+        selection.clear();
+        selection.add(id);
+        primary = id;
+        draw();
+        startScope(id);
+        drag = { kind: "scale", id, start: { ...scaleOf(id) }, from: point };
+
+        return;
+      }
+
       if (additive) {
         if (selection.has(id)) {
           selection.delete(id);
@@ -88,12 +103,6 @@
       primary = id;
       draw();
       startScope(id);
-
-      // The scale handle scales the card, not moves it.
-      if (event.target.closest(".scale-handle")) {
-        drag = { kind: "scale", id, start: { ...scaleOf(id) }, from: point };
-        return;
-      }
 
       const start = [...selection].map((nid) => {
         const item = nodeOf(nid);
@@ -173,11 +182,31 @@
       // and takes the axis the hand moved further; Shift asks for both.
       const free = event.shiftKey;
       const uniform = Math.abs(fx - 1) >= Math.abs(fy - 1) ? fx : fy;
+      const node = nodeOf(drag.id);
+      const base = { w: baseWidth(node), h: baseHeight(node) };
 
-      scales[drag.id] = {
-        x: Math.max(0.1, drag.start.x * (free ? fx : uniform)),
-        y: Math.max(0.1, drag.start.y * (free ? fy : uniform)),
-      };
+      // The handle sizes a card in whole cells for the same reason a drag lands
+      // on a line: a card 624 wide is one the tidy has to step around, and the
+      // card beside it stops lining up. Keeping the ratio means snapping the
+      // width and letting the height follow it; Shift sizes both axes.
+      if (free) {
+        const width = snapSize(base.w * drag.start.x * fx, event.altKey);
+        const height = snapSize(base.h * drag.start.y * fy, event.altKey);
+
+        scales[drag.id] = {
+          x: Math.max(0.1, width / base.w),
+          y: Math.max(0.1, height / base.h),
+        };
+      } else {
+        const width = snapSize(base.w * drag.start.x * uniform, event.altKey);
+        const factor = width / (base.w * drag.start.x);
+
+        scales[drag.id] = {
+          x: Math.max(0.1, drag.start.x * factor),
+          y: Math.max(0.1, drag.start.y * factor),
+        };
+      }
+
       draw();
     } else if (drag.kind === "pan") {
       view.x = drag.vx + (event.clientX - drag.x);

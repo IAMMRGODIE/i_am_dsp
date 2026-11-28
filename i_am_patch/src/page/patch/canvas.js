@@ -106,9 +106,14 @@
 
   function size(node) {
     const scale = scaleOf(node.id);
+
     return {
-      w: baseWidth(node) * scale.x,
-      h: baseHeight(node) * scale.y,
+      // A scale is a ratio, so a size that was put on a line comes back a hair
+      // off it -- 380.00000000000006 -- and a tidy that rounds the step up adds
+      // a whole cell for that hair. Rounding the drawn size keeps the arithmetic
+      // honest and is a thousandth of a pixel.
+      w: Math.round(baseWidth(node) * scale.x * 1000) / 1000,
+      h: Math.round(baseHeight(node) * scale.y * 1000) / 1000,
       sx: scale.x,
       sy: scale.y,
     };
