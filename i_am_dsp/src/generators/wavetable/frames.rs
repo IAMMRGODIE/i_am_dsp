@@ -672,7 +672,7 @@ impl Parameters for WaveFramesOsc {
 		];
 
 		if let Ok(binary) = to_binary(&self.imported()) {
-			parameters.push(Parameter::new("imported", Value::Serialized(binary)));
+			parameters.push(Parameter::new("imported", Value::Serialized(binary.into())));
 		}
 
 		parameters

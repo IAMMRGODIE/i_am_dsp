@@ -477,7 +477,7 @@ impl Parameters for DrawnSpectrum {
 
 		vec![
 			morph_parameter(self.morph),
-			Parameter::new("frames", Value::Serialized(serialized)),
+			Parameter::new("frames", Value::Serialized(serialized.into())),
 		]
 	}
 
@@ -779,7 +779,7 @@ mod tests {
 		frames_value.push(page(0.0, 1.0));
 		voice.set_parameter(
 			"frames",
-			SetValue::Serialized(to_binary(&frames_value).expect("frames serialize")),
+			SetValue::Serialized(to_binary(&frames_value).expect("frames serialize").into()),
 		);
 
 		let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);

@@ -504,7 +504,10 @@ impl Parameters for FilterTableWeb {
 	fn get_parameters(&self) -> Vec<Parameter> {
 		let mut parameters = self.processor.parameters();
 		let pages = to_binary(&self.handle.frame().pages()).expect("the pages serialize");
-		parameters.push(Parameter::new("filter_pages", Value::Serialized(pages)));
+		parameters.push(Parameter::new(
+			"filter_pages",
+			Value::Serialized(pages.into()),
+		));
 		parameters
 	}
 

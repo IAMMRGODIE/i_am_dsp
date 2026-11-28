@@ -861,7 +861,7 @@ mod tests {
 	fn serialized_state_is_not_a_control() {
 		let parameter = Parameter {
 			identifier: "coefficients".to_string(),
-			value: Value::Serialized(vec![1, 2, 3]),
+			value: Value::Serialized(vec![1, 2, 3].into()),
 			meta: ParameterMeta::default(),
 		};
 

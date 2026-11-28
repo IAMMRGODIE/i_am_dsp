@@ -248,7 +248,10 @@ impl Parameters for Rack {
 		let state = self.shared.lock();
 		let bytes = to_binary(&*state).unwrap_or_default();
 		let mut parameters = Vec::with_capacity(self.params.len() + 1);
-		parameters.push(Parameter::new("rack_state", Value::Serialized(bytes)));
+		parameters.push(Parameter::new(
+			"rack_state",
+			Value::Serialized(bytes.into()),
+		));
 
 		for index in 0..self.params.len() {
 			let Some(identifier) = self.params.query_param_id(index) else {

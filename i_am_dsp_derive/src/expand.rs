@@ -399,7 +399,7 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 				let parsed = i_am_dsp::prelude::to_binary(&self.#member).expect("Failed to serialize value");
 				parameters.push(i_am_dsp::prelude::Parameter {
 					identifier: #id_string.to_string(),
-					value: i_am_dsp::prelude::Value::Serialized(parsed),
+					value: i_am_dsp::prelude::Value::Serialized(parsed.into()),
 					meta: #meta,
 				});
 			});
@@ -426,7 +426,7 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 				let parsed = #serialize(&self.#member);
 				parameters.push(i_am_dsp::prelude::Parameter {
 					identifier: #id_string.to_string(),
-					value: i_am_dsp::prelude::Value::Serialized(parsed),
+					value: i_am_dsp::prelude::Value::Serialized(parsed.into()),
 						meta: #meta,
 				});
 			});
@@ -436,7 +436,7 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 					let owned_value = std::mem::take(&mut value);
 					match owned_value {
 						i_am_dsp::prelude::SetValue::Serialized(parsed) => {
-							let value = #deserialize(parsed);
+							let value = #deserialize(parsed.to_vec());
 							self.#member = value;
 							return true;
 						},

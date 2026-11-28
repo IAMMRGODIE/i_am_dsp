@@ -143,7 +143,10 @@ impl Parameters for HistoryWeb {
 		// The pages are not a parameter the page can write through ParamMap, but
 		// the host saves them with the rest of the state: this is the archive copy.
 		let pages = to_binary(&*self.handle.feed().pages()).expect("the pages serialize");
-		parameters.push(Parameter::new("history_pages", Value::Serialized(pages)));
+		parameters.push(Parameter::new(
+			"history_pages",
+			Value::Serialized(pages.into()),
+		));
 
 		parameters
 	}

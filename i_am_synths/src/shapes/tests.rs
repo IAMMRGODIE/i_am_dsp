@@ -301,7 +301,10 @@ fn an_imported_table_is_saved_with_the_state() {
 	let wave = ImportedWave::new("saved", vec![vec![0.2; WAVE_FRAME_LEN]]);
 	let binary = to_binary(&Some(wave)).expect("a table serializes");
 
-	assert!(plugin.set_parameter("oscillator.imported", SetValue::Serialized(binary.clone())));
+	assert!(plugin.set_parameter(
+		"oscillator.imported",
+		SetValue::Serialized(binary.clone().into())
+	));
 
 	let parameter = plugin
 		.get_parameters()
@@ -312,7 +315,7 @@ fn an_imported_table_is_saved_with_the_state() {
 		panic!("the table is not serialized")
 	};
 
-	assert_eq!(data, binary);
+	assert_eq!(&data[..], &binary[..]);
 	assert_eq!(
 		plugin.imported().map(|wave| wave.name),
 		Some("saved".into())

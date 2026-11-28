@@ -78,7 +78,7 @@ fn time_best(name: &str, runs: usize, mut work: impl FnMut()) {
 	println!("{name:<34} {:>8.2} ms (best)", best * 1000.0);
 }
 
-fn slots_with(seconds: usize) -> Vec<u8> {
+fn slots_with(seconds: usize) -> Arc<[u8]> {
 	let mut state = SlotState::default();
 	let (left, right) = tone(seconds);
 
@@ -109,12 +109,12 @@ fn slots_with(seconds: usize) -> Vec<u8> {
 		},
 	);
 
-	to_binary(&state).expect("the slots")
+	to_binary(&state).expect("the slots").into()
 }
 
 fn main() {
 	let mut plain = PatcherEffect::default();
-	plain.set_parameter("patch", SetValue::Serialized(TEXT.as_bytes().to_vec()));
+	plain.set_parameter("patch", SetValue::Serialized(TEXT.as_bytes().into()));
 	report("patch, no payload", || {
 		to_binary(&plain.get_parameters()).expect("the state")
 	});
@@ -123,7 +123,7 @@ fn main() {
 		let slots = slots_with(seconds);
 
 		let mut heavy = PatcherEffect::default();
-		heavy.set_parameter("patch", SetValue::Serialized(TEXT.as_bytes().to_vec()));
+		heavy.set_parameter("patch", SetValue::Serialized(TEXT.as_bytes().into()));
 		heavy.set_parameter("patch_slots", SetValue::Serialized(slots.clone()));
 		report(&format!("save, {seconds} s audio"), || {
 			let parameters = heavy.get_parameters();
@@ -158,7 +158,7 @@ fn main() {
 	});
 
 	let mut broken_down = PatcherEffect::default();
-	broken_down.set_parameter("patch", SetValue::Serialized(TEXT.as_bytes().to_vec()));
+	broken_down.set_parameter("patch", SetValue::Serialized(TEXT.as_bytes().into()));
 	broken_down.set_parameter("patch_slots", SetValue::Serialized(slots.clone()));
 
 	time_ms("  get_parameters()", || {

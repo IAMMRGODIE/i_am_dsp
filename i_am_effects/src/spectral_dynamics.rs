@@ -219,7 +219,10 @@ impl Parameters for SpectralDynamicsWeb {
 		let (threshold, ratio) = self.handle.curves().pages();
 		let pages = to_binary(&(threshold, ratio)).expect("the curves serialize");
 
-		parameters.push(Parameter::new("spectral_curves", Value::Serialized(pages)));
+		parameters.push(Parameter::new(
+			"spectral_curves",
+			Value::Serialized(pages.into()),
+		));
 		parameters
 	}
 

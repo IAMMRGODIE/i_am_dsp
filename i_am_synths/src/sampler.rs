@@ -873,7 +873,10 @@ mod tests {
 		};
 		let binary = to_binary(&Some(sample)).expect("a sample serializes");
 
-		assert!(plugin.set_parameter("oscillator.sample", SetValue::Serialized(binary.clone())));
+		assert!(plugin.set_parameter(
+			"oscillator.sample",
+			SetValue::Serialized(binary.clone().into())
+		));
 
 		let parameter = plugin
 			.get_parameters()
@@ -884,7 +887,7 @@ mod tests {
 			panic!("the sample is not serialized")
 		};
 
-		assert_eq!(data, binary);
+		assert_eq!(&data[..], &binary[..]);
 		assert_eq!(
 			plugin.imported().map(|sample| sample.name),
 			Some("saved".into())

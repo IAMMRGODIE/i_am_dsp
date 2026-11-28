@@ -271,7 +271,10 @@ impl Parameters for DrummerWeb {
 		// The click and the one-shots are samples, not numbers: the host saves them
 		// through this one blob, the way the other slots travel.
 		if let Ok(data) = to_binary(&(self.click.load(), self.samples.snapshot())) {
-			parameters.push(Parameter::new("kit_samples", Value::Serialized(data)));
+			parameters.push(Parameter::new(
+				"kit_samples",
+				Value::Serialized(data.into()),
+			));
 		}
 
 		parameters
@@ -391,21 +394,21 @@ impl Plugin for DrummerWeb {
 			&& let Ok(bytes) = to_binary(&*curve)
 		{
 			self.processor
-				.set_parameter("pitch_curve", SetValue::Serialized(bytes));
+				.set_parameter("pitch_curve", SetValue::Serialized(bytes.into()));
 		}
 
 		if let Ok(amps) = self.amps.lock()
 			&& let Ok(bytes) = to_binary(&amps.to_vec())
 		{
 			self.processor
-				.set_parameter("amp_curves", SetValue::Serialized(bytes));
+				.set_parameter("amp_curves", SetValue::Serialized(bytes.into()));
 		}
 
 		if let Ok(snare) = self.snare.lock()
 			&& let Ok(bytes) = to_binary(&*snare)
 		{
 			self.processor
-				.set_parameter("snare_curves", SetValue::Serialized(bytes));
+				.set_parameter("snare_curves", SetValue::Serialized(bytes.into()));
 		}
 
 		self.processor.sync_params();

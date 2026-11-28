@@ -50,7 +50,7 @@ pub struct PatcherShared {
 	pub save: crate::save::SaveSlot,
 	/// The last encoded payload blob, with the stamp it was made at: a save that
 	/// changes nothing copies bytes instead of encoding them again.
-	pub slot_cache: Mutex<(Option<i_am_patch::state::SlotStamp>, Vec<u8>)>,
+	pub slot_cache: Mutex<(Option<i_am_patch::state::SlotStamp>, Arc<[u8]>)>,
 }
 
 /// The host's macro controls: sixty-four floats, zero to one, always present.
@@ -112,7 +112,7 @@ impl PatcherShared {
 			edits: Mutex::new(Vec::new()),
 			params: host_macro_map(),
 			save: crate::save::SaveSlot::default(),
-			slot_cache: Mutex::new((None, Vec::new())),
+			slot_cache: Mutex::new((None, Vec::new().into())),
 		}
 	}
 }
@@ -174,7 +174,11 @@ impl PatcherShared {
 	/// A table, a sample or a response is not a number, so it cannot ride in the
 	/// text: the host stores this one serialized parameter next to it, and a load
 	/// puts each payload back into the slot its node reads.
-	pub fn slot_state_bytes(&self) -> Vec<u8> {
+	///
+	/// The bytes are shared: a project saves far more often than a payload changes,
+	/// and handing the same `Arc` out again is what keeps a save from copying the
+	/// audio it just encoded.
+	pub fn slot_state_bytes(&self) -> Arc<[u8]> {
 		let stamp = self.slots.stamp();
 
 		// A project saves far more often than a table or a sample changes, and the
@@ -186,7 +190,10 @@ impl PatcherShared {
 			return cache.1.clone();
 		}
 
-		let bytes = to_binary(&self.slots.capture()).unwrap_or_default();
+		// One copy belongs to the conversion: an `Arc` cannot adopt the `Vec` the
+		// encoder filled without one. Paying it here, when the slots moved, is what
+		// keeps every later save free.
+		let bytes: Arc<[u8]> = to_binary(&self.slots.capture()).unwrap_or_default().into();
 
 		if let Ok(mut cache) = self.slot_cache.lock() {
 			cache.0 = Some(stamp);
@@ -198,7 +205,7 @@ impl PatcherShared {
 
 	/// Puts a saved blob back into the slots; false when it does not decode.
 	pub fn set_slot_state(&self, bytes: &[u8]) -> bool {
-		let Ok(state) = from_binary::<i_am_patch::state::SlotState>(bytes.to_vec()) else {
+		let Ok(state) = from_binary::<i_am_patch::state::SlotState>(bytes) else {
 			return false;
 		};
 

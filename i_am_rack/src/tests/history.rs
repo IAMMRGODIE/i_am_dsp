@@ -255,7 +255,7 @@ fn ab_is_saved_with_the_state() {
 
 	let mut reopened = Rack::default();
 	let bytes = to_binary(&state).expect("the saved state");
-	assert!(reopened.set_parameter("rack_state", SetValue::Serialized(bytes)));
+	assert!(reopened.set_parameter("rack_state", SetValue::Serialized(bytes.into())));
 
 	let reopened = reopened.state();
 
@@ -304,7 +304,7 @@ fn an_out_of_range_ab_side_is_clamped() {
 
 	let mut rack = Rack::default();
 	let bytes = to_binary(&state).expect("the saved state");
-	assert!(rack.set_parameter("rack_state", SetValue::Serialized(bytes)));
+	assert!(rack.set_parameter("rack_state", SetValue::Serialized(bytes.into())));
 	assert_eq!(rack.state().ab.active, 1);
 
 	command(&rack, "ab.toggle=1");

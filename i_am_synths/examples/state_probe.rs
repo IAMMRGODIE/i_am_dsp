@@ -48,7 +48,7 @@ fn main() {
 	// A sampler holding two seconds of stereo audio.
 	let mut sampler = SamplerWeb::new();
 	let binary = to_binary(&Some(sample(2.0, 0.0))).expect("the sample");
-	assert!(sampler.set_parameter("oscillator.sample", SetValue::Serialized(binary)));
+	assert!(sampler.set_parameter("oscillator.sample", SetValue::Serialized(binary.into())));
 	report("sampler, 2 s", || {
 		to_binary(&sampler.get_parameters()).expect("the state")
 	});
@@ -56,7 +56,7 @@ fn main() {
 	// Four seconds, the sort of one-shot a kit or a pad holds.
 	let mut longer = SamplerWeb::new();
 	let binary = to_binary(&Some(sample(4.0, 1.0))).expect("the sample");
-	assert!(longer.set_parameter("oscillator.sample", SetValue::Serialized(binary)));
+	assert!(longer.set_parameter("oscillator.sample", SetValue::Serialized(binary.into())));
 	report("sampler, 4 s", || {
 		to_binary(&longer.get_parameters()).expect("the state")
 	});
@@ -86,7 +86,7 @@ fn main() {
 		frames,
 	};
 	let binary = to_binary(&bank).expect("the bank");
-	assert!(shapes.set_parameter("oscillator.imported", SetValue::Serialized(binary)));
+	assert!(shapes.set_parameter("oscillator.imported", SetValue::Serialized(binary.into())));
 	report("shapes, 10 frames", || {
 		to_binary(&shapes.get_parameters()).expect("the state")
 	});

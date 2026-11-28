@@ -546,7 +546,7 @@ impl<const CHANNELS: usize, const FFT_SIZE: usize> crate::prelude::Parameters
 	fn get_parameters(&self) -> Vec<crate::prelude::Parameter> {
 		vec![crate::prelude::Parameter::new(
 			"ir",
-			crate::prelude::Value::Serialized(format_ir(&self.ir)),
+			crate::prelude::Value::Serialized(format_ir(&self.ir).into()),
 		)]
 	}
 
@@ -555,7 +555,7 @@ impl<const CHANNELS: usize, const FFT_SIZE: usize> crate::prelude::Parameters
 			return false;
 		}
 		if let crate::prelude::SetValue::Serialized(data) = value {
-			self.ir = parse_ir(data);
+			self.ir = parse_ir(data.to_vec());
 			self.rebuild_partitions();
 			true
 		} else {

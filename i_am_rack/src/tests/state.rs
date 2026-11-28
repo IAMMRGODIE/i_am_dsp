@@ -21,7 +21,7 @@ fn the_state_round_trips_through_the_host_parameter() {
 		.insert("cutoff".to_string(), 2_400.0);
 
 	let encoded = to_binary(&state).expect("the edited state");
-	assert!(rack.set_parameter("rack_state", SetValue::Serialized(encoded)));
+	assert!(rack.set_parameter("rack_state", SetValue::Serialized(encoded.into())));
 
 	let stored = rack.get_parameters();
 	let Value::Serialized(bytes) = &stored[0].value else {

@@ -162,13 +162,16 @@ Paramed { value: T, params: ParamMap }            ← 「DSP 对象 + 它的参�
   这正是块首全量扫存在的理由，界面上的开关晚一个块（10 ms）看不见。
 - 标识符是唯一真相：字段名（或元组位置）→ 可选 `#[id(prefix/name)]` → 嵌套用点号
   （`sub.a`）。`set_parameter_by_index` 只是按表位置转发，宏内部从不依赖位置。
-- `Value` 有五种：`Float` / `Int` / `Bool` / `Serialized(Vec<u8>)` / `Nothing`。
+- `Value` 有五种：`Float` / `Int` / `Bool` / `Serialized(Arc<[u8]>)` / `Nothing`。
   **`Serialized` 是保留通道**：宿主把它当不可编辑的 blob 存进工程，rack 的 `rack_state`、
   patcher 的 `patch` 都靠它把结构化状态塞进宿主存档。
   字节在存档里是**一个 CBOR 字节串**（`value.rs` 的 `serialized_bytes`），不是「一字节一个整数」：
   派生 serde 的 `Vec<u8>` 是序列，28 MB 的音频会长成 55 MB，外层编码 127 ms、解码 456 ms；
   字节串是同一份数据 5 ms / 19 ms（音频自身的 f32 编解码 41 ms / 58 ms 是数据量决定的，两不相干）。
   旧工程里那种「一字节一整数」的形状仍然读得进，写出去只有字节串。
+  字节是**共享**的：`get_parameters` 每次保存都交出同一块，而拷一份 28 MB 曾占掉一次保存的一半时间
+  （30 秒音频 11.4 ms 里 5.5 ms）。改成 `Arc` 之后保存只拷指针，同一份工程 11.4 → 5.6 ms，
+  剩下的就是把它写进流的那一趟；代价是 blob 重建时那一次 `Vec → Arc` 的复制，落在音频刚换过的那次保存里。
 - 元数据 `ParameterMeta`：默认值、`Unit`（ms/Hz/beats/s/samples/dB/%）、`ParamLayout`
   （group/order/widget/size/bipolar/step/hero）。`Unit::format` 会把 `0.5` 渲染成 `1/8`，
   反过来也能解析。

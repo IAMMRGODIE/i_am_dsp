@@ -577,11 +577,11 @@ impl Parameters for SamplerVoice {
 		];
 
 		if let Ok(binary) = to_binary(&self.sample().as_deref()) {
-			parameters.push(Parameter::new("sample", Value::Serialized(binary)));
+			parameters.push(Parameter::new("sample", Value::Serialized(binary.into())));
 		}
 
 		if let Ok(binary) = to_binary(&self.slices()) {
-			parameters.push(Parameter::new("slices", Value::Serialized(binary)));
+			parameters.push(Parameter::new("slices", Value::Serialized(binary.into())));
 		}
 
 		parameters

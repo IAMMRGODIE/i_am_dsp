@@ -201,7 +201,7 @@ impl Plugin for FittedWeb {
 			};
 			if self
 				.processor
-				.set_parameter("imported", SetValue::Serialized(binary))
+				.set_parameter("imported", SetValue::Serialized(binary.into()))
 			{
 				self.imported_version = self.slot.version();
 			}

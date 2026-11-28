@@ -48,11 +48,11 @@ impl<const CHANNELS: usize> Parameters for Biquad<CHANNELS> {
 		vec![
 			Parameter::new(
 				"a",
-				Value::Serialized(to_binary(&self.a).expect("cannot serialize")),
+				Value::Serialized(to_binary(&self.a).expect("cannot serialize").into()),
 			),
 			Parameter::new(
 				"b",
-				Value::Serialized(to_binary(&self.b).expect("cannot serialize")),
+				Value::Serialized(to_binary(&self.b).expect("cannot serialize").into()),
 			),
 		]
 	}

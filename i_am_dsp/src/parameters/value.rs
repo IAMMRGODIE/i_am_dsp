@@ -1,6 +1,9 @@
 //! The values a parameter can hold, plain and atomic.
 
-use std::{ops::RangeInclusive, sync::atomic::Ordering};
+use std::{
+	ops::RangeInclusive,
+	sync::{Arc, atomic::Ordering},
+};
 
 use portable_atomic::{AtomicBool, AtomicF32, AtomicI32};
 
@@ -197,7 +200,7 @@ impl AtomicValue {
 /// A derived `Vec<u8>` is a sequence: thirty seconds of audio went onto the wire
 /// as 55 MB of one-byte items for a 28 MB payload, and reading it back cost four
 /// times what writing it did. One byte string is a memcpy in both directions --
-/// the same project saves in 12 ms and 28 MB.
+/// the same project is 28 MB on disk.
 ///
 /// The reader still takes the old shape, one integer per byte, because a project
 /// saved before this change has to open. The writer never emits it: nothing has
@@ -205,6 +208,7 @@ impl AtomicValue {
 /// has to work.
 mod serialized_bytes {
 	use std::fmt;
+	use std::sync::Arc;
 
 	use serde::de::{SeqAccess, Visitor};
 	use serde::{Deserializer, Serializer};
@@ -217,18 +221,18 @@ mod serialized_bytes {
 	struct Bytes;
 
 	impl<'de> Visitor<'de> for Bytes {
-		type Value = Vec<u8>;
+		type Value = Arc<[u8]>;
 
 		fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
 			formatter.write_str("a byte string or a list of bytes")
 		}
 
 		fn visit_bytes<E: serde::de::Error>(self, value: &[u8]) -> Result<Self::Value, E> {
-			Ok(value.to_vec())
+			Ok(value.into())
 		}
 
 		fn visit_byte_buf<E: serde::de::Error>(self, value: Vec<u8>) -> Result<Self::Value, E> {
-			Ok(value)
+			Ok(value.into())
 		}
 
 		fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
@@ -238,13 +242,13 @@ mod serialized_bytes {
 				bytes.push(byte);
 			}
 
-			Ok(bytes)
+			Ok(bytes.into())
 		}
 	}
 
 	pub(super) fn deserialize<'de, D: Deserializer<'de>>(
 		deserializer: D,
-	) -> Result<Vec<u8>, D::Error> {
+	) -> Result<Arc<[u8]>, D::Error> {
 		deserializer.deserialize_any(Bytes)
 	}
 }
@@ -278,8 +282,9 @@ pub enum Value {
 	/// Also the crate will mark this value as non-editable in the host UI.
 	///
 	/// The bytes ride as one byte string: a payload is tens of megabytes, and a
-	/// sequence puts one item on the wire for every byte of it.
-	Serialized(#[serde(with = "serialized_bytes")] Vec<u8>),
+	/// sequence puts one item on the wire for every byte of it. They are shared,
+	/// so asking for the state again copies a pointer instead of the audio.
+	Serialized(#[serde(with = "serialized_bytes")] Arc<[u8]>),
 	/// A placeholder value, used for parameters that are not yet implemented or is None.
 	#[default]
 	Nothing,
@@ -362,8 +367,11 @@ pub enum SetValue {
 	Float(f32),
 	/// An integer value.
 	Int(i32),
-	/// A serialized value, used for data that needs to persist across sessions,
-	Serialized(Vec<u8>),
+	/// A serialized value, used for data that needs to persist across sessions.
+	///
+	/// Shared, so a value read out of a parameter can be handed back to another
+	/// one without copying the payload.
+	Serialized(Arc<[u8]>),
 	/// A boolean value.
 	Bool(bool),
 	/// A placeholder value, used for parameters that are not yet implemented or is None.
@@ -427,6 +435,12 @@ impl From<&mut bool> for SetValue {
 
 impl From<Vec<u8>> for SetValue {
 	fn from(v: Vec<u8>) -> Self {
+		Self::Serialized(v.into())
+	}
+}
+
+impl From<Arc<[u8]>> for SetValue {
+	fn from(v: Arc<[u8]>) -> Self {
 		Self::Serialized(v)
 	}
 }
@@ -470,7 +484,7 @@ impl From<Option<bool>> for SetValue {
 impl From<Option<Vec<u8>>> for SetValue {
 	fn from(v: Option<Vec<u8>>) -> Self {
 		if let Some(v) = v {
-			Self::Serialized(v)
+			Self::Serialized(v.into())
 		} else {
 			Self::Nothing
 		}
@@ -506,7 +520,7 @@ impl SetValue {
 	}
 
 	/// Returns the serialized value if it is a serialized value, otherwise returns None.
-	pub fn serialized(self) -> Option<Vec<u8>> {
+	pub fn serialized(self) -> Option<Arc<[u8]>> {
 		if let Self::Serialized(v) = self {
 			Some(v)
 		} else {

@@ -109,7 +109,7 @@ fn test_parameter() {
 	assert_eq!(params.a, 0.5);
 	params.set_parameter("b", SetValue::Int(5));
 	assert_eq!(params.b, 5);
-	params.set_parameter("Foo", SetValue::Serialized("World".as_bytes().to_vec()));
+	params.set_parameter("Foo", SetValue::Serialized("World".as_bytes().into()));
 	assert_eq!(params.c, "World");
 	params.set_parameter("d.f", SetValue::Float(0.75));
 	assert_eq!(params.d.f, 0.75);
@@ -119,7 +119,10 @@ fn test_parameter() {
 	assert!(params.boo);
 	params.set_parameter("_e", SetValue::Nothing);
 	assert_eq!(params._e, Vec::new());
-	params.set_parameter("d.h", SetValue::Serialized(to_binary(&(2.0, 3.0)).unwrap()));
+	params.set_parameter(
+		"d.h",
+		SetValue::Serialized(to_binary(&(2.0, 3.0)).unwrap().into()),
+	);
 	assert_eq!(params.d.h, (2.0, 3.0));
 }
 
@@ -468,7 +471,7 @@ fn a_payload_rides_as_one_byte_string() {
 	use crate::parameters::traits::{from_binary, to_binary};
 
 	let payload: Vec<u8> = (0..64 * 1024).map(|index| index as u8).collect();
-	let encoded = to_binary(&Value::Serialized(payload.clone())).expect("the value encodes");
+	let encoded = to_binary(&Value::Serialized(payload.clone().into())).expect("the value encodes");
 
 	assert!(
 		encoded.len() <= payload.len() + 32,
@@ -479,7 +482,7 @@ fn a_payload_rides_as_one_byte_string() {
 
 	let back: Value = from_binary(encoded).expect("the value decodes");
 
-	assert_eq!(back, Value::Serialized(payload));
+	assert_eq!(back, Value::Serialized(payload.into()));
 }
 
 /// A project saved before the byte string change still opens: the payload used
@@ -505,5 +508,5 @@ fn a_payload_saved_as_a_list_still_reads() {
 
 	let back: Value = from_binary(encoded).expect("the old shape decodes");
 
-	assert_eq!(back, Value::Serialized(payload));
+	assert_eq!(back, Value::Serialized(payload.into()));
 }

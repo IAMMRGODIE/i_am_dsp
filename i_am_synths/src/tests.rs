@@ -369,7 +369,7 @@ fn the_drawn_pages_survive_a_state_round_trip() {
 	let mut restored = SpectrumWeb::new();
 	assert!(restored.set_parameter(
 		"oscillator.frames",
-		SetValue::Serialized(to_binary(&pages).expect("the pages encode")),
+		SetValue::Serialized(to_binary(&pages).expect("the pages encode").into()),
 	));
 	assert_eq!(restored.feed().frames()[0].levels[0], 0.25);
 }
@@ -897,7 +897,7 @@ fn an_imported_table_plays_and_survives_the_state() {
 	assert!(Parameters::set_parameter(
 		&mut plugin,
 		"imported",
-		SetValue::Serialized(binary.clone())
+		SetValue::Serialized(binary.clone().into())
 	));
 	assert!(Parameters::set_parameter(
 		&mut plugin,
@@ -988,7 +988,7 @@ fn the_pitch_curve_survives_the_state() {
 	assert!(Parameters::set_parameter(
 		&mut plugin,
 		"pitch_curve",
-		SetValue::Serialized(bytes.clone())
+		SetValue::Serialized(bytes.clone().into())
 	));
 
 	let stored = Parameters::get_parameters(&plugin)
@@ -997,7 +997,7 @@ fn the_pitch_curve_survives_the_state() {
 		.expect("the curve is a parameter");
 
 	match stored.value {
-		Value::Serialized(data) => assert_eq!(data, bytes),
+		Value::Serialized(data) => assert_eq!(&data[..], &bytes[..]),
 		other => panic!("unexpected value: {other:?}"),
 	}
 }

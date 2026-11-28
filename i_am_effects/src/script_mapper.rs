@@ -693,7 +693,7 @@ mod tests {
 		let saved = "[x * 2.0, a]";
 		let bytes = to_binary(&saved.to_string()).expect("a serialized script");
 
-		assert!(effect.set_parameter("script", SetValue::Serialized(bytes)));
+		assert!(effect.set_parameter("script", SetValue::Serialized(bytes.into())));
 		effect.sync_script();
 
 		assert_eq!(effect.script, saved, "the loaded script was reset");

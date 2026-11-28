@@ -97,7 +97,7 @@ macro_rules! product {
 
 				parameters.push(Parameter::new(
 					"patch",
-					Value::Serialized(self.0.shared.text().into_bytes()),
+					Value::Serialized(self.0.shared.text().into_bytes().into()),
 				));
 
 				// The payloads the nodes play live beside the text, in their own
@@ -117,10 +117,10 @@ macro_rules! product {
 						self.0.shared.set_macro(name, value)
 					}
 					("patch", SetValue::Serialized(bytes)) => {
-						let Ok(text) = String::from_utf8(bytes) else {
+						let Ok(text) = std::str::from_utf8(&bytes) else {
 							return false;
 						};
-						self.0.shared.set_text(&text)
+						self.0.shared.set_text(text)
 					}
 					("patch_slots", SetValue::Serialized(bytes)) => {
 						self.0.shared.set_slot_state(&bytes)
@@ -279,6 +279,10 @@ mod tests {
 			first, second,
 			"the blob was encoded again with nothing changed"
 		);
+		assert!(
+			Arc::ptr_eq(&first, &second),
+			"the second save copied the audio instead of sharing it"
+		);
 
 		{
 			let slot = shared.slots.sample(4);
@@ -312,10 +316,10 @@ mod tests {
 		);
 
 		let mut product = PatcherEffect::default();
-		assert!(product.set_parameter("patch", SetValue::Serialized(text.as_bytes().to_vec())));
+		assert!(product.set_parameter("patch", SetValue::Serialized(text.as_bytes().into())));
 		assert!(product.set_parameter(
 			"patch_slots",
-			SetValue::Serialized(to_binary(&state).expect("the state serializes")),
+			SetValue::Serialized(to_binary(&state).expect("the state serializes").into()),
 		));
 
 		let saved = product
@@ -374,7 +378,7 @@ mod tests {
 		};
 
 		let mut product = PatcherEffect::default();
-		assert!(product.set_parameter("patch", SetValue::Serialized(text.as_bytes().to_vec())));
+		assert!(product.set_parameter("patch", SetValue::Serialized(text.as_bytes().into())));
 
 		let mut info = ProcessInfos::default();
 		info.sample_rate = 48_000;
@@ -508,7 +512,7 @@ mod tests {
 			panic!("the patch parameter is not serialized");
 		};
 
-		String::from_utf8(bytes.clone()).expect("utf-8")
+		String::from_utf8(bytes.to_vec()).expect("utf-8")
 	}
 
 	#[test]
@@ -527,7 +531,9 @@ mod tests {
 		assert!(text.contains("voice:out"), "{text}");
 
 		let changed = text.replace("set 3 cutoff=1200", "set 3 cutoff=500");
-		assert!(generator.set_parameter("patch", SetValue::Serialized(changed.into_bytes())));
+		assert!(
+			generator.set_parameter("patch", SetValue::Serialized(changed.into_bytes().into()))
+		);
 		assert!(patch_text(&generator).contains("cutoff=500"));
 	}
 
@@ -535,7 +541,9 @@ mod tests {
 	fn a_broken_state_is_refused() {
 		let mut generator = PatcherGenerator::default();
 
-		assert!(!generator.set_parameter("patch", SetValue::Serialized(b"node nope".to_vec())));
+		assert!(
+			!generator.set_parameter("patch", SetValue::Serialized(b"node nope".to_vec().into()))
+		);
 		assert!(patch_text(&generator).contains("synth:additive"));
 	}
 }

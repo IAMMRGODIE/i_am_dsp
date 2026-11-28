@@ -281,7 +281,7 @@ impl Parameters for String {
 	fn get_parameters(&self) -> Vec<Parameter> {
 		vec![Parameter::new(
 			"data",
-			Value::Serialized(self.as_bytes().to_vec()),
+			Value::Serialized(self.as_bytes().into()),
 		)]
 	}
 
@@ -372,10 +372,9 @@ pub fn to_binary<T: serde::Serialize>(
 ///
 /// This function will panic if the data cannot be deserialized.
 pub fn from_binary<T: serde::de::DeserializeOwned>(
-	data: Vec<u8>,
+	data: impl AsRef<[u8]>,
 ) -> Result<T, ciborium::de::Error<std::io::Error>> {
-	let slice = data.as_slice();
-	from_reader(slice)
+	from_reader(data.as_ref())
 }
 
 /// A simple wrapper around a sturct makes it possible to have a sturct with multiple parameter setters.

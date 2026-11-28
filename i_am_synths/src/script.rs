@@ -393,7 +393,7 @@ impl Parameters for ScriptedVoice {
 		// that is actually playing.
 		parameters.push(Parameter::new(
 			"script",
-			Value::Serialized(self.feed.source().into_bytes()),
+			Value::Serialized(self.feed.source().into_bytes().into()),
 		));
 		parameters
 	}
@@ -403,7 +403,7 @@ impl Parameters for ScriptedVoice {
 		// is not involved, so the feed is told directly.
 		if identifier == "script" {
 			if let SetValue::Serialized(bytes) = value
-				&& let Ok(source) = String::from_utf8(bytes)
+				&& let Ok(source) = String::from_utf8(bytes.to_vec())
 			{
 				let _ = self.feed.apply(source);
 				return true;
@@ -764,7 +764,7 @@ mod tests {
 		let mut voice = ScriptedVoice::new(48_000, feed.clone());
 		let source = "let ratio = 5.0; let amplitude = 1.0; let damping = 0.0; let phase = 0.0;";
 
-		assert!(voice.set_parameter("script", SetValue::Serialized(source.as_bytes().to_vec())));
+		assert!(voice.set_parameter("script", SetValue::Serialized(source.as_bytes().into())));
 		assert_eq!(feed.source(), source);
 	}
 

@@ -299,7 +299,7 @@ fn serde_field() {
 
 	// round-trip through the serialized form
 	let bytes = to_binary(&(3.0, 4.0)).expect("serialize should work");
-	assert!(s.set_parameter("pos", SetValue::Serialized(bytes)));
+	assert!(s.set_parameter("pos", SetValue::Serialized(bytes.into())));
 	assert_eq!(s.pos, (3.0, 4.0));
 	assert!(!s.set_parameter("pos", SetValue::Float(0.0)));
 }
@@ -326,12 +326,12 @@ fn persist_field() {
 	let params = p.get_parameters();
 	assert_eq!(params[0].identifier, "name");
 	if let Value::Serialized(data) = &params[0].value {
-		assert_eq!(data, b"hello");
+		assert_eq!(&data[..], b"hello");
 	} else {
 		panic!("expected a serialized value");
 	}
 
-	assert!(p.set_parameter("name", SetValue::Serialized(b"world".to_vec())));
+	assert!(p.set_parameter("name", SetValue::Serialized(b"world".to_vec().into())));
 	assert_eq!(p.name, "world");
 	assert!(!p.set_parameter("name", SetValue::Float(0.0)));
 }
