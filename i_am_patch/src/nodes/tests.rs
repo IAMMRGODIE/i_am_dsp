@@ -360,6 +360,89 @@ mod source_tests {
 		);
 	}
 
+	fn block_at(rate: usize, tempo: Option<f32>) -> BlockContext {
+		let mut context = crate::block::PatchContext::new(rate);
+		context.set_transport(tempo, None);
+
+		BlockContext {
+			frames: BLOCK,
+			rate,
+			block: 0,
+			events: Vec::new(),
+			context: Box::new(context),
+		}
+	}
+
+	/// One Sync switch for the whole envelope: with it on, a stage lasts what the
+	/// host's tempo says, and a host with no tempo leaves the free length standing.
+	#[test]
+	fn a_note_envelope_can_follow_the_tempo() {
+		let rate = 48_000;
+		let block_ms = BLOCK as f32 / rate as f32 * 1000.0;
+		let mut params = BTreeMap::new();
+
+		// A thirty-second of a beat is 15.6 ms at 120 bpm: a delay the test can
+		// step over, while the attack below is a whole beat (500 ms).
+		params.insert("delay.beats", 0.03125);
+		params.insert("attack_time", 10.0);
+		params.insert("attack.beats", 1.0);
+		params.insert("sync", 1.0);
+		params.insert("velocity", 0.0);
+
+		let mut node = super::note_env::NoteEnvNode::new(&params);
+		let mut context = block_at(rate, Some(120.0));
+
+		context.events.push(NoteEvent::NoteOn {
+			channel: 0,
+			note: 60,
+			velocity: 1.0,
+		});
+
+		assert_eq!(
+			control(&mut node, &mut context),
+			0.0,
+			"the delay was skipped"
+		);
+		context.events.clear();
+
+		let mut level = 0.0;
+
+		for _ in 0..5 {
+			level = control(&mut node, &mut context);
+		}
+
+		assert_eq!(level, 0.0, "the delay was not respected");
+
+		// Two dozen blocks is 32 ms: past the delay, and a fraction of the 500 ms
+		// beat the attack now lasts. The free 10 ms attack would be at the top.
+		for _ in 0..18 {
+			level = control(&mut node, &mut context);
+		}
+
+		let expected = (24.0 * block_ms - 15.625) / 500.0;
+
+		assert!(
+			(level - expected).abs() < 0.01,
+			"{level} against {expected}"
+		);
+		assert!(level < 0.1, "the free length was used instead: {level}");
+
+		// A host with no tempo leaves the free length standing: no guessed 120 bpm.
+		let mut node = super::note_env::NoteEnvNode::new(&params);
+		let mut context = block_at(rate, None);
+
+		context.events.push(NoteEvent::NoteOn {
+			channel: 0,
+			note: 60,
+			velocity: 1.0,
+		});
+
+		let free = control(&mut node, &mut context);
+		let expected = block_ms / 10.0;
+
+		assert!((free - expected).abs() < 0.02, "{free} against {expected}");
+	}
+
 	/// Delay and hold are stages too: the note waits out the delay, and the hold
 	/// keeps it at full before the decay starts.
 	#[test]

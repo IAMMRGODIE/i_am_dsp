@@ -100,6 +100,20 @@ const fn log_param(name: &'static str, default: f32, min: f32, max: f32) -> Para
 	}
 }
 
+/// A switch: the page draws it as a toggle, and its value is 0 or 1.
+const fn toggle_param(name: &'static str, default: f32) -> ParamDesc {
+	ParamDesc {
+		name,
+		default,
+		min: 0.0,
+		max: 1.0,
+		logarithmic: false,
+		step: 1.0,
+		choices: None,
+		boolean: true,
+	}
+}
+
 const fn step_param(name: &'static str, default: f32, min: f32, max: f32, step: f32) -> ParamDesc {
 	ParamDesc {
 		name,
@@ -644,6 +658,14 @@ const BUILTINS: &[NodeDesc] = &[
 			param("decay_bend", 0.0, -10.0, 10.0),
 			param("release_bend", 0.0, -10.0, 10.0),
 			param("velocity", 0.5, 0.0, 1.0),
+			// One Sync switch for the whole envelope, as the audio envelope has:
+			// the musical lengths below are what the switch turns on.
+			toggle_param("sync", 0.0),
+			log_param("delay.beats", 1.0, 0.03125, 32.0),
+			log_param("attack.beats", 1.0, 0.03125, 32.0),
+			log_param("hold.beats", 1.0, 0.03125, 32.0),
+			log_param("decay.beats", 1.0, 0.03125, 32.0),
+			log_param("release.beats", 1.0, 0.03125, 32.0),
 		],
 	},
 	NodeDesc {

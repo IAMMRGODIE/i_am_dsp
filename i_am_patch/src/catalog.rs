@@ -237,8 +237,8 @@ fn kind_json(kind: &NodeDesc) -> Value {
 		sections.retain(|section| section.name.as_deref() == Some("Envelope"));
 
 		for section in &mut sections {
-			// The audio envelope's musical-time sub-parameters are not this node's:
-			// it has no host tempo of its own to follow.
+			// The per-stage sync toggles stay the audio envelope's: this node has the
+			// one envelope-wide switch in its header, like the audio card.
 			section.controls.retain(|control| {
 				matches!(
 					control.id.as_str(),
@@ -251,14 +251,37 @@ fn kind_json(kind: &NodeDesc) -> Value {
 						| "sustain_level"
 						| "release_time"
 						| "release_bend"
+						| "sync"
+						| "delay.beats"
+						| "attack.beats"
+						| "hold.beats"
+						| "decay.beats"
+						| "release.beats"
 				)
 			});
 			section.controls.push(velocity_control());
 		}
 
+		// This card's own picture: it draws delay, hold and the bends, and it knows
+		// the Sync switch, which the product envelope hero does not.
+		for section in &mut sections {
+			section.hero = Some("patch-envelope".to_string());
+		}
+
 		hero = sections.iter().find_map(|section| section.hero.clone());
-		// Ten knobs in a row: the page needs the room the audio envelope's does.
-		face = Some((820.0, 300.0));
+		// The Sync switch trades the free lengths for musical ones, in the header
+		// where the audio envelope keeps its own.
+		header = &["sync"];
+		switches = [i_am_web_gui::Switch::new(
+			"sync",
+			BEAT_CONTROLS,
+			TIME_CONTROLS,
+		)]
+		.iter()
+		.map(|row| json!({ "control": row.control, "on": row.on, "off": row.off }))
+		.collect();
+		// Eleven controls on one page: the room the audio envelope's page takes.
+		face = Some((860.0, 300.0));
 		pages = pages_json(
 			&[i_am_web_gui::Page::new("Envelope", &["Envelope"])],
 			&sections,
@@ -343,6 +366,24 @@ fn sections_json(sections: &[i_am_web_gui::Section], hidden: &[&str]) -> Vec<Val
 		})
 		.collect()
 }
+
+/// The five stages' musical lengths, in the order the page shows them.
+const BEAT_CONTROLS: &[&str] = &[
+	"delay.beats",
+	"attack.beats",
+	"hold.beats",
+	"decay.beats",
+	"release.beats",
+];
+
+/// The same stages as free lengths, which the Sync switch takes away.
+const TIME_CONTROLS: &[&str] = &[
+	"delay_time",
+	"attack_time",
+	"hold_time",
+	"decay_time",
+	"release_time",
+];
 
 /// The note's velocity knob, which the audio envelope does not have: it scales
 /// the whole contour rather than one stage of it.

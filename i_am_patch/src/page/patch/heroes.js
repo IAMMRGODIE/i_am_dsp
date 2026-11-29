@@ -173,14 +173,22 @@
   /// duration: the picture is a shape, not a clock. Every stage follows its bend,
   /// which is the curve the audio side reads.
   function patchEnvelopeHero(values) {
-    var stage = function (name, fallback) {
-      return Math.max(patchValue(values, name, fallback), 0);
+    // The card has no host tempo, so a synced stage is drawn at 120 bpm and the
+    // label says which: the picture shows the shape the tempo scales, not a
+    // guessed tempo the sound would disagree with.
+    var synced = patchValue(values, "sync", 0) > 0.5;
+    var stage = function (free_name, beats_name, fallback) {
+      var free = Math.max(patchValue(values, free_name, fallback), 0);
+
+      if (!synced) return free;
+
+      return Math.max(patchValue(values, beats_name, 1), 0) * 500;
     };
-    var delay = stage("delay_time", 0);
-    var attack = stage("attack_time", 10);
-    var hold = stage("hold_time", 0);
-    var decay = stage("decay_time", 100);
-    var release = stage("release_time", 100);
+    var delay = stage("delay_time", "delay.beats", 0);
+    var attack = stage("attack_time", "attack.beats", 10);
+    var hold = stage("hold_time", "hold.beats", 0);
+    var decay = stage("decay_time", "decay.beats", 100);
+    var release = stage("release_time", "release.beats", 100);
     var sustain = Math.min(Math.max(patchValue(values, "sustain_level", 0.7), 0), 1);
     var bends = [
       patchValue(values, "attack_bend", 0),
@@ -231,7 +239,8 @@
       '<line x1="20" y1="148" x2="500" y2="148" stroke="#2a2a2a"/>' +
       '<path d="' + patchTrace(points) + ' L 20 148 Z" fill="var(--accent)" fill-opacity=".08"/>' +
       '<path d="' + patchTrace(points) + '" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>'
-    ) + '<div class="hero-label" style="left:2%;top:2%">ADSR</div>';
+    ) + '<div class="hero-label" style="left:2%;top:2%">' +
+      (synced ? "ADSR · 120 BPM" : "ADSR") + '</div>';
   }
 
   function patchProductHero(name, shape) {

@@ -1,8 +1,13 @@
 //! The note-triggered envelope: a control source for per-note contours.
 
-use i_am_dsp::prelude::{Dahdsr, EnvelopeTimes};
+use i_am_dsp::ProcessInfos;
+use i_am_dsp::prelude::{Dahdsr, EnvelopeTimes, SyncedTime};
 
 use super::*;
+
+/// The stages, in the order the lengths are kept: delay, attack, hold, decay,
+/// release.
+const STAGES: usize = 5;
 
 /// An ADSR driven by the notes, as a control source.
 ///
@@ -22,7 +27,12 @@ use super::*;
 /// note takes the single contour over, the way the MIDI source behaves.
 pub(super) struct NoteEnvNode {
 	envelope: Dahdsr,
+	/// The free lengths, in milliseconds: what a stage lasts with Sync off.
 	times: EnvelopeTimes,
+	/// The musical lengths, one per stage, in quarter-note beats.
+	musical: [SyncedTime; STAGES],
+	/// Whether every stage follows the host's tempo instead of its own length.
+	sync: bool,
 	/// The three bends, kept so one parameter change can re-apply all of them.
 	bends: [f32; 3],
 	/// How much of the note's velocity reaches the contour.
@@ -42,6 +52,8 @@ impl NoteEnvNode {
 				decay: 200.0,
 				release: 200.0,
 			},
+			musical: [SyncedTime::synced(1.0); STAGES],
+			sync: false,
 			bends: [0.0; 3],
 			velocity: 0.5,
 			played: 1.0,
@@ -56,7 +68,32 @@ impl NoteEnvNode {
 		node
 	}
 
-	/// Hands the current parameters to the contour.
+	/// The stage lengths for this block, in milliseconds.
+	///
+	/// With Sync on, a stage takes its length from the host's tempo; a host that
+	/// reports none leaves the free length standing, because a guessed tempo would
+	/// make the same patch play differently in every host.
+	fn times_at(&self, infos: &ProcessInfos) -> EnvelopeTimes {
+		let to_ms = |stage: SyncedTime, free: f32| {
+			if self.sync {
+				stage
+					.synced_seconds(infos)
+					.map_or(free, |seconds| seconds * 1000.0)
+			} else {
+				free
+			}
+		};
+
+		EnvelopeTimes {
+			delay: to_ms(self.musical[0], self.times.delay),
+			attack: to_ms(self.musical[1], self.times.attack),
+			hold: to_ms(self.musical[2], self.times.hold),
+			decay: to_ms(self.musical[3], self.times.decay),
+			release: to_ms(self.musical[4], self.times.release),
+		}
+	}
+
+	/// Hands the current free lengths and bends to the contour.
 	fn apply(&mut self) {
 		self.envelope.set_times(self.times);
 		self.envelope
@@ -79,6 +116,11 @@ impl BlockNode for NoteEnvNode {
 			}
 		}
 
+		// The tempo moves between blocks, and a synced stage has to follow it, so
+		// the lengths are worked out here rather than when a knob moves.
+		let times = self.times_at(context.context.infos());
+		self.envelope.set_times(times);
+
 		let frames = context.frames.min(BLOCK);
 		let milliseconds = frames as f32 / context.rate as f32 * 1000.0;
 		let level = self.envelope.advance(milliseconds);
@@ -98,6 +140,12 @@ impl BlockNode for NoteEnvNode {
 			"hold_time" => self.times.hold = value.max(0.0),
 			"decay_time" => self.times.decay = value.max(0.0),
 			"release_time" => self.times.release = value.max(0.0),
+			"delay.beats" => self.musical[0].beats = value.clamp(0.03125, 32.0),
+			"attack.beats" => self.musical[1].beats = value.clamp(0.03125, 32.0),
+			"hold.beats" => self.musical[2].beats = value.clamp(0.03125, 32.0),
+			"decay.beats" => self.musical[3].beats = value.clamp(0.03125, 32.0),
+			"release.beats" => self.musical[4].beats = value.clamp(0.03125, 32.0),
+			"sync" => self.sync = value > 0.5,
 			"sustain_level" => self.envelope.set_sustain(value),
 			"attack_bend" => self.bends[0] = value,
 			"decay_bend" => self.bends[1] = value,
