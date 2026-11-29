@@ -20,6 +20,7 @@ use crate::modulation::SourceRuntime;
 use crate::sources::{SourceKind, SourceSettings, lfo_preset};
 
 mod adsr;
+mod note_env;
 mod oscillator;
 mod product;
 mod routing;
@@ -31,6 +32,7 @@ mod table;
 mod tests;
 
 use adsr::AdsrNode;
+use note_env::NoteEnvNode;
 use oscillator::{OscShapeNode, TableShapeNode};
 use product::ProductNode;
 use routing::{BandMix, BandSplit, Delay, MixLr, MixMs, Mixer, Source, SplitLr, SplitMs};
@@ -252,6 +254,7 @@ pub fn make_with(
 			points: points.to_vec(),
 		}),
 		"envelope" => Box::new(SourceNode::new(SourceKind::Envelope, rate, params, &[])),
+		"env:note" => Box::new(NoteEnvNode::new(params)),
 		"delay" => Box::new(Delay::new()),
 		"table:shape" => Box::new(TableShapeNode::new(params)),
 		"osc:shape" => Box::new(OscShapeNode::new(params)),

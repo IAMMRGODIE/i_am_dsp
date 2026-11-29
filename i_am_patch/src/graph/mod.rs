@@ -623,6 +623,22 @@ const BUILTINS: &[NodeDesc] = &[
 			log_param("release", 100.0, 1.0, 500.0),
 		],
 	},
+	// The envelope a note triggers, as a control: the audio `adsr` is the voice,
+	// and `envelope` follows audio. Neither gives a parameter a per-note contour.
+	NodeDesc {
+		id: "env:note",
+		name: "Note ADSR",
+		inputs: &[],
+		outputs: &[port("control", SignalKind::Control)],
+		latency: 0,
+		params: &[
+			log_param("attack", 10.0, 1.0, 5_000.0),
+			log_param("decay", 200.0, 1.0, 5_000.0),
+			param("sustain", 0.5, 0.0, 1.0),
+			log_param("release", 200.0, 1.0, 10_000.0),
+			param("velocity", 0.5, 0.0, 1.0),
+		],
+	},
 	NodeDesc {
 		id: "delay",
 		name: "Lookahead",

@@ -277,6 +277,126 @@ mod source_tests {
 		}
 	}
 
+	fn control(node: &mut super::note_env::NoteEnvNode, context: &mut BlockContext) -> f32 {
+		let mut outputs = [Buffer::Control(0.0)];
+
+		node.process(context, &[], &mut outputs);
+
+		match outputs[0] {
+			Buffer::Control(value) => value,
+			_ => panic!("the note envelope writes a control buffer"),
+		}
+	}
+
+	fn envelope(
+		attack: f32,
+		decay: f32,
+		sustain: f32,
+		release: f32,
+		velocity: f32,
+	) -> super::note_env::NoteEnvNode {
+		let mut params = BTreeMap::new();
+
+		params.insert("attack", attack);
+		params.insert("decay", decay);
+		params.insert("sustain", sustain);
+		params.insert("release", release);
+		params.insert("velocity", velocity);
+
+		super::note_env::NoteEnvNode::new(&params)
+	}
+
+	/// The contour follows the note: up during the attack, down to the sustain
+	/// while it is held, and back to silence once it ends.
+	#[test]
+	fn a_note_envelope_follows_the_note() {
+		let rate = 48_000;
+		let mut node = envelope(10.0, 1.0, 0.4, 1.0, 0.0);
+		let mut context = block(rate);
+
+		context.events.push(NoteEvent::NoteOn {
+			channel: 0,
+			note: 60,
+			velocity: 1.0,
+		});
+
+		// The block is shorter than the attack, so the first answer is partway up.
+		let rising = control(&mut node, &mut context);
+		let expected = BLOCK as f32 / 480.0;
+
+		assert!(
+			(rising - expected).abs() < 0.02,
+			"{rising} against {expected}"
+		);
+
+		context.events.clear();
+
+		let mut settled = rising;
+		for _ in 0..10 {
+			settled = control(&mut node, &mut context);
+		}
+
+		assert!((settled - 0.4).abs() < 1e-4, "{settled}");
+
+		context.events.push(NoteEvent::NoteOff {
+			channel: 0,
+			note: 60,
+			velocity: 0.0,
+		});
+		let released = control(&mut node, &mut context);
+		assert!(released < 1e-4, "{released}");
+
+		// A second note starts the contour again.
+		context.events.clear();
+		context.events.push(NoteEvent::NoteOn {
+			channel: 0,
+			note: 62,
+			velocity: 1.0,
+		});
+		let again = control(&mut node, &mut context);
+		assert!(
+			again > 0.1,
+			"a second note did not restart the contour: {again}"
+		);
+	}
+
+	/// The velocity knob is how much of the note's velocity reaches the contour.
+	#[test]
+	fn a_note_envelope_follows_the_velocity() {
+		let rate = 48_000;
+
+		let mut half = envelope(1.0, 500.0, 0.0, 1.0, 1.0);
+		let mut context = block(rate);
+		context.events.push(NoteEvent::NoteOn {
+			channel: 0,
+			note: 60,
+			velocity: 0.5,
+		});
+		let half = control(&mut half, &mut context);
+		assert!((half - 0.5).abs() < 0.01, "{half}");
+
+		let mut full = envelope(1.0, 500.0, 0.0, 1.0, 1.0);
+		let mut context = block(rate);
+		context.events.push(NoteEvent::NoteOn {
+			channel: 0,
+			note: 60,
+			velocity: 1.0,
+		});
+		let full = control(&mut full, &mut context);
+		assert!((full - 1.0).abs() < 0.01, "{full}");
+
+		// With the knob at zero every note reaches the same peak.
+		let mut flat = envelope(1.0, 500.0, 0.0, 1.0, 0.0);
+		let mut context = block(rate);
+		context.events.push(NoteEvent::NoteOn {
+			channel: 0,
+			note: 60,
+			velocity: 0.2,
+		});
+		let flat = control(&mut flat, &mut context);
+		assert!((flat - 1.0).abs() < 0.01, "{flat}");
+	}
+
 	fn run(node: &mut SourceNode, context: &mut BlockContext, input: f32) -> f32 {
 		let mut outputs = [Buffer::Control(0.0)];
 		let audio = AudioBlock {

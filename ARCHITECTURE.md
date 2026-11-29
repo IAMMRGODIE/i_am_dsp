@@ -430,12 +430,15 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   基值归一化、加 `depth × unit(源)` 再反归一化，所以 cutoff 的 11 个八度上 `depth=0.33` 约 3.6 个八度；环画在同一条
   轴上，「环走多少」和「声音走多少」是一回事。patch 与 rack 各有一份映射（`graph/mod.rs`、`i_am_rack/src/engine/
   render.rs`），都必须与页面的 `IAmCard.norm/at` 一致；rack 的实时调制预览复算的就是引擎那套算术，所以也要拿到
-  `unipolar` 标记。极性：envelope/pitch/midi 本就在 0..1，`centered` 与 `frombase` 结果相同；LFO/random/table 双极。
+  `unipolar` 标记。极性：envelope/env:note/pitch/midi 本就在 0..1，`centered` 与 `frombase` 结果相同；LFO/random/table 双极。
   默认 `FromBase`；控制率每 64 样本取一次。**深度面板（alt + 右键）的每一行都是一条链接**：`patch.mods` 的下标删除后
   会前移，编辑时按「源节点 + 目标参数」找回当前下标（`liveModSlot`）；没开面板时 alt + 拖旋钮改的是最后碰到的那一行。
 - `map` 是唯一**吃 control 吐 control** 的节点（一个控制入口、一个出口、没有参数，曲线就是全部内容）：调制是把控制
   加到参数的现有值上，map 是把一个控制按曲线变成另一个控制。拆分与合并成对、端口同名对得上：`split:ms`/`mix:ms`、
   `split:lr`/`mix:lr`、`split:bands`/`mix:bands`（复用 rack 的 LR4 `crossover.rs`）。
+- **`env:note` 是音符触发的 ADSR，作为一个控制源**（`nodes/note_env.rs`）：音频 `adsr` 是声部、`envelope` 是跟随器，
+  两者都给不了参数一条每音符的轮廓。它没有输入、输出一根 control，靠 `BlockContext::events` 走 A/D/S/R；放进 VOICE 组
+  就是每音符一份（组会因为这个调制链接把它吸进去），组外退化成「最后一个音」。控制率、块级，够给 cutoff/FM 深度用。
 - LFO 可以 one-shot（跑完一个周期停在末尾，voice 组里就是每个音符扫一次；`SourceSettings::lfo_one_shot`，节点上是
   `one_shot` 开关）；没有被调制的参数原样下发，不会因为归一化被夹进范围。`voice:in` 的 `voices`（1–8，默认 8）是图
   参数，改一下 generation 就变。**一个音符只起一个 voice**：`PatchContext` 用 `set_sample_offset` 把 `events()` 收窄到

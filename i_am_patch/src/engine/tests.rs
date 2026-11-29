@@ -1823,6 +1823,81 @@ fn a_modulated_parameter_reports_where_it_is() {
 	assert!(values.is_empty(), "{values:?}");
 }
 
+/// The note envelope is a control source, not a voice: a patch points it at a
+/// parameter, a note lifts that parameter, and the end of the note puts it back.
+#[test]
+fn a_note_envelope_shapes_a_parameter() {
+	let mut graph = Graph::new();
+	let envelope = graph.add_node("env:note", (0.0, 0.0)).expect("env");
+	let gain = graph.add_node("mod:gain", (100.0, 0.0)).expect("gain");
+
+	graph.set_param(envelope, "attack", 1.0);
+	graph.set_param(envelope, "decay", 500.0);
+	graph.set_param(envelope, "sustain", 0.0);
+	graph.set_param(envelope, "release", 1.0);
+	graph.set_param(envelope, "velocity", 0.0);
+	graph.set_param(gain, "gain", 1.0);
+	graph.modulate((envelope, 0), (gain, "gain"), 0.5);
+
+	let mut engine = Engine::new(&graph, 48_000).expect("the graph builds");
+	let input = vec![[0.0f32; 2]; BLOCK];
+	let mut out = vec![[0.0f32; 2]; BLOCK];
+	let mut values = Vec::new();
+
+	let read = |engine: &Engine, values: &mut Vec<(&'static str, f32)>| {
+		assert!(engine.values_into(gain, values), "no gain after a note");
+
+		values
+			.iter()
+			.find(|(name, _)| *name == "gain")
+			.expect("gain")
+			.1
+	};
+
+	let on = vec![NoteEvent::NoteOn {
+		channel: 0,
+		note: 60,
+		velocity: 1.0,
+	}];
+
+	// The control a source writes is read by the next block's modulation, so the
+	// note is lifted on the block after it arrives.
+	engine.process(&input, &on, &mut out);
+	engine.process(&input, &[], &mut out);
+	let lifted = read(&engine, &mut values);
+
+	let off = vec![NoteEvent::NoteOff {
+		channel: 0,
+		note: 60,
+		velocity: 0.0,
+	}];
+
+	engine.process(&input, &off, &mut out);
+	engine.process(&input, &[], &mut out);
+	let dropped = read(&engine, &mut values);
+
+	// The offset is a share of the parameter's own range, so the expectation is
+	// read through the same curve the engine uses.
+	let param = crate::graph::node("mod:gain")
+		.expect("the gain kind")
+		.params
+		.iter()
+		.find(|param| param.name == "gain")
+		.expect("gain");
+	let unit = param.normalize(1.0);
+	let expected_lifted = param.denormalize(unit + 0.5);
+	let expected_base = param.denormalize(unit);
+
+	assert!(
+		(lifted - expected_lifted).abs() < 0.2 * (expected_lifted - expected_base).abs(),
+		"the note never lifted the gain: {lifted} against {expected_lifted}"
+	);
+	assert!(
+		(dropped - expected_base).abs() < 0.05 * (expected_lifted - expected_base).abs(),
+		"the release never came back to the base: {dropped} against {expected_base}"
+	);
+}
+
 /// Two tables into one oscillator input are a mix, not a pile: the sum is half
 /// of each, frame for frame, with the envelope's random phase pinned.
 #[test]

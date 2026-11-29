@@ -493,6 +493,45 @@ mod tests {
 		assert!(group.contains(&table), "the table stayed outside the voice");
 	}
 
+	/// The note envelope has no audio edge, but one that shapes a node inside the
+	/// voice belongs to the voice: every note then gets its own contour.
+	#[test]
+	fn a_note_envelope_joins_the_voice_it_shapes() {
+		let mut graph = Graph::new();
+		let midi = graph.add_node("input:midi", (0.0, 0.0)).expect("midi");
+		let voice_in = graph.add_node("voice:in", (50.0, 0.0)).expect("voice in");
+		let table = graph.add_node("table:shape", (0.0, 100.0)).expect("table");
+		let envelope = graph.add_node("adsr", (150.0, 0.0)).expect("adsr");
+		let filter = graph.add_node("mod:filter", (250.0, 0.0)).expect("filter");
+		let note = graph
+			.add_node("env:note", (100.0, 150.0))
+			.expect("note env");
+		let voice_out = graph
+			.add_node("voice:out", (350.0, 0.0))
+			.expect("voice out");
+		let out = graph.add_node("out:audio", (450.0, 0.0)).expect("out");
+
+		graph.connect((midi, 0), (voice_in, 0));
+		graph.connect((voice_in, 0), (envelope, 0));
+		graph.connect((table, 0), (envelope, 1));
+		graph.connect((envelope, 0), (filter, 0));
+		graph.connect((filter, 0), (voice_out, 0));
+		graph.connect((voice_out, 0), (out, 0));
+		graph.modulate((note, 0), (filter, "cutoff"), 0.5);
+
+		assert!(
+			compile(&graph).is_ok(),
+			"the note envelope is not allowed in the voice"
+		);
+
+		let group = super::voice_group(&graph);
+
+		assert!(
+			group.contains(&note),
+			"the note envelope stayed outside the voice it shapes"
+		);
+	}
+
 	#[test]
 	fn a_missing_node_is_refused() {
 		let mut graph = Graph::new();
