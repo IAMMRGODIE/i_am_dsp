@@ -52,7 +52,12 @@ export default [
 			"no-irregular-whitespace": "error",
 			"valid-typeof": "error",
 			"use-isnan": "error",
-			"no-unused-vars": ["warn", { args: "none", caughtErrors: "none", varsIgnorePattern: "^_" }],
+			// An error a block decides to swallow is named `ignore`: the name is the
+			// comment. One that is not named that way is a mistake or an oversight.
+			"no-unused-vars": [
+				"warn",
+				{ args: "none", caughtErrors: "all", caughtErrorsIgnorePattern: "^ignore$", varsIgnorePattern: "^_" },
+			],
 			"no-loss-of-precision": "warn",
 			"no-sparse-arrays": "warn",
 			"no-constant-binary-expression": "warn",

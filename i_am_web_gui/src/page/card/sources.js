@@ -535,7 +535,7 @@
 
       try {
         svg.setPointerCapture(event.pointerId);
-      } catch (error) {
+      } catch (ignore) {
         // A synthetic or already-lost pointer has nothing to capture.
       }
 

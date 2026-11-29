@@ -315,7 +315,7 @@
       edit(event);
 
       if (svg.setPointerCapture) {
-        try { svg.setPointerCapture(event.pointerId); } catch (error) {}
+        try { svg.setPointerCapture(event.pointerId); } catch (ignore) {}
       }
     });
 

@@ -640,7 +640,7 @@
 
       try {
         hero.setPointerCapture(event.pointerId);
-      } catch (error) {
+      } catch (ignore) {
         // A synthetic pointer has nothing to capture.
       }
 

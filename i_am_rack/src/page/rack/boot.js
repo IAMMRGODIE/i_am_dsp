@@ -124,7 +124,7 @@
 
         try {
           parsed = JSON.parse(text);
-        } catch (error) {
+        } catch (ignore) {
           status.textContent = "not a preset file";
           return;
         }

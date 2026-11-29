@@ -116,7 +116,8 @@ node tools/lint/pages.mjs rack # 只查 crate 或名字匹配的那些
 
 `tools/lint/pages.mjs` 从各 crate 的 `concat!(include_str!(…))` 读出顺序（`i_am_web_gui` 的 `SCRIPT`/`CARD_SCRIPT`、
 `i_am_patch::PAGE_JS`、`i_am_rack::PAGE_JS`），按那个顺序拼成 bundle 交给 eslint，再把位置折回**原来的文件和行号**。
-规则只查正确性：未定义的名字、被后来的同名函数顶掉的函数（`page/no-duplicate-function`）、没人读的变量。
+规则只查正确性：未定义的名字、被后来的同名函数顶掉的函数（`page/no-duplicate-function`）、没人读的变量；
+决定吞掉的异常必须叫 `ignore`——名字就是那句注释，`catch (error) {}` 会被告知改名。
 格式化不查——JavaScript 和 Rust 一样由人排。有 error 时退出码 1，只有 warning 时算过。加页面文件之后跑一次。
 
 ## 常见改动怎么下手

@@ -110,7 +110,7 @@
         startBend: left[2] || 0,
         direction: right[1] > left[1] ? -1 : 1
       };
-      try { hero.setPointerCapture(event.pointerId); } catch (error) {}
+      try { hero.setPointerCapture(event.pointerId); } catch (ignore) {}
       event.preventDefault();
       return;
     }
@@ -123,7 +123,7 @@
       index: Number(point.getAttribute("data-amp-point")),
       pointerId: event.pointerId
     };
-    try { hero.setPointerCapture(event.pointerId); } catch (error) {}
+    try { hero.setPointerCapture(event.pointerId); } catch (ignore) {}
     event.preventDefault();
   }
 
@@ -163,7 +163,7 @@
     if (!ampDrag || event.pointerId !== ampDrag.pointerId) return;
 
     ampDrag = null;
-    try { hero.releasePointerCapture(event.pointerId); } catch (error) {}
+    try { hero.releasePointerCapture(event.pointerId); } catch (ignore) {}
     sendAmp(hero);
   }
 

@@ -234,7 +234,7 @@
       dial.classList.remove("mod-drag");
       try {
         dial.releasePointerCapture(event.pointerId);
-      } catch (error) {
+      } catch (ignore) {
         // Released outside the window.
       }
     }

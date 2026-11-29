@@ -96,7 +96,7 @@ function fallPointerDown(event) {
   if (hero.setPointerCapture) {
     try {
       hero.setPointerCapture(event.pointerId);
-    } catch (error) {}
+    } catch (ignore) {}
   }
 
   fallRender(hero);
@@ -148,7 +148,7 @@ function fallPointerUp(event) {
   if (hero.releasePointerCapture && fallDrag.pointerId !== undefined) {
     try {
       hero.releasePointerCapture(fallDrag.pointerId);
-    } catch (error) {}
+    } catch (ignore) {}
   }
 
   fallDrag = null;

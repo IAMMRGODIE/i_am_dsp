@@ -89,7 +89,7 @@
         await watchSave();
         return;
       }
-    } catch (error) {
+    } catch (ignore) {
       // No route: this page is served by something that cannot save.
     }
 
@@ -181,7 +181,7 @@
         await watchSave();
         return;
       }
-    } catch (error) {
+    } catch (ignore) {
       // No route: this page is served by something that cannot save.
     }
 

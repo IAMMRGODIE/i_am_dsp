@@ -105,7 +105,7 @@
     function stop(event) {
       if (!drag) return;
       drag = false;
-      try { track.releasePointerCapture(event.pointerId); } catch (error) {}
+      try { track.releasePointerCapture(event.pointerId); } catch (ignore) {}
     }
     track.addEventListener("pointerup", stop);
     track.addEventListener("pointercancel", stop);
