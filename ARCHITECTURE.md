@@ -437,8 +437,10 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   加到参数的现有值上，map 是把一个控制按曲线变成另一个控制。拆分与合并成对、端口同名对得上：`split:ms`/`mix:ms`、
   `split:lr`/`mix:lr`、`split:bands`/`mix:bands`（复用 rack 的 LR4 `crossover.rs`）。
 - **`env:note` 是音符触发的 ADSR，作为一个控制源**（`nodes/note_env.rs`）：音频 `adsr` 是声部、`envelope` 是跟随器，
-  两者都给不了参数一条每音符的轮廓。它没有输入、输出一根 control，靠 `BlockContext::events` 走 A/D/S/R；放进 VOICE 组
+  两者都给不了参数一条每音符的轮廓。它没有输入、输出一根 control，靠 `BlockContext::events` 走 D/A/H/D/S/R；放进 VOICE 组
   就是每音符一份（组会因为这个调制链接把它吸进去），组外退化成「最后一个音」。控制率、块级，够给 cutoff/FM 深度用。
+  它**不自己实现包络**：曲线与阶段在 `i_am_dsp/src/generators/adsr/shape.rs`（`EnvelopeTimes` + `level_at`/`release_share`
+  + 带时钟的 `Dahdsr`），音频 `Adsr::sample_time`/`sample_release_time` 也改成调用同一份——两处不会再各自漂移。
 - LFO 可以 one-shot（跑完一个周期停在末尾，voice 组里就是每个音符扫一次；`SourceSettings::lfo_one_shot`，节点上是
   `one_shot` 开关）；没有被调制的参数原样下发，不会因为归一化被夹进范围。`voice:in` 的 `voices`（1–8，默认 8）是图
   参数，改一下 generation 就变。**一个音符只起一个 voice**：`PatchContext` 用 `set_sample_offset` 把 `events()` 收窄到

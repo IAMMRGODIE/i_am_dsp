@@ -1,38 +1,5 @@
 use super::*;
 
-/// The stage lengths an envelope runs at, in milliseconds.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct EnvelopeTimes {
-	pub(super) delay: f32,
-	pub(super) attack: f32,
-	pub(super) hold: f32,
-	pub(super) decay: f32,
-	pub(super) release: f32,
-}
-
-impl EnvelopeTimes {
-	/// The lengths a fresh envelope starts with, matching the free parameters.
-	pub(super) const DEFAULT: Self = Self {
-		delay: 0.0,
-		attack: 10.0,
-		hold: 100.0,
-		decay: 100.0,
-		release: 100.0,
-	};
-
-	/// How long the note sounds before it is let go.
-	#[cfg(feature = "real_time_demo")]
-	pub(super) fn held(&self) -> f32 {
-		self.delay + self.attack + self.hold + self.decay
-	}
-
-	/// How long the note sounds in total, release included.
-	#[cfg(feature = "real_time_demo")]
-	pub(super) fn total(&self) -> f32 {
-		self.held() + self.release
-	}
-}
-
 /// One unison's properties that the controls fix: the frequency its detune makes
 /// of the note, how much of the unison blend it gets, and its pan gain per
 /// channel.

@@ -1,21 +1,8 @@
 //! The note-triggered envelope: a control source for per-note contours.
 
-use super::*;
+use i_am_dsp::prelude::{Dahdsr, EnvelopeTimes};
 
-/// Where the envelope is in its contour.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Stage {
-	/// Waiting for a note.
-	Idle,
-	/// Climbing to the note's peak.
-	Attack,
-	/// Falling from the peak to the sustain level.
-	Decay,
-	/// Holding the sustain level while the note is held.
-	Sustain,
-	/// Falling to silence after the note ends.
-	Release,
-}
+use super::*;
 
 /// An ADSR driven by the notes, as a control source.
 ///
@@ -24,46 +11,45 @@ enum Stage {
 /// a filter on a pluck -- without borrowing the amplitude envelope and forcing
 /// the two shapes to agree.
 ///
+/// The contour itself is the audio envelope's: `i_am_dsp` keeps one implementation
+/// of the stages and the curve ([Dahdsr]), and this node only drives its clock from
+/// the note events and the block time.
+///
 /// Inside the VOICE group every note gets its own copy (the group is rebuilt on a
 /// note), so a polyphonic patch has one contour per voice. Outside it, the newest
 /// note takes the single contour over, the way the MIDI source behaves.
 pub(super) struct NoteEnvNode {
-	stage: Stage,
-	level: f32,
-	/// The level the attack climbs to: the note's velocity, scaled by how much of
-	/// it the patch asked to hear.
-	peak: f32,
-	/// The level a release falls from, so a note released mid-attack still takes
-	/// the release time it asked for.
-	falling: f32,
-	attack: f32,
-	decay: f32,
-	sustain: f32,
-	release: f32,
+	envelope: Dahdsr,
+	times: EnvelopeTimes,
+	/// How much of the note's velocity reaches the contour.
 	velocity: f32,
+	/// The velocity of the note that is playing.
+	played: f32,
 }
 
 impl NoteEnvNode {
 	pub(super) fn new(params: &BTreeMap<&'static str, f32>) -> Self {
-		Self {
-			stage: Stage::Idle,
-			level: 0.0,
-			peak: 1.0,
-			falling: 0.0,
-			attack: param(params, "attack", 10.0),
-			decay: param(params, "decay", 200.0),
-			sustain: param(params, "sustain", 0.5),
-			release: param(params, "release", 200.0),
-			velocity: param(params, "velocity", 0.5),
+		let mut node = Self {
+			envelope: Dahdsr::new(),
+			// The control source has no delay or hold: a note starts the contour.
+			times: EnvelopeTimes {
+				delay: 0.0,
+				attack: 10.0,
+				hold: 0.0,
+				decay: 200.0,
+				release: 200.0,
+			},
+			velocity: 0.5,
+			played: 1.0,
+		};
+
+		for (name, value) in params {
+			node.set_param(name, *value);
 		}
-	}
 
-	/// How far the envelope moves in one sample, so the stage takes the time it
-	/// asked for whatever the block size.
-	fn step(amount: f32, milliseconds: f32, rate: f32) -> f32 {
-		let samples = (milliseconds / 1000.0 * rate).max(1.0);
+		node.envelope.set_times(node.times);
 
-		amount.max(0.0) / samples
+		node
 	}
 }
 
@@ -72,67 +58,43 @@ impl BlockNode for NoteEnvNode {
 		for event in &context.events {
 			match event {
 				NoteEvent::NoteOn { velocity, .. } => {
-					self.peak = 1.0 - self.velocity + self.velocity * velocity.clamp(0.0, 1.0);
-					self.stage = Stage::Attack;
+					self.played = velocity.clamp(0.0, 1.0);
+					self.envelope.gate_on();
 				}
-				NoteEvent::NoteOff { .. } | NoteEvent::Stop { .. } | NoteEvent::ImmediateStop
-					if self.stage != Stage::Idle =>
-				{
-					self.falling = self.level;
-					self.stage = Stage::Release;
+				NoteEvent::NoteOff { .. } | NoteEvent::Stop { .. } | NoteEvent::ImmediateStop => {
+					self.envelope.gate_off();
 				}
 				_ => {}
 			}
 		}
 
 		let frames = context.frames.min(BLOCK);
-		let rate = context.rate as f32;
-		let attack = Self::step(1.0, self.attack, rate);
-		let decay = Self::step(self.peak - self.sustain, self.decay, rate);
-		let release = Self::step(self.falling, self.release, rate);
-
-		for _ in 0..frames {
-			match self.stage {
-				Stage::Attack => {
-					self.level += attack;
-
-					if self.level >= self.peak {
-						self.level = self.peak;
-						self.stage = Stage::Decay;
-					}
-				}
-				Stage::Decay => {
-					self.level = (self.level - decay).max(self.sustain);
-
-					if self.level <= self.sustain {
-						self.level = self.sustain;
-						self.stage = Stage::Sustain;
-					}
-				}
-				Stage::Sustain => self.level = self.sustain,
-				Stage::Release => {
-					self.level -= release;
-
-					if self.level <= 0.0 {
-						self.level = 0.0;
-						self.stage = Stage::Idle;
-					}
-				}
-				Stage::Idle => self.level = 0.0,
-			}
-		}
+		let milliseconds = frames as f32 / context.rate as f32 * 1000.0;
+		let level = self.envelope.advance(milliseconds);
+		// The velocity scales the whole contour, the way the audio envelope scales
+		// a voice: a soft note is quieter at the sustain too, not only at the peak.
+		let gain = 1.0 - self.velocity + self.velocity * self.played;
 
 		if let Some(Buffer::Control(value)) = outputs.first_mut() {
-			*value = self.level.clamp(0.0, 1.0);
+			*value = (level * gain).clamp(0.0, 1.0);
 		}
 	}
 
 	fn set_param(&mut self, name: &str, value: f32) {
 		match name {
-			"attack" => self.attack = value.max(0.0),
-			"decay" => self.decay = value.max(0.0),
-			"sustain" => self.sustain = value.clamp(0.0, 1.0),
-			"release" => self.release = value.max(0.0),
+			"attack" => {
+				self.times.attack = value.max(0.0);
+				self.envelope.set_times(self.times);
+			}
+			"decay" => {
+				self.times.decay = value.max(0.0);
+				self.envelope.set_times(self.times);
+			}
+			"release" => {
+				self.times.release = value.max(0.0);
+				self.envelope.set_times(self.times);
+			}
+			"sustain" => self.envelope.set_sustain(value),
 			"velocity" => self.velocity = value.clamp(0.0, 1.0),
 			_ => {}
 		}

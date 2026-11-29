@@ -21,8 +21,13 @@ pub(crate) struct Note {
 mod tuning;
 pub use tuning::*;
 
+mod shape;
 mod state;
 
+pub(crate) use shape::bend;
+pub use shape::{Dahdsr, EnvelopeTimes};
+
+use shape::{level_at, release_share};
 use state::*;
 
 /// How often a carried phase is rebuilt from the note's absolute time.
@@ -534,33 +539,18 @@ impl<Osc: Oscillator<CHANNELS>, TuningSys: Tuning, const CHANNELS: usize>
 		(unison_pan / 2.0 * self.random_pan + 0.5 + self.pan / 2.0).clamp(0.0, 1.0)
 	}
 
-	/// Sample the ADSR envelope at given time in milliseconds
-	pub fn sample_time(&self, mut time: f32) -> f32 {
-		if time < self.times.delay {
-			return 0.0;
-		}
-		time -= self.times.delay;
-
-		if time < self.times.attack {
-			let t = time / self.times.attack;
-			// let a = bend(self.attack_time, self.attack_bend);
-			return bend(t, self.attack_bend);
-		}
-		time -= self.times.attack;
-
-		if time < self.times.hold {
-			return 1.0;
-		}
-		time -= self.times.hold;
-
-		if time < self.times.decay {
-			let t = time / self.times.decay;
-			let a = bend(t, self.decay_bend);
-			let v = 1.0 + (self.sustain_level - 1.0) * a;
-			return v;
-		}
-
-		self.sustain_level
+	/// Sample the ADSR envelope at given time in milliseconds.
+	///
+	/// The stages and their curve live in [`shape`](super::shape), so a control
+	/// source can walk the same envelope without counting samples.
+	pub fn sample_time(&self, time: f32) -> f32 {
+		level_at(
+			&self.times,
+			self.sustain_level,
+			self.attack_bend,
+			self.decay_bend,
+			time,
+		)
 	}
 
 	/// Replaces the attached effect to a single note.
@@ -580,9 +570,8 @@ impl<Osc: Oscillator<CHANNELS>, TuningSys: Tuning, const CHANNELS: usize>
 		if time >= self.times.release {
 			return None;
 		}
-		let t = time / self.times.release;
-		let a = bend(t, self.release_bend);
-		Some(1.0 - a)
+
+		Some(release_share(time, self.times.release, self.release_bend))
 	}
 }
 
@@ -1127,9 +1116,5 @@ impl<
 	}
 }
 
-pub(crate) fn bend(t: f32, bend: f32) -> f32 {
-	// One copy of the maths, in the same place a page editor reads it from.
-	crate::tools::page::segment_bend(t, bend)
-}
 #[cfg(test)]
 mod tests;
