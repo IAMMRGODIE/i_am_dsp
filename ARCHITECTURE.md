@@ -1,7 +1,7 @@
 # i_am_dsp — 架构文档
 
 > 状态：15 个 crate；CLAP 与 VST3（经 `clap-wrapper`）；界面是网页面板（Windows 走 WebView2、Linux 走
-> WebKitGTK、macOS 走 WKWebView）。可加载产品：`I Am Effects Web`、`I Am Synths`、`I Am Patch`；
+> WebKitGTK、macOS 走 WKWebView）。可加载产品：`I Am Effects`、`I Am Synths`、`I Am Patch`；
 > `I Am Multipass`（`i_am_rack`）自己就带 `export_plugin!`，可单独打包。
 >
 > 本文描述代码**现在是什么样**（不写行数/测试数——它们每次提交都在变）。要做什么见根目录的

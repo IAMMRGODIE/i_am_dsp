@@ -19,8 +19,10 @@ crate-type = ["cdylib"]
 
 # Read by "cargo bundle" (the i_am_bundler tool) when naming the .clap bundle.
 [package.metadata.i_am_dsp]
-name = "I Am Effects Web"
+name = "I Am Effects"
 vendor = "iamplugins"
+# The identifier keeps its old spelling: it is what a saved session points at,
+# and a display name is not.
 id = "iamdsp.effects.web"
 
 [dependencies]
