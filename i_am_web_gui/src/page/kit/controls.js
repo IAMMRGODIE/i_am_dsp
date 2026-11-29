@@ -133,33 +133,6 @@
     return control ? control.value : fallback;
   }
 
-  function heroSvg(content) {
-    return '<svg viewBox="0 0 520 160" preserveAspectRatio="none">' + content + '</svg>';
-  }
-
-  /// A hero that keeps its proportions: a circle stays a circle whatever shape
-  /// the hero box is.
-  function heroSvgSquare(content) {
-    return '<svg viewBox="0 0 520 160" preserveAspectRatio="xMidYMid meet">' + content + '</svg>';
-  }
-
-  function wavePath(amplitude, middle, cycles) {
-    var path = "";
-    for (var i = 0; i <= 180; i++) {
-      var x = 20 + i / 180 * 480;
-      var y = middle - Math.sin(i / 180 * Math.PI * 2 * cycles) * amplitude;
-      path += (i ? " L " : "M ") + x.toFixed(1) + " " + y.toFixed(1);
-    }
-    return path;
-  }
-
-  function escapeXml(value) {
-    return String(value === null || value === undefined ? "" : value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
 
   /// The scripted transfer function: a shaped curve over the input range, with
   /// the identity line for reference.

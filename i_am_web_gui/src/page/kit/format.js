@@ -53,51 +53,6 @@
     }
   }
 
-  /// The number shown in a knob's editor, in the unit the readout uses.
-  // ------------------------------------------------------------ value space
-  /// The scale of the smooth logarithmic map used when a logarithmic range
-  /// reaches zero or goes negative.
-  function symlogScale(spec) {
-    return Math.max(Math.abs(spec.min), Math.abs(spec.max), 1e-6) / 100;
-  }
-
-  function symlogNorm(spec, value) {
-    var scale = symlogScale(spec);
-    var low = Math.asinh(spec.min / scale);
-    var high = Math.asinh(spec.max / scale);
-    return high > low ? clamp((Math.asinh(value / scale) - low) / (high - low), 0, 1) : 0;
-  }
-
-  function symlogAt(spec, position) {
-    var scale = symlogScale(spec);
-    var low = Math.asinh(spec.min / scale);
-    var high = Math.asinh(spec.max / scale);
-    return high > low ? Math.sinh(low + clamp(position, 0, 1) * (high - low)) * scale : spec.min;
-  }
-
-  function norm(spec, value) {
-    if (spec.max === spec.min) return 0;
-
-    if (spec.log && spec.max > spec.min) {
-      return spec.min > 0
-        ? clamp(Math.log(value / spec.min) / Math.log(spec.max / spec.min), 0, 1)
-        : symlogNorm(spec, value);
-    }
-
-    return clamp((value - spec.min) / (spec.max - spec.min), 0, 1);
-  }
-
-  function at(spec, position) {
-    position = clamp(position, 0, 1);
-
-    if (spec.log && spec.max > spec.min) {
-      return spec.min > 0
-        ? spec.min * Math.pow(spec.max / spec.min, position)
-        : symlogAt(spec, position);
-    }
-
-    return spec.min + position * (spec.max - spec.min);
-  }
 
   function snap(spec, value) {
     if (spec.step && spec.step > 0) value = Math.round(value / spec.step) * spec.step;

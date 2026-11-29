@@ -111,7 +111,6 @@ var meter = { input: null, sidechain: null };
 // changes how much of it is visible, which changes how fast it appears to move.
 var envHistory = { input: [], output: [] };
 var envWindow = 128;
-var eqDrag = null;
 var eqSpectrum = { input: null, output: null, rate: 0, inputPath: "", outputPath: "" };
 var ENV_MAX = 512;
   var scope = { input: null, output: null, sidechain: null };

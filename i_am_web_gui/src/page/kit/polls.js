@@ -254,27 +254,6 @@
     reader.readAsArrayBuffer(file);
   }
 
-  /// Moves one slice mark, once a drag on it ends.
-  /// Asks the route for a fresh set of slice marks, from the grid settings or
-  /// from the transients.
-  function generateSlices() {
-    var mode = controls["oscillator.slice_mode"] ? Math.round(controls["oscillator.slice_mode"].value) : 0;
-    var start = controls["oscillator.slice_start"] ? controls["oscillator.slice_start"].value : 0;
-    var step = controls["oscillator.slice_step"] ? controls["oscillator.slice_step"].value : 0.125;
-
-    fetch("/sample?action=slices&mode=" + (mode === 1 ? "transient" : "grid") +
-      "&start=" + start + "&step=" + step, { method: "POST", body: "slices" })
-      .then(function (response) {
-        return response.ok ? response.json() : null;
-      })
-      .then(function (result) {
-        if (result && result.version) {
-          sampleState = result;
-          markDirty();
-        }
-      })
-      .catch(function () {});
-  }
 
   /// Adds one mark where the picture was double-clicked.
   /// Removes the mark under a right-click.
@@ -320,26 +299,6 @@
     setWaveFrame(waveFrame() + step);
   }
 
-  /// Removes the frame the morph sits on, then parks the morph on the neighbour.
-  function deleteWaveFrame() {
-    var count = waveCount();
-
-    if (count <= 1) return;
-
-    var frame = waveFrame();
-
-    fetch("/waves?action=delete&frame=" + frame, { method: "POST", body: "delete" })
-      .then(function (response) {
-        return response.ok ? response.json() : null;
-      })
-      .then(function (result) {
-        if (!result || !result.version) return;
-        wavesState = result;
-        setWaveFrame(Math.min(frame, waveCount() - 1));
-        markDirty();
-      })
-      .catch(function () {});
-  }
 
   /// Cycles how the next import cuts the file.
   function cycleWaveMode() {

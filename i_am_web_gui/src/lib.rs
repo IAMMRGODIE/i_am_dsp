@@ -129,14 +129,26 @@ mod ui_contract_tests {
 		}
 	}
 
-	/// A logarithmic range that reaches zero or crosses it uses the same symlog
-	/// curve in both the card and the faceplate, so the freq shifter no longer
-	/// needs its own atan curve.
+	/// A logarithmic range that reaches zero or crosses it uses the symlog
+	/// curve, which lives in the card bundle: the faceplate draws its controls
+	/// with `IAmCard.controlHandle`, so both pages run that one curve rather
+	/// than carrying a copy each.
 	#[test]
-	fn bipolar_log_parameters_use_symlog_in_both_pages() {
+	fn bipolar_log_parameters_use_one_symlog_curve() {
+		assert!(
+			CARD_SCRIPT.contains("Math.asinh"),
+			"missing symlog forward map"
+		);
+		assert!(
+			CARD_SCRIPT.contains("Math.sinh"),
+			"missing symlog inverse map"
+		);
+		assert!(
+			!SCRIPT.contains("Math.asinh"),
+			"the faceplate maps through the card bundle, not a second copy"
+		);
+
 		for script in [CARD_SCRIPT, SCRIPT] {
-			assert!(script.contains("Math.asinh"), "missing symlog forward map");
-			assert!(script.contains("Math.sinh"), "missing symlog inverse map");
 			assert!(
 				!script.contains("atanKnee"),
 				"the old atan curve is still present"
