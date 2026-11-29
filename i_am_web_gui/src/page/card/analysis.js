@@ -9,48 +9,6 @@
   /// keeps the short windows a transient needs.
   var LOW_KNEE = 150;
 
-  function fft(real, imag) {
-    var n = real.length;
-
-    for (var i = 1, j = 0; i < n; i++) {
-      var bit = n >> 1;
-      for (; j & bit; bit >>= 1) j ^= bit;
-      j ^= bit;
-
-      if (i < j) {
-        var tr = real[i]; real[i] = real[j]; real[j] = tr;
-        var ti = imag[i]; imag[i] = imag[j]; imag[j] = ti;
-      }
-    }
-
-    for (var length = 2; length <= n; length <<= 1) {
-      var angle = -2 * Math.PI / length;
-      var stepR = Math.cos(angle);
-      var stepI = Math.sin(angle);
-      var half = length >> 1;
-
-      for (var start = 0; start < n; start += length) {
-        var wr = 1, wi = 0;
-
-        for (var k = 0; k < half; k++) {
-          var ar = real[start + k], ai = imag[start + k];
-          var br = real[start + k + half], bi = imag[start + k + half];
-          var vr = br * wr - bi * wi;
-          var vi = br * wi + bi * wr;
-
-          real[start + k] = ar + vr;
-          imag[start + k] = ai + vi;
-          real[start + k + half] = ar - vr;
-          imag[start + k + half] = ai - vi;
-
-          var nextR = wr * stepR - wi * stepI;
-          wi = wr * stepI + wi * stepR;
-          wr = nextR;
-        }
-      }
-    }
-  }
-
   /// Log-spaced bands in dBFS, so a spectrum can share the response's x axis.
   ///
   /// The frame is analysed in halves and the louder half wins each band. A
@@ -267,12 +225,6 @@
   function heroLabel(x, y, text, style) {
     return '<div class="hero-label" style="left:' + (x / 5.2).toFixed(2) +
       '%;top:' + (y / 1.6).toFixed(2) + '%;' + (style || "") + '">' + text + '</div>';
-  }
-
-  function heroSvgMeet(inner) {
-    return '<svg class="mcard-graph" viewBox="0 0 520 160" preserveAspectRatio="xMidYMid meet">' +
-      inner +
-      '</svg>';
   }
 
   function wavePath(amplitude, middle, cycles) {
