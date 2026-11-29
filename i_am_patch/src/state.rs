@@ -126,24 +126,22 @@ impl Slots {
 		SlotStamp(stamp)
 	}
 
-	/// Forgets every payload the slots hold.
+	/// Forgets everything the slots hold, payloads and page state alike.
 	///
-	/// A graph that comes from text carries none of them: a table, a sample or an
+	/// A graph that comes from text carries its own: a table, a sample or an
 	/// impulse response is stored per node id, so without this the node 3 of the
-	/// next patch inherits the wavetable of the last one.
+	/// next patch inherits the wavetable of the last one -- and a drawing, a
+	/// spectrum or a script the new text does not name would still answer for that
+	/// id.
 	///
 	/// The map is emptied rather than each slot reset: slots are handed out as
 	/// `Arc`s, so a handle someone still holds keeps what it holds. That is the
 	/// intent -- the caller bumps the generation right after, and the rebuilt graph
 	/// asks for its slots again, getting fresh ones.
 	pub fn clear(&self) {
-		self.fitted.lock().expect("the fitted slots").clear();
-		self.samples.lock().expect("the sample slots").clear();
-		self.waves.lock().expect("the wave slots").clear();
-		self.irs.lock().expect("the ir slots").clear();
+		self.clear_payloads();
 		self.canvases.lock().expect("the canvases").clear();
 		self.spectra.lock().expect("the spectra").clear();
-		self.drummers.lock().expect("the drummers").clear();
 		self.filter_tables
 			.lock()
 			.expect("the filter tables")
@@ -155,6 +153,20 @@ impl Slots {
 			.expect("the effect scripts")
 			.clear();
 		self.spectral.lock().expect("the spectral dynamics").clear();
+	}
+
+	/// Forgets only what the saved blob carries: the tables, samples and responses.
+	///
+	/// A host restores `patch` and `patch_slots` in whichever order it likes, and
+	/// the drawing, the spectrum, the history and the scripts ride in the text. A
+	/// restore that emptied those would leave a canvas node with the factory circle
+	/// whenever the blob arrived second -- which is the order the host saved them in.
+	pub fn clear_payloads(&self) {
+		self.fitted.lock().expect("the fitted slots").clear();
+		self.samples.lock().expect("the sample slots").clear();
+		self.waves.lock().expect("the wave slots").clear();
+		self.irs.lock().expect("the ir slots").clear();
+		self.drummers.lock().expect("the drummers").clear();
 		// Meters are runtime state, not payloads, but they are keyed by node too:
 		// a fresh card on an old id would draw the last patch's band levels.
 		self.bands.lock().expect("the band meters").clear();

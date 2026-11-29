@@ -337,8 +337,9 @@ impl PatcherShared {
 
 		// A blob is the whole of what the patch carries, not a patch-up of it:
 		// restoring over the old payloads would leave every table the previous
-		// project had and this one does not.
-		self.slots.clear();
+		// project had and this one does not. What the text carries -- the drawings,
+		// the spectra, the scripts -- stays: the text restored it a moment ago.
+		self.slots.clear_payloads();
 		self.slots.restore(&state);
 		self.bump();
 		true
@@ -1150,6 +1151,65 @@ mod tests {
 				.is_some(),
 			"the host's graph wiped a payload that comes in its own parameter"
 		);
+	}
+
+	/// The drawing rides in the text, not in the blob: whichever order the host
+	/// restores the two parameters in, the canvas node keeps what was drawn.
+	#[test]
+	fn a_slot_restore_keeps_the_drawing_the_text_carries() {
+		let shared = PatcherShared::default();
+		assert!(shared.set_text("node 0 synth:canvas 0 0\n"));
+
+		let drawing = "1 0 0 2 0.1 0.1 0.1 0.1 0.5 0.5 0.1 0.1 0.1 0.1 1 0".to_string();
+		assert!(
+			shared
+				.slots
+				.canvas(0)
+				.set_shape(drawing.clone())
+				.contains("ok\":true")
+		);
+
+		let text = shared.text();
+		let blob = shared.slot_state_bytes();
+
+		for swapped in [false, true] {
+			let restored = PatcherShared::default();
+
+			if swapped {
+				assert!(restored.set_slot_state(&blob));
+				assert!(restored.set_text_keeping_payloads(&text));
+			} else {
+				assert!(restored.set_text_keeping_payloads(&text));
+				assert!(restored.set_slot_state(&blob));
+			}
+
+			assert_eq!(
+				restored.slots.canvas(0).shape(),
+				drawing,
+				"the blob restored {} the text took the drawing with it",
+				if swapped { "before" } else { "after" }
+			);
+		}
+	}
+
+	/// A graph loaded from text owns its drawings: one the new text does not name
+	/// cannot be inherited by a node that happens to take the same id.
+	#[test]
+	fn a_graph_from_text_forgets_the_drawing_of_the_last_one() {
+		let shared = PatcherShared::default();
+		assert!(shared.set_text("node 0 synth:canvas 0 0\n"));
+
+		let drawing = "1 0 0 2 0.1 0.1 0.1 0.1 0.5 0.5 0.1 0.1 0.1 0.1 1 0".to_string();
+		assert!(
+			shared
+				.slots
+				.canvas(0)
+				.set_shape(drawing.clone())
+				.contains("ok\":true")
+		);
+
+		assert!(shared.set_text("node 0 table:shape 0 0\n"));
+		assert_ne!(shared.slots.canvas(0).shape(), drawing);
 	}
 	/// Removing a card forgets what it owned: the next card gets its id back, and
 	/// it must not wear the last one's table or phase.

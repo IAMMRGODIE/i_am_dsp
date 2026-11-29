@@ -462,7 +462,8 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   同一个道理管着两条更小的路径：**删卡片**要 `forget_node`（id 按 `max+1` 发，删掉最大的那张再加一张就拿回同一个号，
   而 taps/相位/电平/待发编辑也都按 id 存）；**复制卡片**要 `Slots::copy`（否则复制出来的表节点弹的是内置默认表）。
   宿主恢复工程走另一条路：`patch` 与 `patch_slots` 是**两个**参数，到达顺序不确定，所以 `patch` 保留素材、
-  `patch_slots` 整体替换（解码成功才清），两边都不依赖顺序。
+  `patch_slots` 只替换**它自己装的那些**（解码成功才清，`Slots::clear_payloads`），两边都不依赖顺序——
+  画布/频谱/历史/脚本这些跟着文本走的页面状态，绝不能因为 blob 后到而被清掉（`Slots::clear` 只在换图时用）。
 - 选中卡片的**波形条**（512×88 canvas）只是没有 hero 的卡片的兜底：卡片自带 hero 时直接返回，且只给**有音频输出**的
   节点（音符、宿主 MIDI 口、控制源没有可画的信号）。动态类 card 的 hero 画「定律 + 包络窗」：产品页从 `/meter` 与
   `/scope` 喂，patch 从同一条 `/scopes` 轮询取 `meters=<ids>`（每节点一个 dB，整块采样帧只给正在看的那张卡）。
