@@ -40,6 +40,33 @@ fn a_graph_round_trips_through_text() {
 	assert!((back.get(graph.nodes[2].id).expect("gain").param("gain") - 0.5).abs() < 1e-6);
 }
 
+/// Two wires into one audio input are two lines of text: the engine adds them,
+/// so a save that collapsed them would lose a source.
+#[test]
+fn two_wires_into_one_audio_input_round_trip() {
+	let mut graph = Graph::new();
+	let first = graph.add_node("input:audio", (0.0, 0.0)).expect("audio in");
+	let second = graph
+		.add_node("input:audio", (0.0, 100.0))
+		.expect("audio in");
+	let out = graph.add_node("out:audio", (200.0, 50.0)).expect("out");
+
+	graph.connect((first, 0), (out, 0));
+	graph.connect((second, 0), (out, 0));
+
+	let text = to_text(&graph);
+
+	assert_eq!(
+		text.matches("-> 2.audio").count(),
+		2,
+		"the text collapsed the two wires:\n{text}"
+	);
+
+	let back = from_text(&text).expect("the text parses");
+
+	assert_eq!(back.edges.len(), 2);
+}
+
 /// A note is a person's writing, so it survives the trip through the one-line
 /// form with its quotes and its line breaks — and it costs the file exactly one
 /// line, however long it is.

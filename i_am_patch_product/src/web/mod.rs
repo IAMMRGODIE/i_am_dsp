@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use i_am_dsp::prelude::SetValue;
-use i_am_patch::graph::{Graph, NodeId};
+use i_am_patch::graph::{Graph, NodeId, SignalKind};
 use i_am_patch::scope::Scope;
 use i_am_plugin::wry::{ProtocolRequest, ProtocolResponse};
 use serde_json::{Value, json};
@@ -196,6 +196,7 @@ const API_OPS: &[&str] = &[
 const TEXT_GRAMMAR: &str = "\
 node <id> <kind> <x> <y> [<param>=<value> ...]
 connect <from>.<out-port> -> <to>.<in-port>
+# an audio input sums its wires; every other input takes one
 mod <source>.<port> -> <target>.<param> depth=<share of the range> [mode=center]
 set <id> <param>=<value> ...
 text <id> <note>
@@ -1531,7 +1532,7 @@ fn op(shared: &PatcherShared, body: &str) -> Value {
 					return no_node(&graph, to.0);
 				};
 
-				(node.kind.id, node.kind.inputs.len())
+				(node.kind.id, node.kind.inputs)
 			};
 
 			if from.1 >= out_ports {
@@ -1541,17 +1542,39 @@ fn op(shared: &PatcherShared, body: &str) -> Value {
 				));
 			}
 
-			if to.1 >= in_ports {
+			let Some(input) = in_ports.get(to.1) else {
 				return refused(format!(
-					"{target_kind} (node {}) has no input port {}: it has {in_ports}",
-					to.0.0, to.1
+					"{target_kind} (node {}) has no input port {}: it has {}",
+					to.0.0,
+					to.1,
+					in_ports.len()
 				));
+			};
+
+			// An audio input sums every wire into it -- the engine adds the buffers
+			// (`Engine::plan`) -- so a second one is another source into the same bus,
+			// not a replacement. The same wire twice would only be twice as loud, so
+			// it is answered rather than stacked.
+			if matches!(input.kind, SignalKind::Audio(_)) {
+				let wire = i_am_patch::graph::Edge { from, to };
+
+				if graph.edges.contains(&wire) {
+					return json!({ "ok": true, "replaced": 0, "duplicate": true });
+				}
+
+				graph.connect(from, to);
+
+				return json!({
+					"ok": true,
+					"replaced": 0,
+					"wires": graph.edges.iter().filter(|edge| edge.to == to).count(),
+				});
 			}
 
 			let mut replaced = 0;
 
-			// A port takes one wire from the page: an older one into the same
-			// input gives way, so the drag does not stack duplicates.
+			// Every other kind of input takes one wire: a control or a table has
+			// nothing to add, so an older wire into the same input gives way.
 			let mut index = 0;
 
 			while index < graph.edges.len() {

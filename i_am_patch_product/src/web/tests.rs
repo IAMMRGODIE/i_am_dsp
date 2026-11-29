@@ -446,6 +446,72 @@ fn a_control_change_does_not_ask_for_a_rebuild() {
 	assert_eq!(live_edit(r#"{"op":"set_points","id":4,"points":[]}"#), None);
 }
 
+/// An audio input sums: the second wire is another source into the same bus, and
+/// the same wire again would only be louder, so it is answered instead of stacked.
+#[test]
+fn a_second_wire_into_an_audio_input_adds() {
+	let shared = PatcherShared::default();
+	assert!(
+		shared
+			.set_text("node 0 input:audio 0 0\nnode 1 input:audio 0 100\nnode 2 out:audio 300 0\n")
+	);
+
+	let connect = |body: &str| -> serde_json::Value {
+		let request = ProtocolRequest {
+			method: "POST",
+			path: "/op",
+			query: None,
+			body: body.as_bytes(),
+		};
+
+		let answer = route(&request, &shared).expect("the op route owns /op");
+
+		serde_json::from_slice(&answer.body).expect("json")
+	};
+
+	let first = connect(r#"{"op":"connect","from":[0,0],"to":[2,0]}"#);
+	assert_eq!(first["ok"], true);
+	assert_eq!(first["wires"], 1);
+
+	let second = connect(r#"{"op":"connect","from":[1,0],"to":[2,0]}"#);
+	assert_eq!(second["ok"], true);
+	assert_eq!(second["wires"], 2);
+
+	let again = connect(r#"{"op":"connect","from":[0,0],"to":[2,0]}"#);
+	assert_eq!(again["duplicate"], true);
+
+	assert_eq!(
+		shared.graph.lock().expect("the graph lock").edges.len(),
+		2,
+		"a repeated wire stacked a second copy"
+	);
+}
+
+/// An oscillator input is not a bus: a second table there replaces the first.
+#[test]
+fn a_second_wire_into_an_oscillator_input_replaces() {
+	let shared = PatcherShared::default();
+	assert!(shared.set_text("node 0 osc:shape 0 0\nnode 1 osc:shape 0 100\nnode 2 adsr 300 0\n"));
+
+	let connect = |body: &str| {
+		let request = ProtocolRequest {
+			method: "POST",
+			path: "/op",
+			query: None,
+			body: body.as_bytes(),
+		};
+
+		route(&request, &shared).expect("the op route owns /op")
+	};
+
+	connect(r#"{"op":"connect","from":[0,0],"to":[2,1]}"#);
+	connect(r#"{"op":"connect","from":[1,0],"to":[2,1]}"#);
+
+	let edges = shared.graph.lock().expect("the graph lock").edges.len();
+
+	assert_eq!(edges, 1, "an oscillator input stacked two sources");
+}
+
 #[test]
 fn a_sample_posted_to_a_node_is_fitted_into_it() {
 	let (graph, modal) = modal_graph();

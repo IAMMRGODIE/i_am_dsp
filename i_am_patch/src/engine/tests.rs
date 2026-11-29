@@ -563,6 +563,38 @@ fn an_oscillator_feeds_a_warp() {
 	assert!(render(&graph) > 1e-3);
 }
 
+/// An input sums every wire into it, which is what makes a second wire into the
+/// same bus a source rather than a mistake.
+#[test]
+fn two_wires_into_one_audio_input_add() {
+	let mut graph = Graph::new();
+	let first = graph.add_node("input:audio", (0.0, 0.0)).expect("audio in");
+	let second = graph
+		.add_node("input:audio", (0.0, 100.0))
+		.expect("audio in");
+	let out = graph.add_node("out:audio", (200.0, 50.0)).expect("out");
+
+	graph.connect((first, 0), (out, 0));
+	graph.connect((second, 0), (out, 0));
+
+	let mut engine = Engine::new(&graph, 48_000).expect("the graph builds");
+	let input = vec![[0.1f32; 2]; BLOCK];
+	let mut frames = vec![[0.0f32; 2]; BLOCK];
+	let events: Vec<NoteEvent> = Vec::new();
+
+	engine.process(&input, &events, &mut frames);
+
+	let peak = frames
+		.iter()
+		.map(|frame| frame[0].abs())
+		.fold(0.0f32, f32::max);
+
+	assert!(
+		(peak - 0.2).abs() < 1e-4,
+		"the two wires did not add: {peak}"
+	);
+}
+
 #[test]
 fn a_warp_between_tables_plays() {
 	let mut graph = Graph::new();
