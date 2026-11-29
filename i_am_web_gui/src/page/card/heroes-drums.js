@@ -161,15 +161,6 @@
     return heroSvgMeet(rows);
   }
 
-
-  function ampX(time) {
-    return 26 + Math.max(0, Math.min(1, time)) * 468;
-  }
-
-  function ampLevel(value) {
-    return 132 - Math.max(0, Math.min(1, value)) * 112;
-  }
-
   function ampHero(values, context, drum) {
     drum = drum || 0;
     var amp = context && context.ampCurves && context.ampCurves[drum];

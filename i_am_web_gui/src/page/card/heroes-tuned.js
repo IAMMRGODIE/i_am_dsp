@@ -43,7 +43,6 @@
     ];
     var vowel = clamp(Math.round(valueOf(values, "vowel", 0)), 0, 4);
     var shift = clamp(valueOf(values, "shift", 0), -24, 24);
-    var resonance = clamp(valueOf(values, "resonance", 4), 0.5, 12);
     var factor = Math.pow(2, shift / 12);
     var centers = formants[vowel].map(function (frequency) { return frequency * factor; });
     var path = "";

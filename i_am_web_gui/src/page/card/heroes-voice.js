@@ -165,7 +165,6 @@
     ];
     var shape = shapes[preset] || shapes[0];
     var levels = shape.levels;
-    var decays = shape.decays;
     var count = levels.length;
     var depthX = 12, depthY = 8;
     var originX = 250, originY = 134;
