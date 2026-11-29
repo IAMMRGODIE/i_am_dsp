@@ -236,8 +236,10 @@
       .catch(function () {});
   }
 
-  /// The RMS of a block of samples, in the 0..1 the heroes plot.
-  function levelOf(samples) {
+  /// The RMS of a block of samples, in the 0..1 the history beside the law is
+  /// scaled against: it is divided by the loudest step of the window, so the shape
+  /// is what the picture shows, not the level.
+  function rmsOf(samples) {
     if (!samples || !samples.length) return 0;
 
     var energy = 0;
@@ -260,8 +262,8 @@
 
       for (var s = 0; s < segments; s++) {
         var start = Math.min(s * step, scope.input.length - step);
-        history.input.push(levelOf(scope.input.subarray(start, start + step)));
-        history.output.push(levelOf(scope.output.subarray(start, start + step)));
+        history.input.push(rmsOf(scope.input.subarray(start, start + step)));
+        history.output.push(rmsOf(scope.output.subarray(start, start + step)));
       }
 
       context.envWindow = segments;
@@ -276,8 +278,8 @@
       history.output.shift();
     }
 
-    history.input.push(levelOf(scope.input.subarray(begin, begin + size)));
-    history.output.push(levelOf(scope.output.subarray(begin, begin + size)));
+    history.input.push(rmsOf(scope.input.subarray(begin, begin + size)));
+    history.output.push(rmsOf(scope.output.subarray(begin, begin + size)));
   }
 
   /// The note a pitch-tracking module is hearing, and the mask it tunes to: the
