@@ -81,24 +81,10 @@
 
       const curve = points && points.length >= 2 ? points : MIDI_MAPPING;
       const bend = IAmCard.sources.bend;
-      let d = "";
-
       // The segment bends toward its end value, so the picture and the engine
-      // read the same curve. A straight segment is just the same formula with
-      // a zero bend.
-      for (let index = 0; index < curve.length - 1; index++) {
-        const from = curve[index];
-        const to = curve[index + 1];
-
-        for (let step = 0; step <= 14; step++) {
-          const unit = step / 14;
-          const time = from.time + (to.time - from.time) * unit;
-          const value = from.value + (to.value - from.value) * bend(unit, from.bend || 0);
-
-          d += (d ? " L " : "M ") + (8 + time * 284).toFixed(1) + " " +
-            (60 - value * 52).toFixed(1);
-        }
-      }
+      // read the same curve; the sampler puts points where the bend needs them
+      // instead of fourteen per segment, which showed as corners.
+      const d = IAmCard.sources.curvePath(curve, { left: 8, width: 284, base: 60, height: 52 });
 
       svg.appendChild(rackNode("path", {
         d,

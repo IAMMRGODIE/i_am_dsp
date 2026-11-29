@@ -51,12 +51,12 @@
       var from = Math.log2(Math.max(start[1], 1e-4));
       var to = Math.log2(Math.max(end[1], 1e-4));
 
-      for (var sample = 1; sample <= 18; sample++) {
-        var unit = sample / 18;
+      path += IAmCard.sources.adaptiveLine(function (unit) {
         var time = start[0] + (end[0] - start[0]) * unit;
         var ratio = Math.pow(2, from + (to - from) * fallBend(unit, start[2] || 0));
-        path += " L " + fallX(time).toFixed(1) + " " + fallY(ratio).toFixed(1);
-      }
+
+        return { x: fallX(time), y: fallY(ratio) };
+      }, { start: false });
     }
 
     var dots = "";
@@ -240,12 +240,12 @@
       var from = start[1];
       var to = end[1];
 
-      for (var sample = 1; sample <= 18; sample++) {
-        var unit = sample / 18;
+      path += IAmCard.sources.adaptiveLine(function (unit) {
         var time = start[0] + (end[0] - start[0]) * unit;
         var value = from + (to - from) * fallBend(unit, start[2] || 0);
-        path += " L " + x(time).toFixed(1) + " " + level(value).toFixed(1);
-      }
+
+        return { x: x(time), y: level(value) };
+      }, { start: false });
 
       var middle = (start[0] + end[0]) / 2;
       var middleValue = from + (to - from) * fallBend(0.5, start[2] || 0);

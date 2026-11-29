@@ -324,6 +324,10 @@ patch 的节点目录读的是同一份 sections/pages/heroes）、**控件**（
 context)`；产品页只负责把 live 数据放进 context）。卡片布局也共享：`IAmCard.faceCard(...)` 把 face 画成一张卡，
 patch 的产品卡就是它加节点 chrome。
 
+- **曲线的点按曲率分配**（`sources.js` 的 `curvePath` / `adaptiveLine`）：固定每段 N 步在两个方向都错——长段大 bend 露折角，
+  直段浪费点。现在逐段二分到弦与曲线的偏差小于 0.4 px 为止，上限 320 点、最小间距 1.5 px。一段直的是 2 个点
+  （以前 15 个），bend 6 的 284 px 段是 12 个点、最大偏差 0.36 px（以前 15 个点、0.72 px）。控制点处的折角保留：
+  引擎的曲线就是分段指数，在那里本来就不光滑。
 - **hero 上的手势只有一份**：`hero-behaviour.js` 的 `registerHeroBehaviour`，页面只回答「这个控制现在是多少、改它发到
   哪」（`value`/`set`）。EQ 曾经在产品页另写一份拖动、把整幅 hero 归一到 0..1（卡片按绘图区内边距归一），同一次指针
   落到不同的频率——那份实现已删。新加手势先看这里有没有。

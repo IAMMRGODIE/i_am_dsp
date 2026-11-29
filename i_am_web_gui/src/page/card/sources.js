@@ -36,6 +36,90 @@
     return (Math.exp(t * factor) - 1) / (Math.exp(factor) - 1);
   }
 
+// A polyline that follows whatever curve it is given, putting points where they
+  // are needed.
+  //
+  // A fixed number of steps per segment is wrong in both directions: a long
+  // segment with a large bend shows a corner, and a short straight one spends
+  // points on nothing. This bisects a span while the chord misses the curve by
+  // more than `tolerance` pixels, under a point budget, and stops splitting below
+  // `spacing` pixels -- so the corners go and the cost does not grow with the bend.
+  //
+  // `at(unit)` gives a point in pixels for a unit in 0..1. `start: false` continues
+  // the previous path instead of opening a new one, so a curve made of segments
+  // comes out as one line.
+  function adaptiveLine(at, options) {
+	options = options || {};
+
+	var tolerance = options.tolerance || 0.4;
+	var spacing = options.spacing || 1.5;
+	var budget = options.budget || 240;
+	var first = at(0);
+	var path = (options.start === false ? " L " : "M ") +
+		first.x.toFixed(1) + " " + first.y.toFixed(1);
+	var drawn = 0;
+	var stack = [[0, 1]];
+
+	while (stack.length) {
+		var span = stack.pop();
+		var a = at(span[0]);
+		var b = at(span[1]);
+		var middle = at((span[0] + span[1]) / 2);
+		var chordX = (a.x + b.x) / 2;
+		var chordY = (a.y + b.y) / 2;
+		var error = Math.sqrt(
+			Math.pow(middle.x - chordX, 2) + Math.pow(middle.y - chordY, 2),
+		);
+		var length = Math.sqrt(Math.pow(b.x - a.x, 2) + Math.pow(b.y - a.y, 2));
+
+		if (drawn < budget && error > tolerance && length > spacing) {
+			stack.push([(span[0] + span[1]) / 2, span[1]]);
+			stack.push([span[0], (span[0] + span[1]) / 2]);
+		} else {
+			path += " L " + b.x.toFixed(1) + " " + b.y.toFixed(1);
+			drawn++;
+		}
+	}
+
+	return path;
+  }
+
+  /// The path of a curve of `{time, value, bend}` points, drawn into a box.
+  ///
+  /// The box is pixels: `left`/`width` for time, `base`/`height` for value.
+  function curvePath(points, frame) {
+	var left = frame.left || 0;
+	var width = frame.width || 1;
+	var base = frame.base || 0;
+	var height = frame.height || 1;
+	var segments = Math.max(1, points.length - 1);
+	var each = Math.ceil((frame.budget || 320) / segments);
+	var path = "";
+
+	for (var index = 0; index < points.length - 1; index++) {
+		var from = points[index];
+		var to = points[index + 1];
+		var amount = from.bend || 0;
+		var at = function (unit) {
+			var time = from.time + (to.time - from.time) * unit;
+			var value = from.value + (to.value - from.value) * bend(unit, amount);
+
+			return { x: left + time * width, y: base - value * height };
+		};
+
+		// Per segment, so a stepped curve -- two points at the same time -- keeps
+		// its corner instead of being rounded into a ramp.
+		path += adaptiveLine(at, {
+			start: index === 0,
+			tolerance: frame.tolerance,
+			spacing: frame.spacing,
+			budget: each,
+		});
+	}
+
+	return path;
+  }
+
   // The four LFO shapes, in -1..1.
   function shape(kind, phase) {
     switch (((kind % 4) + 4) % 4) {
@@ -101,23 +185,9 @@
       return;
     }
 
-    var path = "M " + (8 + points[0].time * 284).toFixed(1) + " " +
-      (60 - points[0].value * 52).toFixed(1);
-    var segments = data.segments || 14;
-
-    for (var i = 1; i < points.length; i++) {
-      var previous = points[i - 1];
-      var point = points[i];
-
-      for (var step = 1; step <= segments; step++) {
-        var unit = step / segments;
-        var time = previous.time + (point.time - previous.time) * unit;
-        var between = previous.value +
-          (point.value - previous.value) * bend(unit, previous.bend);
-        path += " L " + (8 + time * 284).toFixed(1) + " " +
-          (60 - between * 52).toFixed(1);
-      }
-    }
+    // Points where the curve needs them: a large bend is what made the corners
+    // visible when this drew a fixed fourteen steps per segment.
+    var path = curvePath(points, { left: 8, width: 284, base: 60, height: 52 });
 
     svg.appendChild(node("path", {
       d: path, fill: "none", stroke: color, "stroke-width": 2,
@@ -552,6 +622,8 @@
     preset: preset,
     tableValue: tableValue,
     bend: bend,
+    curvePath: curvePath,
+    adaptiveLine: adaptiveLine,
     drawPreview: drawPreview,
     editLfo: editLfo,
     curveEditor: attachCurveEditor,
