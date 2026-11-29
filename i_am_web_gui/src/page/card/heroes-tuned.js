@@ -34,6 +34,9 @@
 
   function formantHero(values) {
     var vowels = ["A", "E", "I", "O", "U"];
+    // The first three formants of each vowel, and the width each one sits at in
+    // hertz: the same two tables `formant_filter.rs` builds its bandpasses from,
+    // so the picture narrows exactly where the filter does.
     var formants = [
       [800, 1150, 2900],
       [400, 1700, 2600],
@@ -41,33 +44,74 @@
       [450, 800, 2830],
       [325, 700, 2530]
     ];
+    var widths = [
+      [80, 90, 120],
+      [70, 80, 100],
+      [60, 80, 100],
+      [70, 80, 100],
+      [50, 60, 80]
+    ];
     var vowel = clamp(Math.round(valueOf(values, "vowel", 0)), 0, 4);
     var shift = clamp(valueOf(values, "shift", 0), -24, 24);
     var factor = Math.pow(2, shift / 12);
+    var resonance = clamp(valueOf(values, "resonance", 4), 0.5, 12);
+    // Four is the width the table is measured at; every band narrows by the same
+    // factor, which is what the engine's `BANDWIDTHS[vowel][band] * (4 / q)` does.
+    var narrow = 4 / resonance;
     var centers = formants[vowel].map(function (frequency) { return frequency * factor; });
-    var path = "";
-    var markers = "";
+    var bands = centers.map(function (center, band) {
+      var bandwidth = clamp(widths[vowel][band] * narrow, 20, 2000);
 
-    for (var index = 0; index <= 240; index++) {
-      var frequency = 20 * Math.pow(1000, index / 240);
+      return { center: center, bandwidth: bandwidth, q: center / bandwidth };
+    });
+    var markers = "";
+    var labelsHtml = "";
+
+    // Where the picture is sampled: at each band's centre and at fixed fractions
+    // of its half-width, so a peak a pixel wide still gets the five points that
+    // make it a peak -- an even step would walk past it. The tails are flat, and
+    // the line between them is the curve.
+    var units = [0, 1];
+
+    bands.forEach(function (band) {
+      var middle = Math.log(band.center / 20) / Math.log(1000);
+      // A pixel and a half is as narrow as the line can be drawn: below it the
+      // filter is narrower than the plot, and the plot draws its sharpest line.
+      var half = Math.max(
+        Math.log(1 + band.bandwidth / (2 * band.center)) / Math.log(1000),
+        1.5 / 480
+      );
+
+      [-32, -16, -8, -4, -2, -1, -0.5, -0.25, 0, 0.25, 0.5, 1, 2, 4, 8, 16, 32].forEach(function (step) {
+        var unit = middle + step * half;
+
+        if (unit > 0 && unit < 1) units.push(unit);
+      });
+    });
+
+    units.sort(function (a, b) { return a - b; });
+
+    var path = "";
+
+    units.forEach(function (unit, index) {
+      var frequency = 20 * Math.pow(1000, unit);
       var amplitude = 0;
 
-      centers.forEach(function (center, band) {
-        var width = 0.28 + 0.16 * band;
-        var distance = Math.log(frequency / center) / width;
-        amplitude += 1 / (1 + distance * distance) * (1.0 - 0.14 * band);
+      // A bandpass of the engine's kind: one at its centre, -3 dB at its
+      // bandwidth, and the same curve either side of it.
+      bands.forEach(function (band) {
+        var detune = band.q * (frequency / band.center - band.center / frequency);
+
+        amplitude += 1 / Math.sqrt(1 + detune * detune);
       });
 
-      amplitude = Math.min(amplitude, 1.6);
-      var x = 20 + index / 240 * 480;
-      var y = 146 - amplitude * 82;
-      path += (index ? " L " : "M ") + x.toFixed(1) + " " + y.toFixed(1);
-    }
-
-    var labelsHtml = "";
+      path += (index ? " L " : "M ") + (20 + unit * 480).toFixed(1) + " " +
+        (146 - Math.min(amplitude, 1.6) * 82).toFixed(1);
+    });
 
     centers.forEach(function (center, band) {
       var x = 20 + Math.log(clamp(center, 20, 20000) / 20) / Math.log(1000) * 480;
+
       markers += '<line x1="' + x.toFixed(1) + '" y1="12" x2="' + x.toFixed(1) +
         '" y2="146" stroke="var(--accent)" stroke-opacity=".25" stroke-dasharray="2 4"/>';
       labelsHtml += heroLabel(x, 14 + band * 12, "F" + (band + 1),
