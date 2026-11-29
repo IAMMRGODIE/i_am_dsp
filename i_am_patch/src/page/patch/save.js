@@ -1,6 +1,20 @@
 // Part twelve: save and open, and the page starting up.
   // The patch saves as the text the host state stores, and opens from one.
   document.getElementById("undo").onclick = undo;
+
+  // Back to the graph the product opens with. It is an ordinary whole-graph
+  // change on the server, so the shared undo stack takes it back.
+  document.getElementById("init").onclick = async () => {
+    try {
+      const answer = await (await fetch("/init", { method: "POST" })).json();
+
+      showStatus(answer.ok === true
+        ? "the patch is back to the one it opened with (Ctrl+Z undoes it)"
+        : "the patch could not go back");
+    } catch (error) {
+      showStatus("the patch could not go back: " + error);
+    }
+  };
   document.querySelector("#status .status-close").onclick = dismissStatus;
   document.getElementById("redo").onclick = redo;
   document.getElementById("zoom-in").onclick = () => zoomBy(1.2);

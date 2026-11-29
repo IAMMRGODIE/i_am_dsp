@@ -40,6 +40,11 @@ const API_ROUTES: &[(&str, &str, &str)] = &[
 	("GET", "/text", "the graph as the line format a file holds"),
 	("POST", "/text", "replace the whole graph from that text"),
 	(
+		"POST",
+		"/init",
+		"put the graph back to the one the product opens with (undoable)",
+	),
+	(
 		"GET",
 		"/state",
 		"a revision number and the last compile error, for polling",
@@ -877,6 +882,14 @@ pub fn route_as(
 				})
 				.to_string(),
 			))
+		}
+		// The beginning, on request: a whole-graph change like any other, so it
+		// is a step on the undo stack rather than something that cannot come back.
+		("POST", "/init") => {
+			shared.mark_history(origin);
+			let ok = shared.reset_to_initial();
+
+			Some(ProtocolResponse::json(json!({ "ok": ok }).to_string()))
 		}
 		("GET", "/text") => Some(ProtocolResponse::json(json!(shared.text()).to_string())),
 		("POST", "/text") => {

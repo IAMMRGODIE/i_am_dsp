@@ -15,6 +15,8 @@ use i_am_patch::scope::Scope;
 /// audio thread. A page edit bumps the generation; the audio thread rebuilds
 /// the engine at the next block boundary.
 pub struct PatcherShared {
+	/// The graph this instance opened with, as text: what Init restores.
+	pub initial: String,
 	pub graph: Mutex<Graph>,
 	pub generation: AtomicU64,
 	pub rate: AtomicUsize,
@@ -201,7 +203,12 @@ impl PatcherShared {
 	}
 
 	fn build(graph: Graph) -> Self {
+		// What the page's Init puts back: the graph this instance opened with, as
+		// text, because that is the form a reset is applied in.
+		let initial = i_am_patch::text::to_text_with_slots(&graph, &Default::default());
+
 		Self {
+			initial,
 			graph: Mutex::new(graph),
 			generation: AtomicU64::new(1),
 			rate: AtomicUsize::new(48_000),
@@ -269,6 +276,15 @@ impl PatcherShared {
 	/// Queues an edit that moves a control, for the running engine.
 	pub fn edit(&self, edit: i_am_patch::edit::Edit) {
 		self.edits.lock().expect("the edit lock").push(edit);
+	}
+
+	/// Puts the graph back to the one the product opened with.
+	///
+	/// The payloads go with it for the same reason a text load drops them: the
+	/// beginning has none, and a node that happens to share an id would otherwise
+	/// inherit a table imported for the graph this one replaced.
+	pub fn reset_to_initial(&self) -> bool {
+		self.set_text(&self.initial)
 	}
 
 	/// The graph as the line patch text, which is what the host state saves.
@@ -1207,6 +1223,39 @@ mod tests {
 			described(0),
 			"the duplicate did not bring the table"
 		);
+	}
+	/// Init puts back the graph the product opened with, and does it as an ordinary
+	/// whole-graph change: the shared undo stack takes it back.
+	#[test]
+	fn an_init_puts_the_patch_back_to_its_first_graph() {
+		let shared = PatcherShared::default();
+		let opened = shared.text();
+
+		assert!(shared.set_text("node 0 table:shape 0 0\n"));
+		let changed = shared.text();
+		assert_ne!(changed, opened, "the graph did not change");
+
+		let init = i_am_plugin::wry::ProtocolRequest {
+			method: "POST",
+			path: "/init",
+			query: None,
+			body: &[],
+		};
+		let answer = crate::web::route(&init, &shared).expect("the init route");
+		let answer: serde_json::Value = serde_json::from_slice(&answer.body).expect("json");
+
+		assert_eq!(answer["ok"], true);
+		assert_eq!(
+			shared.text(),
+			opened,
+			"init did not restore the opening graph"
+		);
+
+		assert!(
+			shared.undo(crate::shared::Origin::Page),
+			"an init left nothing on the undo stack"
+		);
+		assert_eq!(shared.text(), changed, "undo did not take the init back");
 	}
 	use super::*;
 	use i_am_dsp::prelude::NoteEvent;

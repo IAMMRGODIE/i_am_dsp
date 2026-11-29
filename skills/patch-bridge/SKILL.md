@@ -183,6 +183,10 @@ wavetable, a sample or an impulse response is stored per node id, so it would
 otherwise be inherited by a node that happens to share the id. Send a bundle when
 the tables matter.
 
+`POST /init` puts the graph back to the one the product opens with. It is an ordinary
+whole-graph change, so it lands on the shared undo stack first — one Ctrl+Z takes it
+back.
+
 ## 7. Traps
 
 1. **`/history` is not the undo history.** It is a *history node's* pages. Undo is
