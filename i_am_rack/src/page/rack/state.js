@@ -58,12 +58,7 @@
     history: Object.create(null)
   };
   var liveTimer = null;
-  var scopeTimer = null;
-  var stereoTimer = null;
-  var meterTimer = null;
   // The audio the pages draw: the same three documents the product page polls,
   // kept in one context object so a card can be redrawn whenever one arrives.
   var pageRate = 48000;
-  var cardTimer = null;
-  var irTimer = null;
   var liveCards = [];

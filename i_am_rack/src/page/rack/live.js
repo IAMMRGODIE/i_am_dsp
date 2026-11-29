@@ -207,7 +207,7 @@
       });
     }
 
-    irTimer = setTimeout(pollImpulses, 250);
+    setTimeout(pollImpulses, 250);
   }
 
   /// The band meter a module draws: the OTT's three gain bars, or the vocoder's
@@ -332,7 +332,7 @@
       });
     }
 
-    cardTimer = setTimeout(pollCards, 60);
+    setTimeout(pollCards, 60);
   }
 
   function startLive() {
