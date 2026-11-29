@@ -1,7 +1,7 @@
 // Part eight: the right-click menus and the node library.
   // The sources whose card already draws their live picture: the scope strip
   // would be the same picture twice.
-  const CONTROL_KINDS = ["lfo", "envelope", "random", "table", "pitch", "midi", "map"];
+  const CONTROL_KINDS = ["lfo", "envelope", "env:note", "random", "table", "pitch", "midi", "map"];
 
   // A right-click opens the node library: categories, then the nodes inside
   // them, alphabetically. No list takes space from the graph until it is asked.
