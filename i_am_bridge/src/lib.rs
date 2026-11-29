@@ -16,6 +16,7 @@ mod agent;
 mod broker;
 mod client;
 mod frame;
+mod grants;
 pub mod token;
 
 #[cfg(test)]
@@ -25,6 +26,7 @@ pub use agent::AgentLink;
 pub use broker::{Broker, BrokerOptions, Mode, default_publish_path, start};
 pub use client::{Host, PatchConnection, connect};
 pub use frame::{decode_base64, encode_base64};
+pub use grants::{Grant, Grants, Scope};
 
 /// One request on its way to an instance: what a route table matches on.
 #[derive(Debug, Clone, PartialEq, Eq)]

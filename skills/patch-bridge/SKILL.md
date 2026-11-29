@@ -29,6 +29,22 @@ never dial a DAW; you dial the broker.
    No file → no broker is running (step 0b). Connection refused → the card is stale
    (the broker was killed): start one again, or ask the user for the address.
 
+   The token in it is the broker's **admin** grant: full access, and it cannot be
+   revoked. When you only need to read, ask the user for something narrower:
+
+   ```bash
+   i_am_broker token list --token <admin>            # admin full / claude read …
+   i_am_broker token add claude --token <admin>      # a read grant; the token prints once
+   i_am_broker token revoke claude --token <admin>   # take it away again
+   i_am_broker pair A1B2-C3D4 --name claude --scope read --save agent.json
+   ```
+
+   A broker also prints a one-time **pairing code** at startup (`pair  A1B2-C3D4
+   (one use, ten minutes)`). `pair` trades it for a grant and writes a card you can
+   read the token from; the code cannot be used twice. A `read` grant may list and
+   GET; anything else comes back as `{"error":"this grant is read-only"}` — that is
+   a convenience, the real write gates are the broker's `--mode` and the patch's lock.
+
 2. **`list`** — who is connected, and whether you may write:
 
    ```json
@@ -75,6 +91,8 @@ a window (a headless instance) start it with `--connect host:port --token T`.
 
 ```bash
 i_am_broker list --token <T>
+i_am_broker token list --token <T>          # grants, with their scopes
+i_am_broker token add claude --token <T>    # a read-only grant, printed once
 i_am_broker call 7f3a POST /op --body '{"op":"add","kind":"mod:delay","x":0,"y":600}' --token <T>
 i_am_broker call 7f3a GET "/render?seconds=2&note=57" --save out.wav --token <T>
 i_am_broker rename 7f3a "Lead 2" --token <T>

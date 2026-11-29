@@ -402,7 +402,11 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
     `Engine/Poly::render_graph_with`，否则同步包络离线渲染会退回自由毫秒。宿主里这条永远让位给 `infos.tempo`。
   - **桥**（`i_am_bridge`）：实例**出站**连到用户起的 broker，broker 分配短 id 并转发 `web::route`——桥不是第二个 API，
     只是另一种传输。三道闸门：`online`（窗口开着）、`locked`（页面里点，**实例侧执行**，broker 挂了也不失效）、
-    broker 的 `--mode`。agent 靠三道自述找到它：卡片 `~/.i_am_patch/bridge.json`、`list` 回复里的 `api`/`bridge` hint、
+    broker 的 `--mode`。凭证是**一组带名字的 grant**（`i_am_bridge/src/grants.rs`）：启动时给的 token 是 `admin`
+    （full、不可撤销），`broker token add/list/revoke` 增删只读或可写的新 grant；broker 启动时还打印一个**一次性配对码**
+    （十分钟、用掉即废），`broker pair <code> --name N [--scope read]` 拿它换一个 grant，避免把 64 位 token 粘进对话。
+    只读 grant 在 broker 转发时按方法拦（GET 放行），这是便利而不是安全边界——真正的写闸门仍是 `--mode` 与 `locked`。
+    agent 靠三道自述找到它：卡片 `~/.i_am_patch/bridge.json`、`list` 回复里的 `api`/`bridge` hint、
     每条 patch 的 `GET /api`。页面也能自己连：`{"connect": …}`/`{"disconnect": true}` 由 `route_linked` 处理
     （唯一带 `Arc<PatcherShared>` 的入口，所以 `route` 只借 `&PatcherShared`）；`route_as(…, Origin)` 是页面 `Page` /
     桥 `Agent` 的唯一分叉点，`/state` 因此报 `author` 与 `changes`——**revision 只在重建时动**，agent 拧参数是 live edit。

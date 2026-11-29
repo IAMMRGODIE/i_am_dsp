@@ -42,13 +42,17 @@ struct Agent {
 
 impl Agent {
 	fn connect(broker: &Broker) -> Self {
+		Self::connect_with(broker, broker.token())
+	}
+
+	fn connect_with(broker: &Broker, token: &str) -> Self {
 		let stream = TcpStream::connect(broker.address()).expect("the broker");
 		let reader = BufReader::new(stream.try_clone().expect("a reader"));
 
 		Self {
 			stream,
 			reader,
-			token: broker.token().to_string(),
+			token: token.to_string(),
 		}
 	}
 
@@ -394,4 +398,122 @@ fn a_wrong_token_is_turned_away() {
 	let answer = agent.ask(json!({ "list": {} }));
 
 	assert_eq!(answer["error"], "bad token");
+}
+
+/// A read grant may look and may not touch: the list and GET pass, everything
+/// else comes back refused.
+#[test]
+fn a_read_grant_may_read_but_not_write() {
+	let broker = broker(Mode::Full);
+	let (_state, _host, _link) = patch(&broker, "Lead", false, true);
+
+	let mut admin = Agent::connect(&broker);
+	let granted = admin.ask(json!({ "grant": { "name": "reader", "scope": "read" } }));
+	let token = granted["grant"]["token"]
+		.as_str()
+		.expect("a token")
+		.to_string();
+
+	let mut reader = Agent::connect_with(&broker, &token);
+	let listed = reader.list();
+
+	assert_eq!(
+		listed.len(),
+		1,
+		"the reader cannot see the patch: {listed:?}"
+	);
+
+	let id = listed[0]["id"].as_str().expect("an id").to_string();
+	let read = reader.ask(json!({ "call": { "to": id, "method": "GET", "path": "/api" } }));
+
+	assert_eq!(status(&read), 200, "{read}");
+
+	let write = reader.ask(json!({
+		"call": { "to": id, "method": "POST", "path": "/op", "body": "" }
+	}));
+
+	assert_eq!(write["error"], "this grant is read-only");
+
+	// The admin's own token still writes.
+	let write = admin.ask(json!({
+		"call": { "to": id, "method": "POST", "path": "/op", "body": "{}" }
+	}));
+
+	assert_eq!(status(&write), 200, "{write}");
+}
+
+/// Revoking a grant takes its token with it.
+#[test]
+fn a_revoked_grant_stops_working() {
+	let broker = broker(Mode::Full);
+	let mut admin = Agent::connect(&broker);
+
+	let granted = admin.ask(json!({ "grant": { "name": "reader", "scope": "read" } }));
+	let token = granted["grant"]["token"]
+		.as_str()
+		.expect("a token")
+		.to_string();
+
+	assert_eq!(
+		admin.ask(json!({ "revoke": { "name": "reader" } }))["revoked"],
+		"reader"
+	);
+
+	let mut reader = Agent::connect_with(&broker, &token);
+
+	assert_eq!(reader.ask(json!({ "list": {} }))["error"], "bad token");
+}
+
+/// The code a broker prints is worth one grant, and one only.
+#[test]
+fn a_pairing_code_grants_once() {
+	let broker = broker(Mode::Full);
+	let code = broker.pair_code().to_string();
+
+	let mut agent = Agent::connect_with(&broker, "");
+	let granted = agent.ask(json!({
+		"pair": { "code": code.to_lowercase(), "name": "claude", "scope": "read" },
+	}));
+	let token = granted["grant"]["token"]
+		.as_str()
+		.expect("a token")
+		.to_string();
+
+	assert_eq!(granted["grant"]["scope"], "read");
+
+	// The grant works, and it is the read-only one it asked for.
+	let mut used = Agent::connect_with(&broker, &token);
+	let refused = used.ask(json!({ "tokens": {} }));
+
+	assert_eq!(refused["error"], "this grant is read-only");
+
+	// And the code is spent.
+	let mut late = Agent::connect_with(&broker, "");
+	let answer = late.ask(json!({
+		"pair": { "code": code, "name": "late", "scope": "read" },
+	}));
+
+	assert!(
+		answer["error"]
+			.as_str()
+			.unwrap_or("")
+			.contains("no pairing code"),
+		"{answer}"
+	);
+}
+
+/// Two grants cannot share a name: the list has to stay readable.
+#[test]
+fn a_grant_needs_a_free_name() {
+	let broker = broker(Mode::Full);
+	let mut admin = Agent::connect(&broker);
+
+	admin.ask(json!({ "grant": { "name": "claude", "scope": "read" } }));
+
+	let answer = admin.ask(json!({ "grant": { "name": "claude", "scope": "full" } }));
+
+	assert!(
+		answer["error"].as_str().unwrap_or("").contains("already"),
+		"{answer}"
+	);
 }

@@ -11,17 +11,30 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
 use crate::frame::{decode_base64, encode_base64, read_frame, write_frame};
+use crate::grants::{Grant, Grants, Scope};
 use crate::{Answer, PatchState};
 
 /// How long an agent's call waits for the instance before it is given up on.
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 /// How many instances the broker remembers after they disconnect.
 const RECENT: usize = 32;
+
+/// How long a pairing code is good for.
+///
+/// Long enough to read it out and type it, short enough that a code left on a
+/// terminal is not a standing invitation.
+const PAIR_TTL: Duration = Duration::from_secs(600);
+
+/// A code an agent can trade for its own grant, once.
+struct Pairing {
+	code: String,
+	until: Instant,
+}
 
 /// Which instances an agent may write to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,7 +48,10 @@ pub enum Mode {
 /// What the broker needs to know before it starts.
 #[derive(Debug, Clone)]
 pub struct BrokerOptions {
-	/// The secret a patch and an agent both present.
+	/// The token the broker starts with: the admin grant, full and irrevocable.
+	///
+	/// Patches and agents normally present it, or a narrower grant handed out from
+	/// it; [`Broker::pair_code`] is the other way in.
 	pub token: String,
 	/// Which gate the write side has.
 	pub mode: Mode,
@@ -68,6 +84,8 @@ pub fn default_publish_path() -> std::path::PathBuf {
 pub struct Broker {
 	address: SocketAddr,
 	token: String,
+	/// The code a new agent trades for its own grant, once.
+	pair_code: String,
 	stop: Arc<AtomicBool>,
 	thread: Option<JoinHandle<()>>,
 	/// The file this broker announced itself in, if it announced at all.
@@ -83,6 +101,14 @@ impl Broker {
 	/// The token a patch or an agent has to present.
 	pub fn token(&self) -> &str {
 		&self.token
+	}
+
+	/// The code a new agent can trade for its own grant, once.
+	///
+	/// Printed when the broker starts; it is not a secret to keep, only one to use
+	/// before it expires or someone else does.
+	pub fn pair_code(&self) -> &str {
+		&self.pair_code
 	}
 
 	/// Where this broker announced itself, when it managed to.
@@ -123,6 +149,10 @@ struct Shared {
 	patches: Mutex<HashMap<String, Patch>>,
 	recent: Mutex<Vec<(String, PatchState)>>,
 	mode: Mode,
+	/// Who may drive this broker, and how far.
+	grants: Mutex<Grants>,
+	/// The one-time code a new agent trades for a grant.
+	pairing: Mutex<Option<Pairing>>,
 }
 
 /// One connected instance.
@@ -167,14 +197,28 @@ pub fn start(options: BrokerOptions) -> io::Result<Broker> {
 	let address = listener.local_addr()?;
 	listener.set_nonblocking(true)?;
 
+	// The token the broker was started with is the admin grant: the way in to
+	// hand out the others, and the one that cannot be revoked.
+	let admin = Grant {
+		name: "admin".to_string(),
+		scope: Scope::Full,
+		token: options.token.clone(),
+	};
+	// A code is printed once and dies with its first use: it is how a new agent
+	// gets its own grant without the person pasting a long secret into a chat.
+	let pair_code = crate::token::code();
 	let shared = Arc::new(Shared {
 		patches: Mutex::new(HashMap::new()),
 		recent: Mutex::new(Vec::new()),
 		mode: options.mode,
+		grants: Mutex::new(Grants::new(admin)),
+		pairing: Mutex::new(Some(Pairing {
+			code: pair_code.clone(),
+			until: Instant::now() + PAIR_TTL,
+		})),
 	});
 	let stop = Arc::new(AtomicBool::new(false));
 	let flag = stop.clone();
-	let token = options.token.clone();
 	let accept = shared.clone();
 
 	let thread = thread::spawn(move || {
@@ -190,9 +234,8 @@ pub fn start(options: BrokerOptions) -> io::Result<Broker> {
 					let id = format!("{:04x}", next);
 					next += 1;
 					let shared = accept.clone();
-					let token = token.clone();
 
-					thread::spawn(move || answer(stream, shared, token, id));
+					thread::spawn(move || answer(stream, shared, id));
 				}
 				Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
 					thread::sleep(Duration::from_millis(20));
@@ -233,6 +276,7 @@ pub fn start(options: BrokerOptions) -> io::Result<Broker> {
 	Ok(Broker {
 		address,
 		token: options.token,
+		pair_code,
 		stop,
 		thread: Some(thread),
 		published,
@@ -240,7 +284,7 @@ pub fn start(options: BrokerOptions) -> io::Result<Broker> {
 }
 
 /// Takes one connection as far as it goes: a patch, or an agent.
-fn answer(stream: TcpStream, shared: Arc<Shared>, token: String, id: String) {
+fn answer(stream: TcpStream, shared: Arc<Shared>, id: String) {
 	let Ok(writer) = stream.try_clone() else {
 		return;
 	};
@@ -250,9 +294,9 @@ fn answer(stream: TcpStream, shared: Arc<Shared>, token: String, id: String) {
 	};
 
 	if first.get("hello").is_some() {
-		serve_patch(first, reader, writer, shared, token, id);
+		serve_patch(first, reader, writer, shared, id);
 	} else {
-		serve_agent(first, reader, writer, shared, token);
+		serve_agent(first, reader, writer, shared);
 	}
 }
 
@@ -262,10 +306,17 @@ fn serve_patch(
 	mut reader: BufReader<TcpStream>,
 	mut writer: TcpStream,
 	shared: Arc<Shared>,
-	token: String,
 	id: String,
 ) {
-	if !crate::token::matches(&token, hello["hello"]["token"].as_str().unwrap_or("")) {
+	// A patch presents the token from its card, which is the admin grant. Any
+	// grant is accepted here: a patch only asks to be listed and called.
+	if shared
+		.grants
+		.lock()
+		.expect("the grants")
+		.authorize(hello["hello"]["token"].as_str().unwrap_or(""))
+		.is_none()
+	{
 		let _ = write_frame(&mut writer, &json!({ "close": "bad token" }));
 		return;
 	}
@@ -346,7 +397,6 @@ fn serve_agent(
 	mut reader: BufReader<TcpStream>,
 	mut writer: TcpStream,
 	shared: Arc<Shared>,
-	token: String,
 ) {
 	let mut pending = Some(first);
 
@@ -359,17 +409,31 @@ fn serve_agent(
 			},
 		};
 
-		if !crate::token::matches(&token, frame["token"].as_str().unwrap_or("")) {
-			let _ = write_frame(&mut writer, &json!({ "error": "bad token" }));
-			return;
-		}
+		let grant = match authorize(&shared, &frame) {
+			Ok(grant) => grant,
+			Err(refusal) => {
+				let _ = write_frame(&mut writer, &refusal);
 
-		let reply = if frame.get("list").is_some() {
+				return;
+			}
+		};
+
+		// A pairing frame is answered with the grant it produced: the caller has
+		// the token now, and presents it on the frames that follow.
+		let reply = if frame.get("pair").is_some() {
+			grant_reply(&grant)
+		} else if frame.get("list").is_some() {
 			list(&shared)
+		} else if frame.get("tokens").is_some() {
+			tokens(&shared, &grant)
+		} else if let Some(request) = frame.get("grant") {
+			add_grant(&shared, &grant, request)
+		} else if let Some(request) = frame.get("revoke") {
+			revoke_grant(&shared, &grant, request)
 		} else if let Some(request) = frame.get("call") {
-			call(&shared, request)
+			call_as(&shared, &grant, request)
 		} else if let Some(request) = frame.get("rename") {
-			rename(&shared, request)
+			rename_as(&shared, &grant, request)
 		} else {
 			json!({
 				"error": "unknown request",
@@ -381,6 +445,119 @@ fn serve_agent(
 			return;
 		}
 	}
+}
+
+/// The grant a frame presents: its own token, or a pairing code it trades for one.
+fn authorize(shared: &Shared, frame: &Value) -> Result<Grant, Value> {
+	if let Some(pair) = frame.get("pair") {
+		let Some(scope) = Scope::parse(pair["scope"].as_str().unwrap_or("read")) else {
+			return Err(json!({ "error": "a scope is read or full" }));
+		};
+
+		return shared
+			.pair(
+				pair["code"].as_str().unwrap_or(""),
+				pair["name"].as_str().unwrap_or(""),
+				scope,
+			)
+			.map_err(|why| json!({ "error": why }));
+	}
+
+	shared
+		.grants
+		.lock()
+		.expect("the grants")
+		.authorize(frame["token"].as_str().unwrap_or(""))
+		.ok_or_else(|| json!({ "error": "bad token" }))
+}
+
+/// What a caller reads after pairing or a new grant: the one time the secret is
+/// on the wire.
+fn grant_reply(grant: &Grant) -> Value {
+	json!({
+		"grant": {
+			"name": grant.name,
+			"scope": grant.scope.name(),
+			"token": grant.token,
+		}
+	})
+}
+
+/// Who may drive this broker: a full grant's question to ask.
+fn tokens(shared: &Shared, grant: &Grant) -> Value {
+	if grant.scope != Scope::Full {
+		return json!({ "error": "this grant is read-only" });
+	}
+
+	let names: Vec<Value> = shared
+		.grants
+		.lock()
+		.expect("the grants")
+		.list()
+		.iter()
+		.map(|(name, scope)| json!({ "name": name, "scope": scope.name() }))
+		.collect();
+
+	json!({ "tokens": names })
+}
+
+/// Hands out a grant: only a full grant may.
+fn add_grant(shared: &Shared, grant: &Grant, request: &Value) -> Value {
+	if grant.scope != Scope::Full {
+		return json!({ "error": "this grant is read-only" });
+	}
+
+	let Some(scope) = Scope::parse(request["scope"].as_str().unwrap_or("read")) else {
+		return json!({ "error": "a scope is read or full" });
+	};
+
+	match shared
+		.grants
+		.lock()
+		.expect("the grants")
+		.add(request["name"].as_str().unwrap_or(""), scope)
+	{
+		Ok(added) => grant_reply(&added),
+		Err(why) => json!({ "error": why }),
+	}
+}
+
+/// Drops one grant: only a full grant may, and never the admin's.
+fn revoke_grant(shared: &Shared, grant: &Grant, request: &Value) -> Value {
+	if grant.scope != Scope::Full {
+		return json!({ "error": "this grant is read-only" });
+	}
+
+	let name = request["name"].as_str().unwrap_or("");
+
+	if shared.grants.lock().expect("the grants").revoke(name) {
+		json!({ "revoked": name })
+	} else {
+		json!({ "error": format!("no grant called {name}, or it is the admin's") })
+	}
+}
+
+/// One call, refused here when the grant may only read.
+///
+/// The broker's gate and the instance's lock still apply on top of this: a scope
+/// is convenience, not a security boundary.
+fn call_as(shared: &Shared, grant: &Grant, request: &Value) -> Value {
+	let method = request["method"].as_str().unwrap_or("GET");
+
+	if grant.scope == Scope::Read && !method.eq_ignore_ascii_case("GET") {
+		return json!({ "error": "this grant is read-only" });
+	}
+
+	call(shared, request)
+}
+
+/// A rename is a write like any other.
+fn rename_as(shared: &Shared, grant: &Grant, request: &Value) -> Value {
+	if grant.scope == Scope::Read {
+		return json!({ "error": "this grant is read-only" });
+	}
+
+	rename(shared, request)
 }
 
 /// Who is here, and whether an agent may write to them.
@@ -424,8 +601,41 @@ fn list(shared: &Shared) -> Value {
 			"list": "{\"token\": T, \"list\": {}}",
 			"call": "{\"token\": T, \"call\": {\"to\": ID, \"method\": \"GET\", \"path\": \"/api\"}}",
 			"rename": "{\"token\": T, \"rename\": {\"to\": ID, \"name\": \"Lead\"}}",
+			"pair": "{\"pair\": {\"code\": \"A1B2-C3D4\", \"name\": \"claude\", \"scope\": \"read\"}}",
+			"tokens": "{\"token\": T, \"tokens\": {}}",
 		}
 	})
+}
+
+impl Shared {
+	/// Trades a pairing code for a grant, once.
+	fn pair(&self, code: &str, name: &str, scope: Scope) -> Result<Grant, String> {
+		let mut pairing = self.pairing.lock().expect("the pairing");
+		let Some(found) = pairing.as_ref() else {
+			return Err(
+				"no pairing code is left: it was used, or the broker restarted".to_string(),
+			);
+		};
+
+		if Instant::now() >= found.until {
+			*pairing = None;
+
+			return Err(
+				"the pairing code has expired: restart the broker for a new one".to_string(),
+			);
+		}
+
+		if !crate::token::code_matches(&found.code, code) {
+			return Err("that is not the pairing code".to_string());
+		}
+
+		let grant = self.grants.lock().expect("the grants").add(name, scope)?;
+
+		// One use: the code is gone the moment it works.
+		*pairing = None;
+
+		Ok(grant)
+	}
 }
 
 /// One patch as the list shows it: the gates resolved, so an agent does not have
