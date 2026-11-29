@@ -487,13 +487,16 @@ fn a_second_wire_into_an_audio_input_adds() {
 	);
 }
 
-/// An oscillator input is not a bus: a second table there replaces the first.
+/// A table input mixes as well: both tables stay wired, and the engine divides
+/// what it sums.
 #[test]
-fn a_second_wire_into_an_oscillator_input_replaces() {
+fn a_second_wire_into_a_table_input_mixes() {
 	let shared = PatcherShared::default();
-	assert!(shared.set_text("node 0 osc:shape 0 0\nnode 1 osc:shape 0 100\nnode 2 adsr 300 0\n"));
+	assert!(
+		shared.set_text("node 0 table:shape 0 0\nnode 1 table:shape 0 100\nnode 2 adsr 300 0\n")
+	);
 
-	let connect = |body: &str| {
+	let connect = |body: &str| -> serde_json::Value {
 		let request = ProtocolRequest {
 			method: "POST",
 			path: "/op",
@@ -501,15 +504,25 @@ fn a_second_wire_into_an_oscillator_input_replaces() {
 			body: body.as_bytes(),
 		};
 
-		route(&request, &shared).expect("the op route owns /op")
+		let answer = route(&request, &shared).expect("the op route owns /op");
+
+		serde_json::from_slice(&answer.body).expect("json")
 	};
 
-	connect(r#"{"op":"connect","from":[0,0],"to":[2,1]}"#);
-	connect(r#"{"op":"connect","from":[1,0],"to":[2,1]}"#);
+	let first = connect(r#"{"op":"connect","from":[0,0],"to":[2,1]}"#);
+	assert_eq!(first["wires"], 1);
 
-	let edges = shared.graph.lock().expect("the graph lock").edges.len();
+	let second = connect(r#"{"op":"connect","from":[1,0],"to":[2,1]}"#);
+	assert_eq!(second["wires"], 2);
 
-	assert_eq!(edges, 1, "an oscillator input stacked two sources");
+	let again = connect(r#"{"op":"connect","from":[0,0],"to":[2,1]}"#);
+	assert_eq!(again["duplicate"], true);
+
+	assert_eq!(
+		shared.graph.lock().expect("the graph lock").edges.len(),
+		2,
+		"the table input dropped one of its wires"
+	);
 }
 
 #[test]

@@ -313,8 +313,12 @@ impl Engine {
 		}
 
 		// A constructor node hands its table or oscillator to the consumer. The
-		// envelope builds the running oscillator once; the constructor nodes keep
-		// only their parameters, which an atomic carries into every table copy.
+		// envelope builds the running oscillator once, from every wire into its
+		// oscillator input at once: installing them one by one would leave the last
+		// one standing. The constructor nodes keep only their parameters, which an
+		// atomic carries into every table copy.
+		let mut builders: BTreeMap<usize, Vec<NodeId>> = BTreeMap::new();
+
 		for edge in &graph.edges {
 			let to_kind = graph.get(edge.to.0).map(|instance| instance.kind.id);
 
@@ -322,12 +326,31 @@ impl Engine {
 				continue;
 			}
 
-			let to = steps[&edge.to.0];
+			builders
+				.entry(steps[&edge.to.0])
+				.or_default()
+				.push(edge.from.0);
+		}
 
-			if let Some(oscillator) =
-				crate::nodes::build_oscillator(&nodes, &steps, graph, edge.from.0)
-			{
-				nodes[to].install(oscillator);
+		for (step, sources) in builders {
+			let mut built = Vec::new();
+
+			for source in sources {
+				if let Some(oscillator) =
+					crate::nodes::build_oscillator(&nodes, &steps, graph, source)
+				{
+					built.push(oscillator);
+				}
+			}
+
+			match built.len() {
+				0 => {}
+				1 => {
+					nodes[step].install(built.pop().expect("one oscillator"));
+				}
+				_ => {
+					nodes[step].install(Box::new(crate::nodes::SumOsc::new(built)));
+				}
 			}
 		}
 

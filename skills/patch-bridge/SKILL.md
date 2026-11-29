@@ -126,10 +126,12 @@ For one edit at a time use `POST /op` with `{"op": …}`:
 `modulate` `unmodulate` `mod_depth` `mod_mode` `set_points` `text`
 
 `add` answers with the id it assigned; ports are indices, so read `/catalog`
-before connecting. An **audio** input sums every wire into it: a second `connect`
-there adds another source to the same bus (the same wire twice is refused as a
-duplicate, since it would only be louder). Every other input takes one wire, and
-there `connect` replaces whatever fed it.
+before connecting. An **audio** input sums every wire into it, and a **table or
+oscillator** input is mixed the same way (divided by the count, so a second table
+changes the timbre and not the level). A second `connect` there adds a source; the
+same wire twice is refused as a duplicate, since it would only be louder. Every
+other input -- midi, control -- takes one wire, and there `connect` replaces
+whatever fed it.
 
 A refused op answers `{"ok":false,"error":"…"}` and names the problem with the
 numbers to fix it: `no node 7: the graph has 0, 1, 2, 3`, `mod:filter (node 3) has

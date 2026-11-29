@@ -1822,3 +1822,58 @@ fn a_modulated_parameter_reports_where_it_is() {
 	assert!(!engine.values_into(crate::graph::NodeId(99), &mut values));
 	assert!(values.is_empty(), "{values:?}");
 }
+
+/// Two tables into one oscillator input are a mix, not a pile: the sum is half
+/// of each, frame for frame, with the envelope's random phase pinned.
+#[test]
+fn a_mixed_table_is_half_of_each() {
+	fn patch(shapes: &[f32]) -> Graph {
+		let mut graph = Graph::new();
+		let midi = graph.add_node("input:midi", (0.0, 0.0)).expect("midi");
+		let envelope = graph.add_node("adsr", (200.0, 0.0)).expect("adsr");
+		let out = graph.add_node("out:audio", (300.0, 0.0)).expect("out");
+
+		// Every note starts at a random phase unless told not to; two renders only
+		// line up frame for frame with it pinned.
+		graph.set_param(envelope, "random_phase", 0.0);
+		graph.set_param(envelope, "random_phase_by_channel", 0.0);
+		graph.set_param(envelope, "random_pan", 0.0);
+
+		graph.connect((midi, 0), (envelope, 0));
+
+		for (index, shape) in shapes.iter().enumerate() {
+			let table = graph
+				.add_node("table:shape", (0.0, (index as f32 + 1.0) * 100.0))
+				.expect("table");
+
+			graph.set_param(table, "shape", *shape);
+			graph.connect((table, 0), (envelope, 1));
+		}
+
+		graph.connect((envelope, 0), (out, 0));
+
+		graph
+	}
+
+	let notes = [(0, note_event(60))];
+	let sine = render_blocks(&patch(&[0.0]), 3, &notes);
+	let saw = render_blocks(&patch(&[2.0]), 3, &notes);
+	let both = render_blocks(&patch(&[0.0, 2.0]), 3, &notes);
+
+	assert!(
+		sine.iter().any(|frame| frame[0].abs() > 1e-3),
+		"the single table was silent"
+	);
+
+	for (index, mix) in both.iter().enumerate() {
+		let want = (sine[index][0] + saw[index][0]) / 2.0;
+
+		assert!(
+			(mix[0] - want).abs() < 1e-4,
+			"frame {index}: sine {:.6} saw {:.6} -> {want:.6}, mix {:.6}",
+			sine[index][0],
+			saw[index][0],
+			mix[0]
+		);
+	}
+}

@@ -215,3 +215,64 @@ pub(crate) fn build_oscillator(
 		)?))),
 	}
 }
+
+/// Several oscillators into one envelope, mixed rather than piled.
+///
+/// Same rule as [`SumTable`](super::table::SumTable): the sum is divided by the
+/// number of oscillators, so a second wire changes the sound and not the level.
+pub(crate) struct SumOsc {
+	oscillators: Vec<Box<dyn Oscillator<2> + Send + Sync>>,
+	scale: f32,
+}
+
+impl SumOsc {
+	pub(crate) fn new(oscillators: Vec<Box<dyn Oscillator<2> + Send + Sync>>) -> Self {
+		let scale = 1.0 / oscillators.len().max(1) as f32;
+
+		Self { oscillators, scale }
+	}
+}
+
+impl Parameters for SumOsc {
+	fn get_parameters(&self) -> Vec<Parameter> {
+		Vec::new()
+	}
+
+	fn set_parameter(&mut self, _: &str, _: SetValue) -> bool {
+		false
+	}
+}
+
+impl Oscillator<2> for SumOsc {
+	fn play_at(&self, frequency: f32, time: f32, phase: [f32; 2]) -> [f32; 2] {
+		let mut out = [0.0f32; 2];
+
+		for oscillator in &self.oscillators {
+			let sample = oscillator.play_at(frequency, time, phase);
+
+			for (sum, value) in out.iter_mut().zip(sample) {
+				*sum += value * self.scale;
+			}
+		}
+
+		out
+	}
+
+	fn set_pitch(&mut self, frequency: f32, sample_rate: usize) {
+		for oscillator in &mut self.oscillators {
+			oscillator.set_pitch(frequency, sample_rate);
+		}
+	}
+
+	fn absolute_time(&self) -> bool {
+		self.oscillators
+			.iter()
+			.any(|oscillator| oscillator.absolute_time())
+	}
+
+	fn sync(&mut self) {
+		for oscillator in &mut self.oscillators {
+			oscillator.sync();
+		}
+	}
+}

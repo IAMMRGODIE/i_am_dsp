@@ -483,8 +483,9 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   有 `sidechain`（第 1 号输入，从 `other[1]` 读），autotune/spectral retune/resonator 有 `notes`——后者的**线上不跑数据**
   （音符和宿主喂插件一样走 `BlockContext`/`PatchContext`），端口是声明与接线意图。
 - **一个 audio 输入可以被多根线喂**：引擎按端口把 `Buffer` 相加（`block.rs` 的 `Buffer::add`），所以往同一个 audio 输入
-  再接一根就是再叠一个声源；重复的同一根线由 `/op` 挡掉（否则只是变响）。其余输入（`midi`/`osc`/`wavetable`）只接一根，
-  `connect` 会替换原来那根。
+  再接一根就是再叠一个声源；重复的同一根线由 `/op` 挡掉（否则只是变响）。**波表/振荡器输入也一样能接多根**，但它不是缓冲区，
+  没有现成的东西可加：构造函数在装配时把每条边的表/振荡器建出来，包进 `SumTable`/`SumOsc`，**按条数归一化**（两张满幅表
+  1:1 相加只会更响，那是音量变化而不是音色变化）。`midi`/`control` 输入仍只接一根。
 - 源图形（LFO/包络/随机/表）与 rack 共用 `i_am_web_gui/page/card/sources.js`，点编辑也在同一份实现里。
 #### Voice 状态：参数、槽、feed
 

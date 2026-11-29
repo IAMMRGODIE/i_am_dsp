@@ -19,6 +19,42 @@ mod voice_tests {
 	}
 
 	/// The envelope's Voice page mixes value types; each has to reach the DSP.
+	/// The mix wrappers are averages: the second source is heard, and the level
+	/// stays the level of one.
+	#[test]
+	fn a_summed_constructor_is_normalized() {
+		struct Fixed(f32);
+
+		impl Parameters for Fixed {
+			fn get_parameters(&self) -> Vec<Parameter> {
+				Vec::new()
+			}
+
+			fn set_parameter(&mut self, _: &str, _: SetValue) -> bool {
+				false
+			}
+		}
+
+		impl WaveTable for Fixed {
+			fn sample(&self, _: f32, _: usize) -> f32 {
+				self.0
+			}
+		}
+
+		impl Oscillator<2> for Fixed {
+			fn play_at(&self, _: f32, _: f32, _: [f32; 2]) -> [f32; 2] {
+				[self.0; 2]
+			}
+		}
+
+		let table = super::table::SumTable::new(vec![Box::new(Fixed(1.0)), Box::new(Fixed(3.0))]);
+
+		assert_eq!(table.sample(0.0, 0), 2.0);
+
+		let oscillator = SumOsc::new(vec![Box::new(Fixed(1.0)), Box::new(Fixed(3.0))]);
+
+		assert_eq!(oscillator.play_at(440.0, 0.0, [0.0; 2]), [2.0; 2]);
+	}
 	#[test]
 	fn an_envelope_takes_its_voice_parameters() {
 		use i_am_dsp::prelude::Value as ParamValue;

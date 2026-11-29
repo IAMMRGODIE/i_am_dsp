@@ -196,7 +196,7 @@ const API_OPS: &[&str] = &[
 const TEXT_GRAMMAR: &str = "\
 node <id> <kind> <x> <y> [<param>=<value> ...]
 connect <from>.<out-port> -> <to>.<in-port>
-# an audio input sums its wires; every other input takes one
+# audio, table and oscillator inputs take several wires (summed); midi takes one
 mod <source>.<port> -> <target>.<param> depth=<share of the range> [mode=center]
 set <id> <param>=<value> ...
 text <id> <note>
@@ -1553,9 +1553,14 @@ fn op(shared: &PatcherShared, body: &str) -> Value {
 
 			// An audio input sums every wire into it -- the engine adds the buffers
 			// (`Engine::plan`) -- so a second one is another source into the same bus,
-			// not a replacement. The same wire twice would only be twice as loud, so
-			// it is answered rather than stacked.
-			if matches!(input.kind, SignalKind::Audio(_)) {
+			// not a replacement. A table or oscillator input is mixed the same way where
+			// it is read (`SumTable`/`SumOsc`, divided by the count, so a second table
+			// changes the timbre and not the level). The same wire twice would only be
+			// louder, so it is answered rather than stacked.
+			if matches!(
+				input.kind,
+				SignalKind::Audio(_) | SignalKind::Wavetable | SignalKind::Osc
+			) {
 				let wire = i_am_patch::graph::Edge { from, to };
 
 				if graph.edges.contains(&wire) {

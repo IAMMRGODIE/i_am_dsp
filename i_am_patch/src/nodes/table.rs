@@ -247,7 +247,11 @@ impl BlockNode for WarpNode {
 	}
 }
 
-/// The table a modulation's input port names.
+/// The table a modulation's input port names, all of it.
+///
+/// Every wire into the port counts: an audio input is summed by the engine, and
+/// a constructor port has no buffers to add, so the tables are added where they
+/// are read instead.
 pub(super) fn build_table(
 	nodes: &[Box<dyn BlockNode>],
 	steps: &BTreeMap<crate::graph::NodeId, usize>,
@@ -255,20 +259,82 @@ pub(super) fn build_table(
 	id: crate::graph::NodeId,
 	port: usize,
 ) -> Option<Box<dyn WaveTable + Send + Sync>> {
-	build_table_node(nodes, steps, graph, table_source(graph, id, port)?)
+	let mut tables: Vec<Box<dyn WaveTable + Send + Sync>> = Vec::new();
+
+	for source in table_sources(graph, id, port) {
+		if let Some(table) = build_table_node(nodes, steps, graph, source) {
+			tables.push(table);
+		}
+	}
+
+	Some(match tables.len() {
+		0 => return None,
+		1 => tables.pop()?,
+		_ => Box::new(SumTable::new(tables)) as Box<dyn WaveTable + Send + Sync>,
+	})
 }
 
-/// The node an input port of `id` reads from.
-pub(super) fn table_source(
+/// The nodes an input port of `id` reads from, in the order the wires were drawn.
+pub(super) fn table_sources(
 	graph: &crate::graph::Graph,
 	id: crate::graph::NodeId,
 	port: usize,
-) -> Option<crate::graph::NodeId> {
+) -> Vec<crate::graph::NodeId> {
 	graph
 		.edges
 		.iter()
-		.find(|edge| edge.to.0 == id && edge.to.1 == port)
+		.filter(|edge| edge.to.0 == id && edge.to.1 == port)
 		.map(|edge| edge.from.0)
+		.collect()
+}
+
+/// Several tables into one port, mixed rather than piled.
+///
+/// The sum is divided by the number of tables: two tables at full scale would
+/// otherwise be twice as loud, which is a volume change wearing a timbre's hat.
+pub(super) struct SumTable {
+	tables: Vec<Box<dyn WaveTable + Send + Sync>>,
+	scale: f32,
+}
+
+impl SumTable {
+	pub(super) fn new(tables: Vec<Box<dyn WaveTable + Send + Sync>>) -> Self {
+		let scale = 1.0 / tables.len().max(1) as f32;
+
+		Self { tables, scale }
+	}
+}
+
+impl Parameters for SumTable {
+	fn get_parameters(&self) -> Vec<Parameter> {
+		Vec::new()
+	}
+
+	fn set_parameter(&mut self, _: &str, _: SetValue) -> bool {
+		false
+	}
+}
+
+impl WaveTable for SumTable {
+	fn sample(&self, t: f32, channel: usize) -> f32 {
+		self.tables
+			.iter()
+			.map(|table| table.sample(t, channel))
+			.sum::<f32>()
+			* self.scale
+	}
+
+	fn is_mono(&self) -> bool {
+		self.tables.iter().all(|table| table.is_mono())
+	}
+
+	/// Every table hears it: a product table renders on a worker and picks up its
+	/// new pages through here, so a mix must not stop the message.
+	fn sync(&mut self) {
+		for table in &mut self.tables {
+			table.sync();
+		}
+	}
 }
 
 /// Resolves a table node, including the warps that read another table.
@@ -291,10 +357,9 @@ pub(crate) fn build_table_node(
 			Some(Box::new(OscTable::<2, _>(oscillator)))
 		}
 		ConstructorSpec::Warp { mode, amount } => {
-			let wave = build_table_node(nodes, steps, graph, table_source(graph, id, 0)?)?;
+			let wave = build_table(nodes, steps, graph, id, 0)?;
 			let curve = if matches!(mode, WarpMode::Remap) {
-				table_source(graph, id, 1)
-					.and_then(|source| build_table_node(nodes, steps, graph, source))
+				build_table(nodes, steps, graph, id, 1)
 			} else {
 				None
 			};

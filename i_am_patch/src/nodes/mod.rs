@@ -38,7 +38,7 @@ use source::{MacroNode, MapNode, ModNode, SourceNode, macro_index};
 use synth::SynthNode;
 use table::{ProductTableNode, WarpNode};
 
-pub(crate) use oscillator::build_oscillator;
+pub(crate) use oscillator::{SumOsc, build_oscillator};
 pub(crate) use table::build_table_node;
 
 /// Whether a kind builds a table or an oscillator instead of running audio.
