@@ -18,11 +18,11 @@ smoothing = ["i_am_plugin/smoothing"]
 crate-type = ["cdylib"]
 
 # Read by "cargo bundle" (the i_am_bundler tool) when naming the .clap bundle.
+# FL Studio finds a plug-in by this name, so it is not a display string: renaming
+# it loses the plug-in in every project that already holds it.
 [package.metadata.i_am_dsp]
-name = "I Am Effects"
+name = "I Am Effects Web"
 vendor = "iamplugins"
-# The identifier keeps its old spelling: it is what a saved session points at,
-# and a display name is not.
 id = "iamdsp.effects.web"
 
 [dependencies]
