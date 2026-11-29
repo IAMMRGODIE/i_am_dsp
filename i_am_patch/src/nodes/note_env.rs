@@ -13,7 +13,9 @@ use super::*;
 ///
 /// The contour itself is the audio envelope's: `i_am_dsp` keeps one implementation
 /// of the stages and the curve ([Dahdsr]), and this node only drives its clock from
-/// the note events and the block time.
+/// the note events and the block time. The parameters carry the envelope's own
+/// names (`delay_time`, `attack_time`, …), so the card draws both with the same
+/// picture.
 ///
 /// Inside the VOICE group every note gets its own copy (the group is rebuilt on a
 /// note), so a polyphonic patch has one contour per voice. Outside it, the newest
@@ -21,6 +23,8 @@ use super::*;
 pub(super) struct NoteEnvNode {
 	envelope: Dahdsr,
 	times: EnvelopeTimes,
+	/// The three bends, kept so one parameter change can re-apply all of them.
+	bends: [f32; 3],
 	/// How much of the note's velocity reaches the contour.
 	velocity: f32,
 	/// The velocity of the note that is playing.
@@ -31,7 +35,6 @@ impl NoteEnvNode {
 	pub(super) fn new(params: &BTreeMap<&'static str, f32>) -> Self {
 		let mut node = Self {
 			envelope: Dahdsr::new(),
-			// The control source has no delay or hold: a note starts the contour.
 			times: EnvelopeTimes {
 				delay: 0.0,
 				attack: 10.0,
@@ -39,6 +42,7 @@ impl NoteEnvNode {
 				decay: 200.0,
 				release: 200.0,
 			},
+			bends: [0.0; 3],
 			velocity: 0.5,
 			played: 1.0,
 		};
@@ -47,9 +51,16 @@ impl NoteEnvNode {
 			node.set_param(name, *value);
 		}
 
-		node.envelope.set_times(node.times);
+		node.apply();
 
 		node
+	}
+
+	/// Hands the current parameters to the contour.
+	fn apply(&mut self) {
+		self.envelope.set_times(self.times);
+		self.envelope
+			.set_bends(self.bends[0], self.bends[1], self.bends[2]);
 	}
 }
 
@@ -82,21 +93,19 @@ impl BlockNode for NoteEnvNode {
 
 	fn set_param(&mut self, name: &str, value: f32) {
 		match name {
-			"attack" => {
-				self.times.attack = value.max(0.0);
-				self.envelope.set_times(self.times);
-			}
-			"decay" => {
-				self.times.decay = value.max(0.0);
-				self.envelope.set_times(self.times);
-			}
-			"release" => {
-				self.times.release = value.max(0.0);
-				self.envelope.set_times(self.times);
-			}
-			"sustain" => self.envelope.set_sustain(value),
+			"delay_time" => self.times.delay = value.max(0.0),
+			"attack_time" => self.times.attack = value.max(0.0),
+			"hold_time" => self.times.hold = value.max(0.0),
+			"decay_time" => self.times.decay = value.max(0.0),
+			"release_time" => self.times.release = value.max(0.0),
+			"sustain_level" => self.envelope.set_sustain(value),
+			"attack_bend" => self.bends[0] = value,
+			"decay_bend" => self.bends[1] = value,
+			"release_bend" => self.bends[2] = value,
 			"velocity" => self.velocity = value.clamp(0.0, 1.0),
-			_ => {}
+			_ => return,
 		}
+
+		self.apply();
 	}
 }

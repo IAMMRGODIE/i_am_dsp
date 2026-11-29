@@ -228,6 +228,51 @@ fn kind_json(kind: &NodeDesc) -> Value {
 		pages = pages_json(ADSR_PAGES, &sections);
 	}
 
+	// The control envelope is the audio envelope's Envelope page, without an
+	// oscillator to feed or a voice to spread: the same nine knobs under the same
+	// picture, and the note's velocity beside them.
+	if kind.id == "env:note" {
+		let mut sections = i_am_web_gui::sections(&crate::graph::adsr_parameters());
+
+		sections.retain(|section| section.name.as_deref() == Some("Envelope"));
+
+		for section in &mut sections {
+			// The audio envelope's musical-time sub-parameters are not this node's:
+			// it has no host tempo of its own to follow.
+			section.controls.retain(|control| {
+				matches!(
+					control.id.as_str(),
+					"delay_time"
+						| "attack_time"
+						| "attack_bend"
+						| "hold_time"
+						| "decay_time"
+						| "decay_bend"
+						| "sustain_level"
+						| "release_time"
+						| "release_bend"
+				)
+			});
+			section.controls.push(velocity_control());
+		}
+
+		hero = sections.iter().find_map(|section| section.hero.clone());
+		// Ten knobs in a row: the page needs the room the audio envelope's does.
+		face = Some((820.0, 300.0));
+		pages = pages_json(
+			&[i_am_web_gui::Page::new("Envelope", &["Envelope"])],
+			&sections,
+		);
+
+		for section in &sections {
+			for control in &section.controls {
+				controls.push(serde_json::to_value(control).unwrap_or(Value::Null));
+			}
+		}
+
+		grouped = sections_json(&sections, &[]);
+	}
+
 	// A source with a Sync switch trades its free rate for beats.
 	switches = match kind.id {
 		"lfo" | "random" | "table" => vec![json!({
@@ -297,6 +342,28 @@ fn sections_json(sections: &[i_am_web_gui::Section], hidden: &[&str]) -> Vec<Val
 			})
 		})
 		.collect()
+}
+
+/// The note's velocity knob, which the audio envelope does not have: it scales
+/// the whole contour rather than one stage of it.
+fn velocity_control() -> i_am_web_gui::Control {
+	i_am_web_gui::Control {
+		id: "velocity".to_string(),
+		label: "Velocity".to_string(),
+		kind: i_am_web_gui::Kind::Float,
+		unit: "percent",
+		min: 0.0,
+		max: 1.0,
+		default: 0.5,
+		log: false,
+		bipolar: false,
+		step: None,
+		widget: "knob",
+		size: "medium",
+		order: Some(20),
+		choices: None,
+		hint: Some("How much of the note's velocity reaches the contour.".to_string()),
+	}
 }
 
 /// The envelope node's pages: the oscillator's output stage, the envelope, and

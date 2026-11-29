@@ -631,11 +631,18 @@ const BUILTINS: &[NodeDesc] = &[
 		inputs: &[],
 		outputs: &[port("control", SignalKind::Control)],
 		latency: 0,
+		// The audio envelope's own names, so the card can draw the same picture
+		// with the same hero; the times are milliseconds like theirs.
 		params: &[
-			log_param("attack", 10.0, 1.0, 5_000.0),
-			log_param("decay", 200.0, 1.0, 5_000.0),
-			param("sustain", 0.5, 0.0, 1.0),
-			log_param("release", 200.0, 1.0, 10_000.0),
+			param("delay_time", 0.0, 0.0, 5_000.0),
+			log_param("attack_time", 10.0, 1.0, 5_000.0),
+			param("hold_time", 0.0, 0.0, 5_000.0),
+			log_param("decay_time", 200.0, 1.0, 5_000.0),
+			param("sustain_level", 0.5, 0.0, 1.0),
+			log_param("release_time", 200.0, 1.0, 10_000.0),
+			param("attack_bend", 0.0, -10.0, 10.0),
+			param("decay_bend", 0.0, -10.0, 10.0),
+			param("release_bend", 0.0, -10.0, 10.0),
 			param("velocity", 0.5, 0.0, 1.0),
 		],
 	},

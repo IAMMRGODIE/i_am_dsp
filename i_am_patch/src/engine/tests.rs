@@ -1831,10 +1831,10 @@ fn a_note_envelope_shapes_a_parameter() {
 	let envelope = graph.add_node("env:note", (0.0, 0.0)).expect("env");
 	let gain = graph.add_node("mod:gain", (100.0, 0.0)).expect("gain");
 
-	graph.set_param(envelope, "attack", 1.0);
-	graph.set_param(envelope, "decay", 500.0);
-	graph.set_param(envelope, "sustain", 0.0);
-	graph.set_param(envelope, "release", 1.0);
+	graph.set_param(envelope, "attack_time", 1.0);
+	graph.set_param(envelope, "decay_time", 500.0);
+	graph.set_param(envelope, "sustain_level", 0.0);
+	graph.set_param(envelope, "release_time", 1.0);
 	graph.set_param(envelope, "velocity", 0.0);
 	graph.set_param(gain, "gain", 1.0);
 	graph.modulate((envelope, 0), (gain, "gain"), 0.5);

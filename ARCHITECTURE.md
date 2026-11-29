@@ -441,6 +441,9 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   就是每音符一份（组会因为这个调制链接把它吸进去），组外退化成「最后一个音」。控制率、块级，够给 cutoff/FM 深度用。
   它**不自己实现包络**：曲线与阶段在 `i_am_dsp/src/generators/adsr/shape.rs`（`EnvelopeTimes` + `level_at`/`release_share`
   + 带时钟的 `Dahdsr`），音频 `Adsr::sample_time`/`sample_release_time` 也改成调用同一份——两处不会再各自漂移。
+  参数名与**卡片也复用音频包络的 Envelope 页**：`delay_time`/`attack_time`/`hold_time`/`decay_time`/`sustain_level`/
+  `release_time` 加三个 bend，`catalog.rs` 用 `adsr_parameters()` 的同一组 sections 与 `envelope` hero 造这一页（多一个
+  `velocity` 旋钮），所以两张卡片的图是同一份画法。
 - LFO 可以 one-shot（跑完一个周期停在末尾，voice 组里就是每个音符扫一次；`SourceSettings::lfo_one_shot`，节点上是
   `one_shot` 开关）；没有被调制的参数原样下发，不会因为归一化被夹进范围。`voice:in` 的 `voices`（1–8，默认 8）是图
   参数，改一下 generation 就变。**一个音符只起一个 voice**：`PatchContext` 用 `set_sample_offset` 把 `events()` 收窄到

@@ -297,10 +297,10 @@ mod source_tests {
 	) -> super::note_env::NoteEnvNode {
 		let mut params = BTreeMap::new();
 
-		params.insert("attack", attack);
-		params.insert("decay", decay);
-		params.insert("sustain", sustain);
-		params.insert("release", release);
+		params.insert("attack_time", attack);
+		params.insert("decay_time", decay);
+		params.insert("sustain_level", sustain);
+		params.insert("release_time", release);
 		params.insert("velocity", velocity);
 
 		super::note_env::NoteEnvNode::new(&params)
@@ -358,6 +358,44 @@ mod source_tests {
 			again > 0.1,
 			"a second note did not restart the contour: {again}"
 		);
+	}
+
+	/// Delay and hold are stages too: the note waits out the delay, and the hold
+	/// keeps it at full before the decay starts.
+	#[test]
+	fn a_note_envelope_waits_out_its_delay_and_hold() {
+		let rate = 48_000;
+		let mut params = BTreeMap::new();
+
+		params.insert("delay_time", 10.0);
+		params.insert("attack_time", 10.0);
+		params.insert("hold_time", 10.0);
+		params.insert("decay_time", 1_000.0);
+		params.insert("sustain_level", 0.0);
+		params.insert("release_time", 1.0);
+		params.insert("velocity", 0.0);
+
+		let mut node = super::note_env::NoteEnvNode::new(&params);
+		let mut context = block(rate);
+
+		context.events.push(NoteEvent::NoteOn {
+			channel: 0,
+			note: 60,
+			velocity: 1.0,
+		});
+
+		// The block is well inside the delay, so nothing has risen yet.
+		assert_eq!(control(&mut node, &mut context), 0.0);
+
+		// Past the delay and the attack, the hold keeps it at full.
+		context.events.clear();
+
+		let mut level = 0.0;
+		for _ in 0..20 {
+			level = control(&mut node, &mut context);
+		}
+
+		assert!(level > 0.98, "the hold did not sit at full: {level}");
 	}
 
 	/// The velocity knob is how much of the note's velocity reaches the contour.

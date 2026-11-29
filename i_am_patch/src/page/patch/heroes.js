@@ -166,20 +166,66 @@
         "</div>";
   }
 
+  /// The envelope a note gets, from the node's own stages.
+  ///
+  /// The times are milliseconds, as the graph stores them. A held note has no
+  /// length of its own, so the sustain gets a share of the stages instead of a
+  /// duration: the picture is a shape, not a clock. Every stage follows its bend,
+  /// which is the curve the audio side reads.
   function patchEnvelopeHero(values) {
-    var attack = Math.min(Math.max(patchValue(values, "attack_time", 0.01), 0.001), 0.9);
-    var decay = Math.min(Math.max(patchValue(values, "decay_time", 0.2), 0.001), 0.9);
+    var stage = function (name, fallback) {
+      return Math.max(patchValue(values, name, fallback), 0);
+    };
+    var delay = stage("delay_time", 0);
+    var attack = stage("attack_time", 10);
+    var hold = stage("hold_time", 0);
+    var decay = stage("decay_time", 100);
+    var release = stage("release_time", 100);
     var sustain = Math.min(Math.max(patchValue(values, "sustain_level", 0.7), 0), 1);
-    var release = Math.min(Math.max(patchValue(values, "release_time", 0.3), 0.001), 1);
-    var x = function (time) { return 20 + time * 300; };
-    var y = function (level) { return 148 - level * 120; };
-    var points = [
-      [x(0), y(0)],
-      [x(attack), y(1)],
-      [x(Math.min(attack + decay, 0.98)), y(sustain)],
-      [x(1), y(sustain)],
-      [x(1 + release), y(0)]
+    var bends = [
+      patchValue(values, "attack_bend", 0),
+      patchValue(values, "decay_bend", 0),
+      patchValue(values, "release_bend", 0)
     ];
+    var stages = delay + attack + hold + decay + release;
+    // A held note lasts as long as the key does, so the sustain is drawn as a
+    // share of the stages rather than a time.
+    var held = Math.max(stages * 0.3, 1);
+    var total = stages + held || 1;
+    var x = function (time) { return 20 + time / total * 480; };
+    var y = function (level) { return 148 - level * 120; };
+    var curve = function (unit, bend) {
+      if (Math.abs(bend) < 1e-4) return unit;
+
+      return (Math.exp(unit * bend) - 1) / (Math.exp(bend) - 1);
+    };
+    var points = [[20, y(0)]];
+    var time = 0;
+    var walk = function (milliseconds, from, to, bend) {
+      var steps = Math.max(1, Math.min(32, Math.ceil(milliseconds / 16)));
+
+      for (var index = 1; index <= steps; index++) {
+        time += milliseconds / steps;
+        points.push([x(time), y(from + (to - from) * curve(index / steps, bend))]);
+      }
+    };
+
+    if (delay > 0) {
+      time += delay;
+      points.push([x(time), y(0)]);
+    }
+
+    walk(attack, 0, 1, bends[0]);
+
+    if (hold > 0) {
+      time += hold;
+      points.push([x(time), y(1)]);
+    }
+
+    walk(decay, 1, sustain, bends[1]);
+    time += held;
+    points.push([x(time), y(sustain)]);
+    walk(release, sustain, 0, bends[2]);
 
     return patchSvg(
       '<line x1="20" y1="148" x2="500" y2="148" stroke="#2a2a2a"/>' +
@@ -285,6 +331,8 @@
   CARD_HEROES["warp:quantize"] = "patch-warp-quantize";
   CARD_HEROES["warp:remap"] = "patch-warp-remap";
   CARD_HEROES["adsr"] = "patch-envelope";
+  // The control envelope carries the same stages, so it draws the same picture.
+  CARD_HEROES["env:note"] = "patch-envelope";
   CARD_HEROES["table:shapes"] = "patch-osc-shapes";
   CARD_HEROES["table:additive"] = "patch-osc-additive";
   CARD_HEROES["table:spectrum"] = "patch-osc-spectrum";
