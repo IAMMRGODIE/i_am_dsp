@@ -1,8 +1,8 @@
 use super::*;
-use crate::canvas::{CanvasFeed, canvas_route, default_canvas_text, parse_canvas};
+use crate::canvas::{CanvasFeed, canvas_route, circle_tokens, default_canvas_text, parse_canvas};
 use crate::script::{ScriptFeed, script_route};
 use crate::spectrum::spectrum_route;
-use i_am_dsp::prelude::{ImportedTable, SetValue, SpectralFeed, SpectralFrame, TableSlot};
+use i_am_dsp::prelude::{ImportedTable, SetValue, SpectralFeed, SpectralFrame, TableSlot, Value};
 use i_am_plugin::{Plugin, Tag};
 use i_am_web_gui::ProtocolRequest;
 use std::sync::Arc;
@@ -812,6 +812,39 @@ fn the_canvas_route_round_trips() {
 	let body =
 		String::from_utf8(canvas_route(&post, &feed).expect("the route").body).expect("utf-8");
 	assert!(body.contains("\"ok\":true"), "{body}");
+}
+
+#[test]
+fn the_drawing_travels_with_the_saved_state() {
+	let plugin = CanvasWeb::new();
+	let drawing = format!("1 {}", circle_tokens(0.5));
+
+	assert_ne!(drawing, default_canvas_text());
+	assert!(
+		plugin
+			.handle()
+			.set_shape(drawing.clone())
+			.contains("\"ok\":true")
+	);
+
+	// What the host saves: the drawing is a slot, so it rides in a blob next to
+	// the knobs, and it is missing only if nothing put it there.
+	let saved = Parameters::get_parameters(&plugin)
+		.into_iter()
+		.find(|parameter| parameter.identifier == "canvas")
+		.expect("the drawing is part of the saved state");
+	let Value::Serialized(bytes) = saved.value else {
+		panic!("the drawing must travel as a blob");
+	};
+
+	let mut reopened = CanvasWeb::new();
+
+	assert!(Parameters::set_parameter(
+		&mut reopened,
+		"canvas",
+		SetValue::Serialized(bytes)
+	));
+	assert_eq!(reopened.handle().shape(), drawing);
 }
 
 #[test]

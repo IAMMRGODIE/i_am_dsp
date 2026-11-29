@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use i_am_dsp::prelude::{
 	Adsr, EqualTemperament, Generator, GeneratorEffect, MultiStereoGenerators, Node, Oscillator,
-	ParamMap, Parameter, Parameters, SetValue, StereoGenerator, WaveTable,
+	ParamMap, Parameter, Parameters, SetValue, StereoGenerator, Value, WaveTable, from_binary,
+	to_binary,
 };
 use i_am_dsp::{ProcessContext, Processor};
 use i_am_plugin::processor::{EffectMessage, EffectProcessor};
@@ -63,7 +64,7 @@ const CANVAS_CACHE: usize = 1024;
 
 /// One circle in the page's token form: start, node count, then six numbers per
 /// node (the two control point offsets and the end point).
-fn circle_tokens(radius: f32) -> String {
+pub(crate) fn circle_tokens(radius: f32) -> String {
 	let k = radius * 0.552_284_8;
 	// The handles pull from the end they belong to, so every quarter of the
 	// circle stores the same pair of offsets.
@@ -179,16 +180,21 @@ impl CanvasFeed {
 			.clone()
 	}
 
+	/// Stores a drawing that already parsed, and tells the voices there is a new one.
+	fn store(&self, text: String) {
+		{
+			let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+			state.text = text;
+			state.error = None;
+		}
+
+		self.generation.fetch_add(1, Ordering::Release);
+	}
+
 	fn apply(&self, text: String) -> String {
 		match parse_canvas(&text) {
 			Ok(_pages) => {
-				{
-					let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
-					state.text = text;
-					state.error = None;
-				}
-
-				self.generation.fetch_add(1, Ordering::Release);
+				self.store(text);
 				"{\"ok\":true}".to_string()
 			}
 			Err(error) => {
@@ -198,6 +204,19 @@ impl CanvasFeed {
 				format!("{{\"ok\":false,\"error\":\"{}\"}}", json_escape(&error))
 			}
 		}
+	}
+
+	/// Stores a drawing the host restored, and says whether it parsed. The text
+	/// comes from a project that was saved while it played, so a parse failure
+	/// means the file is damaged: the factory drawing then stays.
+	pub(crate) fn restore(&self, text: String) -> bool {
+		if parse_canvas(&text).is_err() {
+			return false;
+		}
+
+		self.store(text);
+
+		true
 	}
 }
 
@@ -453,10 +472,29 @@ impl CanvasWeb {
 
 impl Parameters for CanvasWeb {
 	fn get_parameters(&self) -> Vec<Parameter> {
-		self.processor.parameters()
+		let mut parameters = self.processor.parameters();
+
+		// The drawing is not a parameter: it is text the page edits and the voice
+		// reads, so it travels in the one blob the other slots use. Without it a
+		// project reopened tomorrow starts from the factory circle.
+		if let Ok(data) = to_binary(&self.feed.text()) {
+			parameters.push(Parameter::new("canvas", Value::Serialized(data.into())));
+		}
+
+		parameters
 	}
 
 	fn set_parameter(&mut self, identifier: &str, value: SetValue) -> bool {
+		// A host restoring the state hands back the drawing the project was saved
+		// with; it goes through the same store the page's POST reaches, so the
+		// voices already sounding hear the restored picture too.
+		if identifier == "canvas"
+			&& let SetValue::Serialized(bytes) = &value
+			&& let Ok(text) = from_binary::<String>(bytes.clone())
+		{
+			return self.feed.restore(text);
+		}
+
 		self.processor.set_parameter(identifier, value)
 	}
 }
