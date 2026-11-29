@@ -407,7 +407,8 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
     effect 图没输入就是静音；有声部组的图必须走 `Poly::render_graph_with`（用单 `Engine` 会是静音）。
 - **页面脚本是一个 IIFE，按段拆在 `i_am_patch/src/page/patch/`**，由 `PAGE_JS` 的 `concat!` 按固定顺序拼起来
   （state → sources → heroes → cards → editors → products → canvas → menus → live → drag → view → save）。顺序是语义：
-  函数声明提升、`const` 不提升，最后一份（save.js）才启动；加文件必须同时改那个列表。
+  函数声明提升、`const` 不提升，最后一份（save.js）才启动；加文件必须同时改那个列表。拼起来才是一个程序，
+  所以单独 check 一个文件没有意义：`npm run lint` 按同一个列表拼接后交给 eslint，再把位置折回原文件的行号。
 - **摆放是页面的事**：吸附 20px 网格（默认开，Alt 临时自由；网格点跟着视图平移缩放，所以「吸附」和眼睛看到的线
   是同一条）。为什么是 20：每张卡宽都是 20 的倍数（260/280/300/340、600/640、520/620/760/820），落格线的卡也结束在
   格线上；24 除不尽其中任何一个，默认图（列距 340）拖一下就会离开自己的列。**尺寸也吸附**（Shift 两轴各自落格，

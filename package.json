@@ -1,0 +1,13 @@
+{
+	"name": "i-am-dsp",
+	"private": true,
+	"description": "Lint tooling for the page scripts embedded in the plug-ins; nothing here ships.",
+	"scripts": {
+		"lint": "node tools/lint/pages.mjs",
+		"lint:build": "node tools/lint/pages.mjs --build"
+	},
+	"devDependencies": {
+		"eslint": "^9.39.5",
+		"globals": "^14.0.0"
+	}
+}

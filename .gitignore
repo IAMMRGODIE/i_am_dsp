@@ -5,5 +5,8 @@ Cargo.lock
 # resolve them without a lock because one of them is yanked upstream.
 !i_am_plugin/tests/set_library/Cargo.lock
 
+# The page linter's toolchain: `npm install` puts it here, and nothing commits it.
+node_modules/
+
 *.wav
 *.png

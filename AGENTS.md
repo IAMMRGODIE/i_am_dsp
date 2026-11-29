@@ -25,6 +25,7 @@ cargo fmt                      # rustfmt.toml 配置了 hard_tabs
 cargo bundle -p i_am_effects_bundle --features vst3   # 打包，细节见 ARCHITECTURE §6.6
 cargo run -p i_am_dsp --features standalone           # egui + cpal 实时 demo
 node tools/preview/preview.mjs cards          # 前端预览，见「验证前端」
+npm run lint                   # 页面脚本按各 crate 的 concat! 拼好再检查，见「验证前端」
 ```
 
 - 没有 CI：「跑过测试 + clippy 干净」就是本仓库的验证标准。
@@ -33,6 +34,7 @@ node tools/preview/preview.mjs cards          # 前端预览，见「验证前�
   链接不过（`vst3` 把 clap-wrapper 的静态库带进测试这类非 cdylib 二进制，缺 `clap_entry` 数据符号）；
   测默认 features，打包测 `cargo bundle`。
 - `Cargo.lock` 被 gitignore（例外：`i_am_plugin/tests/set_library/Cargo.lock`）；`tools/` 下的 Python 是校准脚本，不参与构建。
+- `npm run lint` 只查页面脚本，不是构建的一部分：它要一份 `node_modules/`（`npm install` 一次），这是仓库唯一的 JS 依赖。
 
 ## 代码地图
 
@@ -102,6 +104,21 @@ node tools/preview/preview.mjs patch          # patcher 的实时编辑器
 `--port` 换端口（默认 8950），`--dir`、`--no-build` 见脚本。静态模式下 scope/meter 会 404，页面自行降级，
 不妨碍看布局。`.ui-preview/serve.js` 是旧入口，仍可用。
 
+### 页面脚本的检查
+
+页面脚本按段拆开，只有拼起来才是一个程序：任何单个文件都 `node --check` 不过（括号由下一段闭合）。
+
+```bash
+npm install                    # 一次，装 eslint
+npm run lint                   # 全部 bundle
+node tools/lint/pages.mjs rack # 只查 crate 或名字匹配的那些
+```
+
+`tools/lint/pages.mjs` 从各 crate 的 `concat!(include_str!(…))` 读出顺序（`i_am_web_gui` 的 `SCRIPT`/`CARD_SCRIPT`、
+`i_am_patch::PAGE_JS`、`i_am_rack::PAGE_JS`），按那个顺序拼成 bundle 交给 eslint，再把位置折回**原来的文件和行号**。
+规则只查正确性：未定义的名字、被后来的同名函数顶掉的函数（`page/no-duplicate-function`）、没人读的变量。
+格式化不查——JavaScript 和 Rust 一样由人排。有 error 时退出码 1，只有 warning 时算过。加页面文件之后跑一次。
+
 ## 常见改动怎么下手
 
 ### 加一个效果器
@@ -163,5 +180,6 @@ node tools/preview/preview.mjs patch          # patcher 的实时编辑器
 - [ ] `cargo test -p <改动的 crate>` 通过（动了共享层就跑全量）
 - [ ] 新增公共项有 doc comment；没有重排/改变已有参数 id
 - [ ] 音频路径没有新增分配、锁、I/O、日志
+- [ ] 页面脚本改了：`npm run lint` 零 error
 - [ ] 产品有增减时产品 crate 的 `export_all!` 已同步，`cargo bundle` 仍能打包
 - [ ] 结构变了就同步 [ARCHITECTURE.md](ARCHITECTURE.md)
