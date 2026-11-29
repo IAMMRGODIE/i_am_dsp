@@ -21,19 +21,6 @@
     // it is not the echo product, so it has its own entry.
     if (id === "delay") return "Effect";
 
-    if (
-      [
-        "mixer",
-        "split:ms",
-        "split:lr",
-        "split:bands",
-        "mix:ms",
-        "mix:lr",
-        "mix:bands",
-      ].includes(id)
-    ) {
-      return "Effect";
-    }
     // A note is nothing the graph plays: it explains the patch beside it.
     if (id === "text") return "Note";
 
@@ -224,27 +211,53 @@
     draw();
   }
 
-  /// Right-clicking a wire offers to cut it, or to put a node in the middle.
-  function openWireMenu(index, clientX, clientY) {
+  // Nodes that shape the graph instead of processing a signal: a wire cannot be
+  // interrupted by a second voice boundary.
+  const STRUCTURAL_KINDS = ["voice:in", "voice:out"];
+
+  /// What a wire carries, or null when its two ends do not even agree.
+  function wireSignal(index) {
     const edge = patch.edges[index];
     const from = edge && nodeOf(edge.from[0]);
     const to = edge && nodeOf(edge.to[0]);
-    const audio = from && to &&
-      kindOf(from.kind).outputs[edge.from[1]].kind === "audio" &&
-      kindOf(to.kind).inputs[edge.to[1]].kind === "audio";
+
+    if (!from || !to) return null;
+
+    const out = kindOf(from.kind).outputs[edge.from[1]];
+    const into = kindOf(to.kind).inputs[edge.to[1]];
+
+    return out && into && out.kind === into.kind ? out.kind : null;
+  }
+
+  /// Whether a node can sit in the middle of a wire carrying that signal.
+  ///
+  /// Read off the catalog's ports -- one input and one output of the same kind --
+  /// instead of naming a category: a MIDI or a control wire now offers what can
+  /// actually carry it, where this used to know only about audio effects.
+  function carries(kind, signal) {
+    return kind.inputs.length === 1 &&
+      kind.outputs.length === 1 &&
+      kind.inputs[0].kind === signal &&
+      kind.outputs[0].kind === signal &&
+      !STRUCTURAL_KINDS.includes(kind.id);
+  }
+
+  /// Right-clicking a wire offers to cut it, or to put a node in the middle.
+  function openWireMenu(index, clientX, clientY) {
+    const signal = wireSignal(index);
+    const candidates = signal ? catalog.filter((kind) => carries(kind, signal)) : [];
 
     menu.innerHTML = "";
 
-    if (audio) {
+    // Only when there is something to put there: a flyout with no entries is a
+    // dead end that looks like a missing feature.
+    if (candidates.length) {
       menu.appendChild(menuButton("Insert…", () => {
         openLibrary(
           clientX,
           clientY,
           (kind) => insertInto(index, kind),
-          // One audio in and one audio out: the processors a wire can carry.
-          (kind) => categoryOf(kind) === "Effect" &&
-            kind.inputs.length === 1 && kind.outputs.length === 1 &&
-            kind.inputs[0].kind === "audio" && kind.outputs[0].kind === "audio",
+          (kind) => carries(kind, signal),
         );
       }));
     }
