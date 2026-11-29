@@ -57,6 +57,11 @@ const API_ROUTES: &[(&str, &str, &str)] = &[
 	),
 	(
 		"GET|POST",
+		"/transport",
+		"the tempo a headless instance plays at: POST ?tempo=120, GET to read it",
+	),
+	(
+		"GET|POST",
 		"/bridge",
 		"the name and lock an agent sees: POST a locked flag or a new name",
 	),
@@ -447,6 +452,7 @@ pub fn route_as(
 					seconds,
 					&events,
 					&shared.slots,
+					shared.tempo(),
 				)
 			} else {
 				i_am_patch::poly::Poly::render_graph_with(
@@ -455,6 +461,7 @@ pub fn route_as(
 					seconds,
 					&events,
 					&shared.slots,
+					shared.tempo(),
 				)
 			};
 
@@ -473,6 +480,44 @@ pub fn route_as(
 					json!({ "ok": false, "error": error.to_string() }).to_string(),
 				)),
 			}
+		}
+		// A host reports its tempo every block; a headless instance has none, and a
+		// synced envelope would fall back to its free lengths. This is the number the
+		// audio thread counts against, so `--tempo` is only its starting value.
+		("GET", "/transport") => Some(ProtocolResponse::json(
+			json!({ "tempo": shared.tempo() }).to_string(),
+		)),
+		("POST", "/transport") => {
+			let query = query_value(request, "tempo").and_then(|value| value.parse::<f32>().ok());
+			let body = serde_json::from_slice::<Value>(request.body)
+				.ok()
+				.and_then(|body| body["tempo"].as_f64())
+				.map(|value| value as f32);
+
+			let Some(tempo) = query.or(body) else {
+				return Some(ProtocolResponse::json(
+					refused(
+						"a tempo is a positive number of beats per minute: POST ?tempo=120"
+							.to_string(),
+					)
+					.to_string(),
+				));
+			};
+
+			if !(tempo.is_finite() && tempo > 0.0) {
+				return Some(ProtocolResponse::json(
+					refused(format!(
+						"{tempo} is not a tempo: beats per minute is a positive number"
+					))
+					.to_string(),
+				));
+			}
+
+			shared.set_tempo(Some(tempo));
+
+			Some(ProtocolResponse::json(
+				json!({ "ok": true, "tempo": tempo }).to_string(),
+			))
 		}
 		("GET", "/status") => Some(ProtocolResponse::json(
 			json!({ "error": shared.error() }).to_string(),

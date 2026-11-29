@@ -12,10 +12,12 @@
 const USAGE: &str = r#"
 i_am_patch_serve - the patcher's web API without a host
 
-usage: i_am_patch_serve [port] [--patch FILE] [--connect HOST:PORT [--token T] [--name N]]
+usage: i_am_patch_serve [port] [--patch FILE] [--tempo BPM]
+                         [--connect HOST:PORT [--token T] [--name N]]
 
   [port]          where to listen; zero (the default) asks the system
   --patch FILE    start from a saved patch instead of the demo
+  --tempo BPM     the tempo a synced envelope follows; no host reports one here
   --connect ADDR  also connect to a broker, so an agent outside can reach it
   --token T       that broker's token
   --name N        the name it lists this instance under
@@ -53,6 +55,7 @@ fn main() {
 	let mut connect: Option<String> = None;
 	let mut token: Option<String> = None;
 	let mut name: Option<String> = None;
+	let mut tempo: Option<f32> = None;
 	let mut args = std::env::args().skip(1);
 
 	while let Some(arg) = args.next() {
@@ -62,6 +65,26 @@ fn main() {
 			"--connect" => connect = args.next(),
 			"--token" => token = args.next(),
 			"--name" => name = args.next(),
+			// A headless instance has no host to report a tempo, and a synced
+			// envelope would fall back to its free lengths without one.
+			"--tempo" => {
+				let Some(value) = args.next() else {
+					eprintln!("--tempo needs a number of beats per minute\n\n{USAGE}");
+
+					std::process::exit(2);
+				};
+
+				match value.parse::<f32>() {
+					Ok(beats) if beats.is_finite() && beats > 0.0 => tempo = Some(beats),
+					_ => {
+						eprintln!(
+							"{value} is not a tempo: beats per minute is a positive number\n\n{USAGE}"
+						);
+
+						std::process::exit(2);
+					}
+				}
+			}
 			"--help" | "-h" => {
 				println!("{USAGE}");
 
@@ -80,6 +103,10 @@ fn main() {
 	}
 
 	let shared = Arc::new(PatcherShared::default());
+
+	if let Some(tempo) = tempo {
+		shared.set_tempo(Some(tempo));
+	}
 
 	match &patch {
 		Some(path) => {
@@ -144,6 +171,9 @@ fn play(shared: Arc<PatcherShared>) {
 	let mut next = Instant::now();
 
 	loop {
+		// A synced envelope has no host here; the tempo the server was given is
+		// what its stages count against.
+		body.set_transport(shared.tempo(), None);
 		shared.pull_macros();
 
 		if let Ok(mut clears) = shared.clear_requests.try_lock() {

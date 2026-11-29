@@ -562,8 +562,9 @@ fn a_node_with_a_fitted_sample_plays() {
 		note: 57,
 		velocity: 1.0,
 	};
-	let rendered = Engine::render_graph_with(&graph, 48_000, 0.5, &[(0, note)], &shared.slots)
-		.expect("the engine");
+	let rendered =
+		Engine::render_graph_with(&graph, 48_000, 0.5, &[(0, note)], &shared.slots, None)
+			.expect("the engine");
 	let peak = rendered
 		.iter()
 		.fold(0.0f32, |peak, frame| peak.max(frame[0].abs()));
@@ -1127,4 +1128,57 @@ fn the_page_keeps_only_the_view() {
 			"the page keeps {gone}: undo belongs to the API, or an agent cannot do it"
 		);
 	}
+}
+
+/// A headless instance has no host to report a tempo, so the route is where one
+/// comes from: a synced envelope then counts in beats the way it does in a DAW.
+#[test]
+fn the_tempo_can_be_set_without_a_host() {
+	let shared = PatcherShared::default();
+
+	let read = || -> serde_json::Value {
+		let request = ProtocolRequest {
+			method: "GET",
+			path: "/transport",
+			query: None,
+			body: &[],
+		};
+
+		serde_json::from_slice(&route(&request, &shared).expect("the transport route").body)
+			.expect("json")
+	};
+
+	assert_eq!(read()["tempo"], serde_json::Value::Null);
+
+	let request = ProtocolRequest {
+		method: "POST",
+		path: "/transport",
+		query: Some("tempo=140"),
+		body: &[],
+	};
+	route(&request, &shared).expect("the transport route");
+	assert_eq!(read()["tempo"], 140.0);
+
+	// A body works too, which is what a JSON client sends.
+	let request = ProtocolRequest {
+		method: "POST",
+		path: "/transport",
+		query: None,
+		body: br#"{"tempo":90}"#,
+	};
+	route(&request, &shared).expect("the transport route");
+	assert_eq!(shared.tempo(), Some(90.0));
+
+	// Zero is not a tempo, and the answer says so rather than storing it.
+	let request = ProtocolRequest {
+		method: "POST",
+		path: "/transport",
+		query: Some("tempo=0"),
+		body: &[],
+	};
+	let answer = route(&request, &shared).expect("the route");
+	let answer: serde_json::Value = serde_json::from_slice(&answer.body).expect("json");
+
+	assert_eq!(answer["ok"], false);
+	assert_eq!(shared.tempo(), Some(90.0));
 }

@@ -599,7 +599,7 @@ impl Engine {
 		seconds: f32,
 		events: &[(u64, NoteEvent)],
 	) -> Result<Vec<[f32; 2]>, EngineError> {
-		Self::render_graph_with(graph, rate, seconds, events, &crate::Slots::default())
+		Self::render_graph_with(graph, rate, seconds, events, &crate::Slots::default(), None)
 	}
 
 	/// Renders a graph offline over tables the caller already owns, which is
@@ -610,8 +610,10 @@ impl Engine {
 		seconds: f32,
 		events: &[(u64, NoteEvent)],
 		slots: &crate::Slots,
+		tempo: Option<f32>,
 	) -> Result<Vec<[f32; 2]>, EngineError> {
 		let mut engine = Self::new_with(graph, rate, slots)?;
+		engine.set_transport(tempo, None);
 		let blocks = (seconds.max(0.01) * rate as f32 / BLOCK as f32).ceil() as u64;
 		let mut out = Vec::with_capacity(blocks as usize * BLOCK);
 

@@ -92,8 +92,15 @@ equals `GET /api` through the broker:
 ```bash
 i_am_patch_serve 9010                                  # the demo graph, on a port
 i_am_patch_serve 9010 --patch mine.patch               # start from a saved one
+i_am_patch_serve 9010 --tempo 128                       # a tempo for synced nodes
 i_am_patch_serve 9010 --connect 127.0.0.1:9400 --token T --name Lead
 ```
+
+There is no DAW transport here, so a node that syncs to the tempo (the note
+envelope's Sync switch) would otherwise fall back to its own milliseconds. Give
+the server one with `--tempo`, or change it later: `POST /transport?tempo=128`
+(JSON body `{"tempo":128}` works too), read it with `GET /transport`. `/render`
+uses the same number, so what you hear offline matches what the tempo says.
 
 ## 2. Building a patch
 

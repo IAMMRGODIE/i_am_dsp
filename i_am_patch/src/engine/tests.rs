@@ -1823,6 +1823,62 @@ fn a_modulated_parameter_reports_where_it_is() {
 	assert!(values.is_empty(), "{values:?}");
 }
 
+/// A render with a tempo plays a synced envelope in beats: the note waits out a
+/// delay it would not have without one.
+#[test]
+fn a_synced_envelope_waits_for_the_tempo_in_a_render() {
+	fn patch() -> Graph {
+		let mut graph = Graph::new();
+		let midi = graph.add_node("input:midi", (0.0, 0.0)).expect("midi");
+		let table = graph.add_node("table:shape", (0.0, 100.0)).expect("table");
+		let envelope = graph.add_node("adsr", (200.0, 0.0)).expect("adsr");
+		let out = graph.add_node("out:audio", (400.0, 0.0)).expect("out");
+		let note = graph
+			.add_node("env:note", (200.0, 200.0))
+			.expect("note env");
+
+		graph.connect((midi, 0), (envelope, 0));
+		graph.connect((table, 0), (envelope, 1));
+		graph.connect((envelope, 0), (out, 0));
+
+		graph.set_param(envelope, "attack_time", 1.0);
+		graph.set_param(envelope, "decay_time", 1.0);
+		graph.set_param(envelope, "sustain_level", 1.0);
+		graph.set_param(envelope, "gain", 1.0);
+
+		// Four beats at 120 bpm is a two-second delay: the render below is shorter
+		// than that, so the contour never leaves zero while the tempo holds.
+		graph.set_param(note, "sync", 1.0);
+		graph.set_param(note, "delay.beats", 4.0);
+		graph.set_param(note, "velocity", 0.0);
+		graph.modulate((note, 0), (envelope, "gain"), -1.0);
+
+		graph
+	}
+
+	let events = [(0, note_event(60))];
+	let slots = crate::Slots::default();
+	let energy = |frames: &[[f32; 2]]| {
+		frames
+			.iter()
+			.take(24_000)
+			.map(|frame| frame[0].abs())
+			.sum::<f32>()
+	};
+
+	let at_tempo = Engine::render_graph_with(&patch(), 48_000, 0.4, &events, &slots, Some(120.0))
+		.expect("the render");
+	let without = Engine::render_graph_with(&patch(), 48_000, 0.4, &events, &slots, None)
+		.expect("the render");
+
+	assert!(
+		energy(&at_tempo) > energy(&without) * 2.0,
+		"the synced delay was not respected: {} against {}",
+		energy(&at_tempo),
+		energy(&without)
+	);
+}
+
 /// The note envelope is a control source, not a voice: a patch points it at a
 /// parameter, a note lifts that parameter, and the end of the note puts it back.
 #[test]

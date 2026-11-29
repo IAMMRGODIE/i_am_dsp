@@ -474,8 +474,10 @@ impl Poly {
 		seconds: f32,
 		events: &[(u64, NoteEvent)],
 		slots: &crate::Slots,
+		tempo: Option<f32>,
 	) -> Result<Vec<[f32; 2]>, EngineError> {
 		let mut poly = Self::new_with(graph, rate, slots)?;
+		poly.set_transport(tempo, None);
 		let blocks = (seconds.max(0.01) * rate as f32 / BLOCK as f32).ceil() as u64;
 		let mut out = Vec::with_capacity(blocks as usize * BLOCK);
 

@@ -22,6 +22,12 @@ pub struct PatcherShared {
 	pub rate: AtomicUsize,
 	/// What the graph delays its output, plus the block buffer.
 	pub latency: AtomicUsize,
+	/// The tempo a headless instance plays at, when no host reports one.
+	///
+	/// A host hands its own over every block; a server has none, and a synced
+	/// envelope would then fall back to its free lengths. `--tempo` and
+	/// `/transport` set this.
+	pub tempo: Mutex<Option<f32>>,
 	/// The nodes whose output the page is watching, one ring each.
 	pub taps: Mutex<Vec<Tap>>,
 	/// The phase each watched source is at, for the card's playhead.
@@ -213,6 +219,7 @@ impl PatcherShared {
 			generation: AtomicU64::new(1),
 			rate: AtomicUsize::new(48_000),
 			latency: AtomicUsize::new(0),
+			tempo: Mutex::new(None),
 			taps: Mutex::new(Vec::new()),
 			phases: Mutex::new(Vec::new()),
 			midi_inputs: Mutex::new(Vec::new()),
@@ -241,6 +248,20 @@ impl Default for PatcherShared {
 }
 
 impl PatcherShared {
+	/// The tempo this instance plays at, when someone set one.
+	pub fn tempo(&self) -> Option<f32> {
+		*self.tempo.lock().expect("the tempo lock")
+	}
+
+	/// Sets the tempo, or clears it with `None`.
+	///
+	/// A tempo is a positive number of beats per minute; anything else clears it,
+	/// because a zero or negative tempo is not a tempo a transport could run at.
+	pub fn set_tempo(&self, value: Option<f32>) {
+		*self.tempo.lock().expect("the tempo lock") =
+			value.filter(|tempo| tempo.is_finite() && *tempo > 0.0);
+	}
+
 	/// Copies the host's macro values into the pad the nodes read.
 	///
 	/// A host and a page both write the same atomics, so this is the one place the

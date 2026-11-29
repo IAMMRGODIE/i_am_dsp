@@ -391,12 +391,15 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   mod:filter → voice:out → out:audio`，effect 走 `input:audio → mod:filter → out:audio`。插在轨道上的效果器必须过
   音频——用乐器的默认图会忽略输入、只等一个宿主不会发的音符，用户看到的就是个不响的插件。卡片按**基宽**
   （260–820）留 80 间距（固定步长会把宽卡叠起来），页面打开时 `fitView(1)` 框住全图。
-- **无头服务器就是产品的服务器**：`i_am_patch_serve [port] [--patch file] [--connect host:port --token T --name N]`
+- **无头服务器就是产品的服务器**：`i_am_patch_serve [port] [--patch file] [--tempo BPM] [--connect host:port --token T --name N]`
   （从 checkout 跑：`cargo run -p i_am_patch_product --`）
   起 `web::route` 那一套（页面资源、`/catalog` `/patch` `/text` `/op`、全部素材槽），后台用 `Body` 按实时速率跑图，
   所以 `/scope` `/amp` `/pitch` 有数据；`tools/preview` 的 patch 模式也走它。
   - `GET /api` 是**给 agent 的索引**（路由表、op、文本语法），表在 `API_ROUTES`；
     `the_api_lists_what_the_page_uses` 保证「页面用到的每条路由都在表里」且「表里每条 GET 都有人答」。
+  - **无头实例没有宿主传输**：`--tempo BPM` 给它一个起始速度，`GET|POST /transport`（`?tempo=120` 或 JSON
+    `{"tempo":120}`）读/改它，后台 `Body` 每块用 `shared.tempo()` 调 `set_transport`；`/render` 也把它传给
+    `Engine/Poly::render_graph_with`，否则同步包络离线渲染会退回自由毫秒。宿主里这条永远让位给 `infos.tempo`。
   - **桥**（`i_am_bridge`）：实例**出站**连到用户起的 broker，broker 分配短 id 并转发 `web::route`——桥不是第二个 API，
     只是另一种传输。三道闸门：`online`（窗口开着）、`locked`（页面里点，**实例侧执行**，broker 挂了也不失效）、
     broker 的 `--mode`。agent 靠三道自述找到它：卡片 `~/.i_am_patch/bridge.json`、`list` 回复里的 `api`/`bridge` hint、
