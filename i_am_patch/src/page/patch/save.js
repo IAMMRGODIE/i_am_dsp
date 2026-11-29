@@ -8,9 +8,12 @@
     try {
       const answer = await (await fetch("/init", { method: "POST" })).json();
 
-      showStatus(answer.ok === true
-        ? "the patch is back to the one it opened with (Ctrl+Z undoes it)"
-        : "the patch could not go back");
+      // The bar is the graph's refusal: red. This went right, so it is a note.
+      if (answer.ok === true) {
+        note("the patch is back to the one it opened with (Ctrl+Z undoes it)");
+      } else {
+        showStatus("the patch could not go back");
+      }
     } catch (error) {
       showStatus("the patch could not go back: " + error);
     }
