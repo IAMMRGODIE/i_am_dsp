@@ -386,7 +386,6 @@
       if (id !== undefined) selection.add(id);
     }
 
-    primary = selection.size ? [...selection][selection.size - 1] : null;
     draw();
   }
 
@@ -892,26 +891,6 @@
     }
   }
 
-  function describeArc(cx, cy, r, from, to) {
-    const start = polar(cx, cy, r, to);
-    const end = polar(cx, cy, r, from);
-    const large = Math.abs(to - from) <= 180 ? "0" : "1";
-
-    return `M ${start.x} ${start.y} A ${r} ${r} 0 ${large} 0 ${end.x} ${end.y}`;
-  }
-
-  function polar(cx, cy, r, angle) {
-    const radians = (angle - 90) * Math.PI / 180;
-    return { x: cx + r * Math.cos(radians), y: cy + r * Math.sin(radians) };
-  }
-
-  function formatKnob(key, value) {
-    if (key === "cutoff") {
-      return value >= 1000 ? (value / 1000).toFixed(2) + "k" : Math.round(value) + "";
-    }
-
-    return value.toFixed(2);
-  }
 
   function drawPorts(group, kind, w, sy, u) {
     kind.inputs.forEach((port, index) => {

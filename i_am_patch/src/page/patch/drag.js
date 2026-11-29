@@ -29,7 +29,6 @@
 
     if (wire) {
       selection.clear();
-      primary = null;
       selectedEdge = Number(wire.getAttribute("data-edge"));
       selectedMod = null;
       draw();
@@ -38,7 +37,6 @@
 
     if (mod) {
       selection.clear();
-      primary = null;
       selectedEdge = null;
       selectedMod = Number(mod.getAttribute("data-mod"));
       draw();
@@ -78,7 +76,6 @@
       if (event.target.closest(".scale-handle")) {
         selection.clear();
         selection.add(id);
-        primary = id;
         draw();
         startScope(id);
         drag = { kind: "scale", id, start: { ...scaleOf(id) }, from: point };
@@ -89,7 +86,6 @@
       if (additive) {
         if (selection.has(id)) {
           selection.delete(id);
-          primary = selection.size ? [...selection][selection.size - 1] : null;
           draw();
           return;
         }
@@ -100,7 +96,6 @@
         selection.add(id);
       }
 
-      primary = id;
       draw();
       startScope(id);
 
@@ -118,7 +113,6 @@
     }
 
     selection.clear();
-    primary = null;
     stopScope();
 
     if (event.button === 1 || spaceHeld) {
@@ -297,7 +291,6 @@
         if (inside) selection.add(node.id);
       }
 
-      primary = selection.size ? [...selection][selection.size - 1] : null;
       draw();
     } else if (drag.kind === "knob") {
       const node = nodeOf(drag.id);

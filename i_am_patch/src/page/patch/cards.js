@@ -553,7 +553,6 @@
   function touchNode(id) {
     if (!selection.has(id)) {
       selection.add(id);
-      primary = id;
     }
 
     startScope(id);

@@ -57,10 +57,8 @@
 
   let catalog = [];
   let patch = { nodes: [], edges: [], mods: [] };
-  // What is selected: a set, plus the one clicked last. The scope strip and
-  // the scale handle follow the primary; Delete and copy take the set.
+  // What is selected: a set. Delete and copy take the set.
   const selection = new Set();
-  let primary = null;
   let selectedEdge = null;
   let selectedMod = null;
   let view = { x: 30, y: 30, zoom: 1 };

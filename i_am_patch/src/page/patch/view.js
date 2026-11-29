@@ -157,7 +157,6 @@
     } else if (selection.size) {
       const ids = [...selection];
       selection.clear();
-      primary = null;
 
       (async () => {
         await snapshot({ op: "remove" });

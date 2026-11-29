@@ -280,7 +280,7 @@
 
     const a = portXY(from, kindOf(from.kind).outputs[edge.from[1]], true);
     const b = portXY(to, kindOf(to.kind).inputs[edge.to[1]], false);
-    const [w, h] = baseSize({ kind });
+    const [w] = baseSize({ kind });
     const fromSize = baseSize(from);
     const toSize = baseSize(to);
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
