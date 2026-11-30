@@ -168,8 +168,8 @@ node tools/lint/pages.mjs rack # 只查 crate 或名字匹配的那些
   而 kick/snare 那类按钮改的是本地状态、轮询看不出来——重绘要带 `markDirty(true)`，指针离开时再补一次。
 - **live edit 要改到「下一个 voice 的模板」**：`Poly` 每弹一个音从 `voice_graph` 新建引擎，只改 `outer` 和活着的
   voices 会让下一个音带旧参数（听起来像参数跳回去），而重建又会"修好"它。照 `Poly::set_param` 三处一起改。
-- **参数平滑只在包装层**（`i_am_plugin/src/smoothing.rs`，只对 `SMOOTHED_PARAMETERS` 的连续参数生效）：
-  DSP 里别再补一套；开关/波形选择不要写进去。
+- **参数平滑只在包装层**（`i_am_plugin/src/smoothing.rs`）：哪些参数要摊由参数自己说（`#[smooth(ms = ..)]`，
+  或者 `widget = knob|slider` 的默认），DSP 里别再补一套；开关/波形选择不要写进去。
 - **别的平台**：Windows/Linux 跑过（Linux 是 WSL2 + WSLg 的 Kali，要 `GDK_BACKEND=x11`），macOS 只是代码齐全。
   Linux 的页面事件循环靠宿主的 `clap_plugin_timer`，没有 timer 的宿主只画一帧。WebView2 需要可写 profile
   （默认 `%LOCALAPPDATA%\i_am_plugin_wry\WebView2-v2`，打不开看 `%TEMP%\i_am_plugin_wry\last-error.log`）。

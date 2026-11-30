@@ -69,6 +69,10 @@ impl<E: Parameters> Parameters for EffectProcessor<E> {
 	fn set_parameter(&mut self, identifier: &str, value: SetValue) -> bool {
 		self.effect.set_parameter(identifier, value)
 	}
+
+	fn smoothed(&self) -> &'static [i_am_dsp::prelude::Smoothed] {
+		self.effect.smoothed()
+	}
 }
 
 impl<E: Parameters + 'static> EffectProcessor<E> {

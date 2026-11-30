@@ -182,6 +182,7 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 	let mut setter_imply = vec![];
 	let mut paramters_map_create = vec![];
 	let mut override_imply = vec![];
+	let mut smoothed_imply = vec![];
 	// Stable ids pinned inside one struct have to differ, or two parameters would share the id
 	// a host keys its automation on. Ids pinned in *other* structs cannot be seen here;
 	// `ParamMap` catches those at run time.
@@ -209,6 +210,27 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 		} else {
 			config.id_name
 		};
+		// A nested struct's parameters are declared inside it, dotted identifiers and
+		// all, so it carries its own table and the parent leaves them out.
+		if !is_sub_param && let Some(time) = config.smooth {
+			// A zero is how a field says "not this one": the wrapper would drop it
+			// anyway, so it stays out of the table rather than being named there.
+			let quiet = matches!(time, SmoothTime::Milliseconds(ms) if ms <= 0.0);
+
+			let time = match time {
+				SmoothTime::Default => quote!(i_am_dsp::prelude::DEFAULT_SMOOTH_MS),
+				SmoothTime::Milliseconds(ms) => {
+					let ms = proc_macro2::Literal::f32_suffixed(ms);
+
+					quote!(#ms)
+				}
+			};
+
+			if !quiet {
+				smoothed_imply.push(quote!(i_am_dsp::prelude::Smoothed::new(#id_string, #time)));
+			}
+		}
+
 		let logarithmic = config.logarithmic;
 		let meta = {
 			let default = match config.param_default {
@@ -558,6 +580,14 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 			fn param_count(&self) -> usize {
 				let _ = self;
 				0usize #(+ #count_imply)*
+			}
+
+			/// The parameters a wrapper ramps between blocks: the ones the field named
+			/// with `#[smooth]`, and every knob or slider that did not say otherwise.
+			fn smoothed(&self) -> &'static [i_am_dsp::prelude::Smoothed] {
+				let _ = self;
+				const TABLE: &[i_am_dsp::prelude::Smoothed] = &[#(#smoothed_imply),*];
+				TABLE
 			}
 
 			fn stable_id_overrides(&self) -> Vec<(String, u32)> {

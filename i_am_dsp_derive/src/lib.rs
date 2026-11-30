@@ -21,6 +21,7 @@ use syn::{DeriveInput, parse_macro_input};
 		unit,
 		choices,
 		layout,
+		smooth,
 		default_float_range,
 		default_int_range,
 		default_uint_range

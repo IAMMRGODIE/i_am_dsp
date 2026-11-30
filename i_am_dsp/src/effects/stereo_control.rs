@@ -85,6 +85,9 @@ impl Effect<2> for StereoController {
 #[derive(Parameters)]
 #[default_float_range(min = 0.0, max = 4.0)]
 pub struct Gain {
+	// The one control a host automates most, and a step per block behind a VST3 shim
+	// is a click: twenty milliseconds is short enough to arrive with the end of a drag.
+	#[smooth(ms = 20.0)]
 	#[logarithmic]
 	#[unit(percent)]
 	#[id(display = "Gain")]

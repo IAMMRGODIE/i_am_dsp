@@ -7,6 +7,22 @@ use i_am_dsp::prelude::SetValue;
 use i_am_plugin::Plugin;
 use i_am_web_gui::Faceplate;
 
+/// A parameter names its own ramp: the wrapper reads the table off the product it
+/// holds, so no list repeats the identifier and a renamed field cannot drift out of
+/// one. Gain's twenty milliseconds sits next to the field it belongs to.
+#[test]
+fn a_parameter_names_its_own_ramp() {
+	let table = i_am_dsp::prelude::Parameters::smoothed(&GainWeb::default());
+
+	assert_eq!(
+		table
+			.iter()
+			.map(|parameter| (parameter.identifier, parameter.time_ms))
+			.collect::<Vec<_>>(),
+		[("gain", 20.0)]
+	);
+}
+
 /// The patch draws the ports a product declares, and it cannot read a type: the
 /// facts are restated in `catalog::module_io`. This holds the two together, so a
 /// product that gains a port fails here until the catalog agrees.

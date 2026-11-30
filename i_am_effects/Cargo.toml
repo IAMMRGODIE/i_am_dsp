@@ -13,7 +13,7 @@ crate-type = ["rlib"]
 
 [features]
 default = []
-# Ramps the parameters a product names in its `smoothed = ...` list between blocks
+# Ramps the parameters a product's fields name with `#[smooth]` (or by being a knob) between blocks
 # instead of stepping them. Off by default: it trades a short parameter delay for the
 # absence of steps, and only some parameters want that.
 smoothing = ["i_am_plugin/smoothing"]

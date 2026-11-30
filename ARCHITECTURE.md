@@ -203,7 +203,11 @@ PluginMain::new()  ── param_map = processor.param_map() ──► 宿主参�
 VST3 经 `clap-wrapper` 送进来的自动化**每块只有最后一个点**，台阶落在 gain 或截止频率上就是咔哒声。规避放在包装层
 （`i_am_plugin/src/smoothing.rs`），DSP 不知情：
 
-- 插件在 `SMOOTHED_PARAMETERS` 里点名参数与时长（`web_plugin!` 的 `smoothed = &[…]`），只在开了 feature 时生效。
+- **参数自己说要不要摊**：`#[smooth(ms = 20.0)]` 写在参数上，或者声明 `#[layout(widget = knob|slider)]`——
+  derive 生成的 `Parameters::smoothed()` 就是那张表（`Smoothed { identifier, time_ms }`，默认 `DEFAULT_SMOOTH_MS = 5`）。
+  `widget = choice`、整数和 bool 默认不进表；显式 `#[smooth]` 写在非 float 字段上是编译错误，`#[smooth(off)]` 明确关掉。
+  `web_plugin!` / `synth_product!` 把产品里那张表转给包装层，产品不重复写标识符；`#[sub_param]` 的内层参数由内层
+  自己声明（dotted id 只有内层知道），父层不合并。只在开了 feature 时生效。
 - 每样本、在本块的参数事件**之后**、DSP 读参数**之前**读一次原子值：与上次写下的不同就说明有人写了新目标，于是在
   N 个样本里线性走过去（N 只由时长和采样率算：20 ms @ 48k = 960）。放在这个位置，是因为 VST3 的目标正是在块首
   写进来的：早一步看不到，晚一步 DSP 已读到跳变。

@@ -79,6 +79,12 @@ macro_rules! synth_product {
 			) -> bool {
 				self.processor.set_parameter(identifier, value)
 			}
+
+			/// The parameters the instrument inside declares, which is where the
+			/// `#[smooth]` attributes live.
+			fn smoothed(&self) -> &'static [i_am_dsp::prelude::Smoothed] {
+				i_am_dsp::prelude::Parameters::smoothed(&self.processor)
+			}
 		}
 
 		synth_processor!($name);

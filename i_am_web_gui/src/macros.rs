@@ -17,10 +17,12 @@
 /// sections to tabs with `pages = &[...]`, and `hidden = &[...]` keeps a
 /// parameter off the face while the host still sees it.
 ///
-/// `smoothed = &[SmoothedParameter::new("gain", 20.0)]` names the parameters the
-/// wrapper ramps between blocks instead of stepping them; it only takes effect with
-/// `i_am_plugin`'s `smoothing` feature. Name continuous parameters there (gain,
-/// cutoff, mix), never a switch.
+/// A parameter a host automates is ramped between blocks when the parameter itself
+/// asks for it: `#[smooth(ms = 20.0)]` on the field, or a `widget = knob` /
+/// `widget = slider` in its `#[layout(..)]`, which a continuous control usually is.
+/// A switch or a waveform choice stays out, because one that lags behind the click
+/// that made it is wrong. Only takes effect with `i_am_plugin`'s `smoothing`
+/// feature.
 ///
 /// ```ignore
 /// web_plugin!(
@@ -36,7 +38,7 @@
 /// ```
 #[macro_export]
 macro_rules! web_plugin {
-	($name:ident, $effect:ty, $build:expr, $id:literal, $title:literal, $size:expr, $accent:literal $(, mode = $mode:literal)? $(, visible = $visible:expr)? $(, header = $header:expr)? $(, switches = $switches:expr)? $(, pages = $pages:expr)? $(, hidden = $hidden:expr)? $(, ports = $ports:expr)? $(, midi = $midi:expr)? $(, tags = $tags:expr)? $(, telemetry = $telemetry:expr)? $(, clear = $clear:literal)? $(, smoothed = $smoothed:expr)?) => {
+	($name:ident, $effect:ty, $build:expr, $id:literal, $title:literal, $size:expr, $accent:literal $(, mode = $mode:literal)? $(, visible = $visible:expr)? $(, header = $header:expr)? $(, switches = $switches:expr)? $(, pages = $pages:expr)? $(, hidden = $hidden:expr)? $(, ports = $ports:expr)? $(, midi = $midi:expr)? $(, tags = $tags:expr)? $(, telemetry = $telemetry:expr)? $(, clear = $clear:literal)?) => {
 		#[doc = concat!("The ", $title, " plug-in, with a web faceplate.")]
 		pub struct $name {
 			processor: i_am_plugin::processor::EffectProcessor<$effect>,
@@ -91,6 +93,12 @@ macro_rules! web_plugin {
 				value: i_am_dsp::prelude::SetValue,
 			) -> bool {
 				self.processor.set_parameter(identifier, value)
+			}
+
+			/// The parameters the processor inside declares, which is where the
+			/// `#[smooth]` attributes live: the product adds nothing of its own.
+			fn smoothed(&self) -> &'static [i_am_dsp::prelude::Smoothed] {
+				i_am_dsp::prelude::Parameters::smoothed(&self.processor)
 			}
 		}
 
@@ -175,8 +183,6 @@ macro_rules! web_plugin {
 				$(.with_tags($tags))?;
 
 			const HAS_GUI: bool = true;
-
-			$(const SMOOTHED_PARAMETERS: &'static [i_am_plugin::SmoothedParameter] = $smoothed;)?
 
 			$(const INPUT_PORTS: &'static [i_am_plugin::AudioPort] = $ports;)?
 			$(const INPUT_MIDI_PORTS: &'static [i_am_plugin::MidiPort] = $midi;)?

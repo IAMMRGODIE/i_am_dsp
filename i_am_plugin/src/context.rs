@@ -249,13 +249,18 @@ impl<'a, P: Plugin> PluginAudioProcessor<'a, (), PluginMain<P>> for AudioProcess
 		let (event_sender, event_receiver) = crossbeam_channel::unbounded();
 		let param_map = main_thread.processor.param_map();
 
+		// The table the parameters declare, read from the instance: a product forwards
+		// it to the processor it holds, so no type has to be named here and a product
+		// whose parameters are built at run time can still answer.
+		#[cfg(feature = "smoothing")]
+		let smoothed = <P as i_am_dsp::prelude::Parameters>::smoothed(
+			main_thread.processor.as_ref().get_ref(),
+		);
+
 		// The ramps are built here, on the main thread: the audio thread only walks them.
 		#[cfg(feature = "smoothing")]
-		let smoothing = crate::smoothing::Smoothing::new(
-			&param_map,
-			config.sample_rate as usize,
-			P::SMOOTHED_PARAMETERS,
-		);
+		let smoothing =
+			crate::smoothing::Smoothing::new(&param_map, config.sample_rate as usize, smoothed);
 
 		Ok(AudioProcessor {
 			processor: ptr,

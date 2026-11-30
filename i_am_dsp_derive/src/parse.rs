@@ -33,6 +33,14 @@ pub(crate) enum ParamRange {
 	Int(i64, i64),
 }
 
+/// How long a wrapper should ramp a parameter, before it becomes tokens.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum SmoothTime {
+	/// What a knob or a slider gets when it does not say otherwise.
+	Default,
+	Milliseconds(f32),
+}
+
 /// The unit a parameter declares with `#[unit(...)]`, before it becomes tokens.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum ParameterUnit {
@@ -68,6 +76,9 @@ pub(crate) struct FieldConfig {
 	pub(crate) is_bool: bool,
 	pub(crate) logarithmic: bool,
 	pub(crate) is_serde: bool,
+	/// How long a wrapper ramps this parameter, from `#[smooth(..)]` or from the
+	/// widget the field declared.
+	pub(crate) smooth: Option<SmoothTime>,
 }
 
 pub(crate) fn handle_attribute(
@@ -136,6 +147,7 @@ pub(crate) fn handle_attribute(
 			"default" => config.param_default = Some(parse_default_attribute(attr)?),
 			"unit" => config.unit = Some(parse_unit_attribute(attr)?),
 			"choices" => config.choices = Some(parse_choices_attribute(attr)?),
+			"smooth" => config.smooth = Some(parse_smooth_attribute(attr)?),
 			#[cfg(feature = "layout")]
 			"layout" => config.layout = parse_layout_attribute(attr)?,
 			"logarithmic" => config.logarithmic = true,
@@ -239,6 +251,25 @@ pub(crate) fn handle_attribute(
 				));
 			}
 		}
+	}
+
+	if config.smooth.is_some() {
+		let continuous = matches!(classify_type(field_ty), Some(FieldKind::Float))
+			&& !config.skip
+			&& !config.is_sub_param
+			&& config.persist_serialize.is_none()
+			&& !config.is_serde;
+
+		if !continuous {
+			return Err(Error::new_spanned(
+				member,
+				"`smooth` is for a continuous (float) parameter: a switch or a stored value has nothing to ramp",
+			));
+		}
+	} else if matches!(classify_type(field_ty), Some(FieldKind::Float))
+		&& smoothed_by_widget(&config)
+	{
+		config.smooth = Some(SmoothTime::Default);
 	}
 
 	Ok(config)
@@ -664,4 +695,67 @@ pub(crate) fn parse_persist_attribute(attr: &Attribute) -> Result<(String, Strin
 			"Missing serialize or deserialize attribute",
 		))
 	}
+}
+
+/// Reads `#[smooth(ms = 5.0)]` or `#[smooth(off)]`.
+fn parse_smooth_attribute(attr: &Attribute) -> Result<SmoothTime> {
+	let mut time = None;
+
+	attr.parse_nested_meta(|meta| {
+		if meta.path.is_ident("off") {
+			time = Some(SmoothTime::Milliseconds(0.0));
+
+			return Ok(());
+		}
+
+		if meta.path.is_ident("ms") {
+			let literal: Lit = meta.value()?.parse()?;
+			let ms = match literal {
+				Lit::Float(value) => value.base10_parse::<f32>()?,
+				Lit::Int(value) => value.base10_parse::<f32>()?,
+				_ => {
+					return Err(Error::new_spanned(
+						attr,
+						"`smooth(ms = ..)` takes a number of milliseconds",
+					));
+				}
+			};
+
+			if !(ms.is_finite() && ms >= 0.0) {
+				return Err(Error::new_spanned(
+					attr,
+					"a smoothing time is zero or more milliseconds",
+				));
+			}
+
+			time = Some(SmoothTime::Milliseconds(ms));
+
+			return Ok(());
+		}
+
+		Err(Error::new_spanned(
+			attr,
+			"`smooth` takes `ms = <milliseconds>` or `off`",
+		))
+	})?;
+
+	time.ok_or_else(|| Error::new_spanned(attr, "`smooth` takes `ms = <milliseconds>` or `off`"))
+}
+
+/// Whether the field's widget says it is a continuous control.
+///
+/// The widget only exists with the `layout` feature, which is the same switch
+/// that makes a faceplate possible at all: a crate that brings its own interface
+/// gets no default and names its parameters with `#[smooth]` instead.
+#[cfg(feature = "layout")]
+fn smoothed_by_widget(config: &FieldConfig) -> bool {
+	matches!(
+		config.layout.widget,
+		Some(LayoutWidget::Knob | LayoutWidget::Slider)
+	)
+}
+
+#[cfg(not(feature = "layout"))]
+fn smoothed_by_widget(_: &FieldConfig) -> bool {
+	false
 }

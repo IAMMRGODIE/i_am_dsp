@@ -51,6 +51,68 @@ struct LaidOut {
 	plain: f32,
 }
 
+/// A knob or a slider is a continuous control, so a wrapper ramps it without the
+/// field naming anything; a choice, an integer or a field that says `off` stays out.
+#[cfg(feature = "layout")]
+#[derive(Parameters, Default)]
+struct Ramped {
+	#[layout(group = "Gain", widget = knob)]
+	gain: f32,
+	#[layout(group = "Shape", widget = choice)]
+	mode: f32,
+	#[layout(group = "Gain", widget = slider)]
+	pan: f32,
+	#[layout(group = "Voice", widget = knob)]
+	voices: u32,
+	#[smooth(off)]
+	#[layout(group = "Gain", widget = knob)]
+	dry: f32,
+	#[smooth(ms = 25.0)]
+	#[layout(group = "Gain", widget = knob)]
+	wet: f32,
+}
+
+/// Without a faceplate there is no widget to read, so a field has to ask.
+#[derive(Parameters, Default)]
+struct RampedPlain {
+	#[smooth(ms = 10.0)]
+	level: f32,
+	tone: f32,
+}
+
+/// The table a wrapper walks, without the product naming a single identifier.
+#[cfg(feature = "layout")]
+#[test]
+fn a_knob_is_ramped_unless_the_field_says_otherwise() {
+	let table = Ramped::default().smoothed();
+	let times: Vec<(&str, f32)> = table
+		.iter()
+		.map(|parameter| (parameter.identifier, parameter.time_ms))
+		.collect();
+
+	assert_eq!(
+		times,
+		[
+			("gain", DEFAULT_SMOOTH_MS),
+			("pan", DEFAULT_SMOOTH_MS),
+			("wet", 25.0)
+		]
+	);
+}
+
+#[test]
+fn a_parameter_can_ask_to_be_ramped_on_its_own() {
+	let table = RampedPlain::default().smoothed();
+
+	assert_eq!(
+		table
+			.iter()
+			.map(|parameter| (parameter.identifier, parameter.time_ms))
+			.collect::<Vec<_>>(),
+		[("level", 10.0)]
+	);
+}
+
 /// A parameter can say where it wants to sit and how it wants to be drawn, and
 /// one that says nothing keeps an empty layout.
 #[cfg(feature = "layout")]

@@ -16,6 +16,40 @@ use rustfft::num_complex::Complex;
 
 use crate::{Effect, Generator};
 
+/// One parameter a wrapper ramps between blocks, with how long the ramp takes.
+///
+/// The wrapper owns the ramp; the DSP reads a plain number out of the same atomic
+/// either way, so naming a parameter here changes nothing above it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Smoothed {
+	/// The identifier of the parameter, as [`Parameters`] declares it.
+	pub identifier: &'static str,
+	/// How long a jump to a new value takes, in milliseconds.
+	///
+	/// A block is one step of this ramp, so the time is rounded to whole blocks: at
+	/// 48 kHz and 64 frames per block, 20 ms is fifteen steps. Zero (or a negative
+	/// number) means no smoothing for this parameter.
+	pub time_ms: f32,
+}
+
+impl Smoothed {
+	/// A smoothed parameter with its ramp time, in milliseconds.
+	pub const fn new(identifier: &'static str, time_ms: f32) -> Self {
+		Self {
+			identifier,
+			time_ms,
+		}
+	}
+}
+
+/// How long a parameter that declared a knob or a slider is ramped, unless it
+/// says otherwise with `#[smooth(ms = ..)]`.
+///
+/// Five milliseconds is short enough to arrive with the end of a drag, and long
+/// enough to spread a block-rate automation step over the whole block instead of
+/// one sample of it.
+pub const DEFAULT_SMOOTH_MS: f32 = 5.0;
+
 /// A helper trait for report parameters change to hosts.
 pub trait Parameters {
 	/// Returns a list of parameters with their current values.
@@ -33,6 +67,22 @@ pub trait Parameters {
 	///
 	/// Host should call this method to update the value and make sure the value is within the valid range.
 	fn set_parameter(&mut self, identifier: &str, value: SetValue) -> bool;
+
+	/// The parameters a wrapper should ramp between blocks, with their ramp times.
+	///
+	/// A VST3 host behind `clap-wrapper` reports automation once per block: the shim
+	/// keeps the block's last point and drops the rest, so a ramp drawn in the host's
+	/// automation lane arrives as a staircase, and a step in a gain or a cutoff is
+	/// audible as a click. Walking the value over the ramp time removes the step.
+	///
+	/// The cost is that the parameter arrives a moment late, which is why this is a
+	/// list rather than "everything": a waveform choice must not lag behind the click
+	/// that made it. The derive builds the list from `#[smooth(ms = ..)]`, gives a
+	/// `widget = knob` or `widget = slider` field [`DEFAULT_SMOOTH_MS`], and leaves
+	/// every other parameter out unless it asks.
+	fn smoothed(&self) -> &'static [Smoothed] {
+		&[]
+	}
 
 	/// Sets the value of a parameter by index, will return false if index is out of range.
 	///
@@ -412,6 +462,10 @@ impl<T: Parameters> Parameters for Paramed<T> {
 
 	fn stable_id_overrides(&self) -> Vec<(String, u32)> {
 		self.value.stable_id_overrides()
+	}
+
+	fn smoothed(&self) -> &'static [Smoothed] {
+		self.value.smoothed()
 	}
 }
 

@@ -8,7 +8,8 @@ mod value;
 pub use meta::{ParamLayout, ParamSize, ParamWidget};
 pub use meta::{Parameter, ParameterMeta, Unit};
 pub use traits::{
-	ParamMap, Paramed, Parameters, StableIdScheme, from_binary, stable_parameter_id, to_binary,
+	DEFAULT_SMOOTH_MS, ParamMap, Paramed, Parameters, Smoothed, StableIdScheme, from_binary,
+	stable_parameter_id, to_binary,
 };
 pub use value::{AtomicValue, SetValue, Value};
 
