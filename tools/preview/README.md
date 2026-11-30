@@ -12,6 +12,8 @@ node tools/preview/preview.mjs patch          # patcher 的实时编辑器（它
 - `--port N`：端口，默认 8950。
 - `--dir DIR`：把预览构建到别处（默认 `target/preview/...`）。
 - `--no-build`：不重建，直接服务已生成的内容。
+- `--shot DIR`：把对照页截成 png 写进 DIR（`compare <name>` 一张，`compare-all` 每个产品一张）。
+  `--shot DIR` 和 `--shot=DIR` 都认；运行时会先打印**绝对**落盘目录，截图失败会说明 Chrome 的原因并以退出码 1 结束。
 
 ## 各模式是怎么来的
 

@@ -18,14 +18,15 @@
 //   --no-build   serve what is already on disk instead of rebuilding
 //   --synth      the name is an instrument, not an effect (card/compare)
 //   --limit N    build only the first N products (compare-all)
-//   --shot DIR   also screenshot each compare page with headless Chrome (compare-all)
+//   --shot DIR   write a png of each compare page with headless Chrome (compare <name>,
+//                compare-all); both "--shot DIR" and "--shot=DIR" work
 //
 // The product and rack pages are static: the page fetches the same JSON the
 // plug-in serves over its custom protocol, and this server hands it the files
 // the dump examples wrote. The patcher is not: its page edits a live graph, so
 // this mode starts i_am_patch's own editor server and prints its URL.
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -775,8 +776,11 @@ function shoot(url, file) {
 	const chrome = chromePath();
 	if (!chrome) throw new Error("no Chrome or Edge found; set CHROME_PATH");
 
+	// An absolute target: a relative `--screenshot` is resolved by a process whose
+	// idea of the working directory this script has no say in.
+	const target = path.resolve(file);
 	const profile = path.join(BUILD, "chrome-shot-" + Date.now());
-	execFileSync(
+	const result = spawnSync(
 		chrome,
 		[
 			"--headless=new",
@@ -787,11 +791,65 @@ function shoot(url, file) {
 			"--user-data-dir=" + profile,
 			"--window-size=1600,832",
 			"--virtual-time-budget=5000",
-			"--screenshot=" + file,
+			"--screenshot=" + target,
 			url,
 		],
-		{ stdio: "ignore" },
+		{ encoding: "utf8" },
 	);
+
+	if (result.error) throw new Error("chrome did not start: " + result.error.message);
+
+	if (result.status !== 0) {
+		// The reason is the whole question, and it is the one thing Chrome puts on
+		// stderr: a machine that will not let it open its channel says so there, and
+		// swallowing that is what makes "no png" impossible to explain.
+		const why = (result.stderr || "")
+			.split("\n")
+			.filter((line) => line.includes("ERROR") || line.includes("FATAL"))
+			.slice(-2)
+			.join(" | ");
+
+		throw new Error("chrome exited " + result.status + (why ? ": " + why : ""));
+	}
+
+	if (!existsSync(target)) throw new Error("chrome exited 0 and wrote no file");
+}
+
+/// Shoots its pages once the server is listening, then stops: the shots are the
+/// point of the run, and the server was only there to give the browser a page.
+///
+/// The exit code is the number of pages that could not be shot, so a script or a
+/// person sees the difference between "no png" and "done".
+function shootWhenServing(server, shootAll) {
+	const run = () => {
+		let failed = 0;
+
+		try {
+			failed = shootAll() || 0;
+		} finally {
+			server.close();
+			process.exit(failed > 0 ? 1 : 0);
+		}
+	};
+
+	if (server.listening) run();
+	else server.once("listening", run);
+}
+
+/// One page, one file, and a failure that names the page it belonged to.
+function shootPage(url, file) {
+	mkdirSync(path.dirname(file), { recursive: true });
+
+	try {
+		shoot(url, file);
+		console.log("shot " + file);
+
+		return true;
+	} catch (error) {
+		console.error("shot " + path.basename(file, ".png") + " failed: " + error.message);
+
+		return false;
+	}
 }
 
 // Serves dir until the process is killed.
@@ -840,6 +898,8 @@ function serve(dir, port, index = "index.html") {
 	server.listen(port, "127.0.0.1", () => {
 		console.log("preview on http://127.0.0.1:" + port + "/  (serving " + root + ")");
 	});
+
+	return server;
 }
 
 
@@ -912,16 +972,26 @@ function serveGallery(dir, port) {
 
 function main() {
 	const args = process.argv.slice(2);
+	// Both spellings: "--shot dir" is the one this file's own help shows, and
+	// "--shot=dir" is what a shell's tab completion tends to produce.
 	const flagValue = (flag) => {
 		const at = args.indexOf(flag);
-		return at >= 0 ? args[at + 1] : null;
+		if (at >= 0) return args[at + 1] ?? null;
+
+		const inline = args.find((arg) => arg.startsWith(flag + "="));
+
+		return inline ? inline.slice(flag.length + 1) : null;
 	};
 	const noBuild = args.includes("--no-build");
 	const port = Number(flagValue("--port") || 8950);
+	// A flag's value is never the mode: "--shot out compare-all" would otherwise take
+	// "out" for the mode, find no such mode, and print a usage line that hides the
+	// reason no png appeared.
+	const valued = new Set(["--port", "--dir", "--shot", "--limit"]);
 	const mode = args.find((arg, at) => {
 		if (arg.startsWith("--")) return false;
-		const before = args[at - 1];
-		return before !== "--port" && before !== "--dir";
+
+		return !valued.has(args[at - 1]);
 	}) || "cards";
 
 
@@ -975,28 +1045,24 @@ function main() {
 		const server = serveGallery(dir, port);
 
 		if (shotDir) {
-			const run = () => {
-				mkdirSync(shotDir, { recursive: true });
+			// The directory a person looks in is the one on disk: a relative path is
+			// where that shell happened to stand, so say the absolute one out loud.
+			const out = path.resolve(shotDir);
+			console.log("shots go to " + out);
+
+			shootWhenServing(server, () => {
+				let failed = 0;
 
 				for (const { name } of chosen) {
-					const file = path.join(shotDir, name + ".png");
+					const file = path.join(out, name + ".png");
 
-					try {
-						shoot("http://127.0.0.1:" + port + "/p/" + name + "/", file);
-						console.log("shot " + file);
-					} catch (error) {
-						console.error("shot " + name + " failed: " + error.message);
+					if (!shootPage("http://127.0.0.1:" + port + "/p/" + name + "/", file)) {
+						failed += 1;
 					}
 				}
 
-				// The shots are the point of this run; the server was only here
-				// to give the browser a page.
-				server.close();
-				process.exit(0);
-			};
-
-			if (server.listening) run();
-			else server.once("listening", run);
+				return failed;
+			});
 		}
 
 		return;
@@ -1077,6 +1143,22 @@ function main() {
 				writeFileSync(path.join(out, "index.html"), COMPARE_PAGE);
 			}
 			console.log("built " + out);
+		}
+
+		// One page, one file: the same flag `compare-all` takes, for when only one
+		// product is in question.
+		const shotDir = mode === "compare" ? flagValue("--shot") : null;
+
+		if (shotDir) {
+			const at = path.resolve(shotDir);
+			console.log("shots go to " + at);
+
+			shootWhenServing(
+				serve(out, port),
+				() => (shootPage("http://127.0.0.1:" + port + "/", path.join(at, name + ".png")) ? 0 : 1),
+			);
+
+			return;
 		}
 
 		serve(out, port);
