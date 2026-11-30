@@ -5,6 +5,9 @@ edition = "2024"
 
 [features]
 vst3 = ["i_am_plugin/vst3"]
+# See the other bundles: the wrapper ramps what a product names, and this is the
+# switch that turns it on for a build.
+smoothing = ["i_am_plugin/smoothing"]
 
 [lib]
 crate-type = ["cdylib"]

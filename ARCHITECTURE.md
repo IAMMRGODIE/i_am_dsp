@@ -578,6 +578,24 @@ input ─► LR4 分频 ─┬─ Low  ─► [串行模块…] ─► gain/pan/
 2. 检查库是否真的导出了 VST3 入口（有 `vst3` feature 才有），没有就拒绝写 `.vst3`；
 3. 写 `<name>.clap`（Windows/Linux 单文件）与 `<name>.vst3`（目录，或 `--single-file`）。
 
+发一个版本要打的东西是**三个库 + 一个工具**（一个可加载库只能有一个 `clap_entry`，所以产品再多也是三个包）：
+
+| 命令 | 产物 |
+| --- | --- |
+| `cargo bundle -p i_am_effects_bundle --features vst3` | `I Am Effects Web.clap` + `.vst3/`（43 个效果器） |
+| `cargo bundle -p i_am_synths_bundle --features vst3` | `I Am Synths.clap` + `.vst3/`（9 个合成器） |
+| `cargo bundle -p i_am_patch_bundle --features vst3` | `I Am Patch.clap` + `.vst3/`（effect + generator） |
+| `cargo build --release -p i_am_bridge --bin i_am_broker` | `i_am_broker.exe`（约 1.1 MB，只有 `serde_json`/`clap`/`getrandom`/`subtle`） |
+
+`cargo bundle` 自己会 `cargo build --release`，产物落在 `target/release/`；`--features vst3` 才写 `.vst3`（要 C++ 工具链），
+不加就只出 `.clap`。broker 不是插件，bundler 不碰它：它是个普通可执行文件，agent 靠它和它的卡片找到实例。
+无头调试与 agent 用 `cargo build --release -p i_am_patch_product --bin i_am_patch_serve` 打同一个服务器。
+Multipass 不在发布清单里；要发时它自己是 cdylib、没有 `*_bundle`，命令是 `cargo bundle -p i_am_rack --features vst3`。
+
+**`smoothing` 是按产品点名的开关**（`Plugin::SMOOTHED_PARAMETERS`，`SmoothedParameter::new("gain", 5.0)`）：
+三个 bundle 现在都转发它（`--features vst3,smoothing`），但**今天没有任何产品点名**，所以开了也不改变什么——
+它解决的是「VST3 自动化被 clap-wrapper 压成每块一台阶」这件事，要用就先在产品里点名那几条连续的参数。
+
 ## 7. DSP 清单（`i_am_dsp`）
 
 - **effects**：filter（SVF/comb）、multimode、eq、compressor/dynamics、distortion、crusher、phaser、delay（含 chorus/flanger）、

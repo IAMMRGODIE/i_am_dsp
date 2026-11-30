@@ -23,6 +23,7 @@ cargo test -p i_am_dsp parameters_derive          # 单 crate / 单个测试
 cargo clippy --all-targets     # 仓库要求零警告，交付前必须清
 cargo fmt                      # rustfmt.toml 配置了 hard_tabs
 cargo bundle -p i_am_effects_bundle --features vst3   # 打包，细节见 ARCHITECTURE §6.6
+cargo build --release -p i_am_bridge --bin i_am_broker   # broker：不是插件，bundler 不碰它
 cargo run -p i_am_dsp --features standalone           # egui + cpal 实时 demo
 node tools/preview/preview.mjs cards          # 前端预览，见「验证前端」
 npm run lint                   # 页面脚本按各 crate 的 concat! 拼好再检查，见「验证前端」

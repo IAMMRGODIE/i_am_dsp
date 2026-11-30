@@ -9,6 +9,11 @@ edition = "2024"
 [features]
 # Adds the VST3 entry points to the exported library (through i_am_plugin).
 vst3 = ["i_am_plugin/vst3"]
+# Ramps the parameters a product names as smoothed between blocks, the same switch
+# the effects bundle forwards. Inert until a product here names one in
+# `Plugin::SMOOTHED_PARAMETERS`; packing a build that wants it should not have to
+# wait for that.
+smoothing = ["i_am_plugin/smoothing"]
 
 [lib]
 # A plug-in library: the .clap and .vst3 bundles are made from this.
