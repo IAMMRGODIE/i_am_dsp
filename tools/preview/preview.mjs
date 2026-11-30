@@ -26,13 +26,15 @@
 // the dump examples wrote. The patcher is not: its page edits a live graph, so
 // this mode starts i_am_patch's own editor server and prints its URL.
 
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import {
+	closeSync,
 	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
 	readFileSync,
 	readdirSync,
 	rmSync,
@@ -788,17 +790,17 @@ function browsers() {
 /// evidence is what it logged: a profile it cannot write, a channel it cannot
 /// open, a policy. Dropping it is what turns a png that never appeared into a
 /// mystery.
-function whyStopped(result) {
-	const text = (result.stderr || "") + (result.stdout || "");
-
-	return text
+function whyStopped(text) {
+	const said = (text || "")
 		.split(/\r?\n/)
 		.filter((line) => /ERROR|FATAL|Aborting|denied|refused|拒绝/i.test(line))
 		.slice(-2)
 		.join(" | ");
+
+	return said ? ": " + said : "";
 }
 
-function shoot(url, file) {
+async function shoot(url, file) {
 	// An absolute target: a relative `--screenshot` is resolved by a process whose
 	// idea of the working directory this script has no say in.
 	const target = path.resolve(file);
@@ -819,50 +821,69 @@ function shoot(url, file) {
 		// one, and a build tree inside a synced or scanned folder is where headless
 		// Chrome fails to create the lock file it insists on.
 		const profile = mkdtempSync(path.join(tmpdir(), "i_am_shot-"));
-		let result;
+		// The log goes to a file, not a pipe: the browser hands its work to child
+		// processes that inherit its handles, and a pipe keeps this call waiting for
+		// every one of them to let go -- which is a hang, not a screenshot.
+		const log = target + ".log";
+		const fd = openSync(log, "w");
+		// An absolute target, forward slashes: a browser on Windows does not keep the
+		// working directory it was started from, so a relative `--screenshot` lands in
+		// its own install directory and is refused there ("Failed to write file ...:
+		// access denied") while the run still exits 0.
+		//
+		// It is started, not waited on: the page this browser is about to load is served
+		// by *this* process, so a blocking wait would stop the very requests the page
+		// needs and the browser would sit there loading nothing forever.
+		const child = spawn(
+			browser,
+			[
+				"--headless=new",
+				"--no-sandbox",
+				"--disable-gpu",
+				"--disable-crashpad",
+				"--no-first-run",
+				"--user-data-dir=" + profile,
+				"--window-size=1600,832",
+				"--virtual-time-budget=5000",
+				"--screenshot=" + target.replaceAll("\\", "/"),
+				url,
+			],
+			{ stdio: ["ignore", "ignore", fd], windowsHide: true },
+		);
 
-		try {
-			// The file is named relative to a working directory this script sets, so
-			// the browser's own idea of where it stands cannot send the picture
-			// somewhere else: it writes the name it was given, next to itself.
-			result = spawnSync(
-				browser,
-				[
-					"--headless=new",
-					"--no-sandbox",
-					"--disable-gpu",
-					"--disable-crashpad",
-					"--no-first-run",
-					"--user-data-dir=" + profile,
-					"--window-size=1600,832",
-					"--virtual-time-budget=5000",
-					"--screenshot=" + path.basename(target),
-					url,
-				],
-				{ encoding: "utf8", cwd: path.dirname(target) },
-			);
-		} finally {
+		const unstarted = await new Promise((resolve) => {
+			child.once("error", resolve);
+			setTimeout(() => resolve(null), 100);
+		});
+
+		if (unstarted) {
+			closeSync(fd);
+			rmSync(log, { force: true });
 			rmSync(profile, { recursive: true, force: true });
-		}
-
-		if (result.error) {
-			tried.push(path.basename(browser) + " did not start: " + result.error.message);
+			tried.push(path.basename(browser) + " did not start: " + unstarted.message);
 
 			continue;
 		}
 
-		if (waitForFile(target, 20000)) return path.basename(browser);
+		const shot = await waitForFile(target, 60000);
 
-		// Exit code or no file: the reason is the same question, and it is always the
-		// browser's own log that answers it.
-		const why = whyStopped(result);
+		if (child.exitCode === null) child.kill();
 
+		closeSync(fd);
+
+		const said = existsSync(log) ? readFileSync(log, "utf8") : "";
+		rmSync(log, { force: true });
+		rmSync(profile, { recursive: true, force: true });
+
+		if (shot) return path.basename(browser);
+
+		// No file: the reason is the browser's own log, which is all there is to go on.
 		tried.push(
 			path.basename(browser) +
 				" exited " +
-				(result.status === null ? "without an answer" : result.status) +
+				(child.exitCode === null ? "without an answer" : child.exitCode) +
 				" and wrote no file" +
-				(why ? ": " + why : "") +
+				whyStopped(said) +
 				strayShots(target),
 		);
 	}
@@ -876,16 +897,15 @@ function shoot(url, file) {
 /// exits at once, so the screenshot appears seconds after the call that started it
 /// comes back. Looking once, immediately, is the difference between a png and a
 /// message saying there is none.
-function waitForFile(file, ms) {
+async function waitForFile(file, ms) {
 	const until = Date.now() + ms;
-	// A synchronous sleep with no dependency and no promise to thread through: the
-	// whole script is straight-line code around a browser that is another process.
-	const nap = new Int32Array(new SharedArrayBuffer(4));
 
 	while (Date.now() < until) {
 		if (existsSync(file)) return true;
 
-		Atomics.wait(nap, 0, 0, 100);
+		// Yielding is the point: the requests that page is waiting for are answered by
+		// this same event loop, and a busy wait would starve them.
+		await new Promise((resolve) => setTimeout(resolve, 150));
 	}
 
 	return existsSync(file);
@@ -919,11 +939,11 @@ function strayShots(target) {
 /// The exit code is the number of pages that could not be shot, so a script or a
 /// person sees the difference between "no png" and "done".
 function shootWhenServing(server, shootAll) {
-	const run = () => {
+	const run = async () => {
 		let failed = 0;
 
 		try {
-			failed = shootAll() || 0;
+			failed = (await shootAll()) || 0;
 		} finally {
 			server.close();
 			process.exit(failed > 0 ? 1 : 0);
@@ -935,11 +955,11 @@ function shootWhenServing(server, shootAll) {
 }
 
 /// One page, one file, and a failure that names the page it belonged to.
-function shootPage(url, file) {
+async function shootPage(url, file) {
 	mkdirSync(path.dirname(file), { recursive: true });
 
 	try {
-		shoot(url, file);
+		await shoot(url, file);
 		console.log("shot " + file);
 
 		return true;
@@ -1148,13 +1168,13 @@ function main() {
 			const out = path.resolve(shotDir);
 			console.log("shots go to " + out);
 
-			shootWhenServing(server, () => {
+			shootWhenServing(server, async () => {
 				let failed = 0;
 
 				for (const { name } of chosen) {
 					const file = path.join(out, name + ".png");
 
-					if (!shootPage("http://127.0.0.1:" + port + "/p/" + name + "/", file)) {
+					if (!(await shootPage("http://127.0.0.1:" + port + "/p/" + name + "/", file))) {
 						failed += 1;
 					}
 				}
@@ -1253,7 +1273,7 @@ function main() {
 
 			shootWhenServing(
 				serve(out, port),
-				() => (shootPage("http://127.0.0.1:" + port + "/", path.join(at, name + ".png")) ? 0 : 1),
+				async () => ((await shootPage("http://127.0.0.1:" + port + "/", path.join(at, name + ".png"))) ? 0 : 1),
 			);
 
 			return;
