@@ -28,7 +28,17 @@
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	readdirSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -768,51 +778,92 @@ const CHROME_CANDIDATES = [
 	"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
 ].filter(Boolean);
 
-function chromePath() {
-	return CHROME_CANDIDATES.find((file) => existsSync(file));
+function browsers() {
+	return CHROME_CANDIDATES.filter((file) => existsSync(file));
+}
+
+/// What a browser said before it stopped, as one line.
+///
+/// A headless run that gives up before rendering still exits 0, so the only
+/// evidence is what it logged: a profile it cannot write, a channel it cannot
+/// open, a policy. Dropping it is what turns a png that never appeared into a
+/// mystery.
+function whyStopped(result) {
+	const text = (result.stderr || "") + (result.stdout || "");
+
+	return text
+		.split(/\r?\n/)
+		.filter((line) => /ERROR|FATAL|Aborting|denied|refused|拒绝/i.test(line))
+		.slice(-2)
+		.join(" | ");
 }
 
 function shoot(url, file) {
-	const chrome = chromePath();
-	if (!chrome) throw new Error("no Chrome or Edge found; set CHROME_PATH");
-
 	// An absolute target: a relative `--screenshot` is resolved by a process whose
 	// idea of the working directory this script has no say in.
 	const target = path.resolve(file);
-	const profile = path.join(BUILD, "chrome-shot-" + Date.now());
-	const result = spawnSync(
-		chrome,
-		[
-			"--headless=new",
-			"--no-sandbox",
-			"--disable-gpu",
-			"--disable-crashpad",
-			"--no-first-run",
-			"--user-data-dir=" + profile,
-			"--window-size=1600,832",
-			"--virtual-time-budget=5000",
-			"--screenshot=" + target,
-			url,
-		],
-		{ encoding: "utf8" },
-	);
+	mkdirSync(path.dirname(target), { recursive: true });
+	// A file from an earlier run would otherwise pass for this one's work.
+	rmSync(target, { force: true });
 
-	if (result.error) throw new Error("chrome did not start: " + result.error.message);
+	const candidates = browsers();
+	if (!candidates.length) throw new Error("no Chrome or Edge found; set CHROME_PATH");
 
-	if (result.status !== 0) {
-		// The reason is the whole question, and it is the one thing Chrome puts on
-		// stderr: a machine that will not let it open its channel says so there, and
-		// swallowing that is what makes "no png" impossible to explain.
-		const why = (result.stderr || "")
-			.split("\n")
-			.filter((line) => line.includes("ERROR") || line.includes("FATAL"))
-			.slice(-2)
-			.join(" | ");
+	// Every browser on the machine is tried: a headless run gives up for reasons that
+	// belong to the machine (a profile it may not write, a channel it may not open,
+	// an antivirus in the way) and the other browser often has none of them.
+	const tried = [];
 
-		throw new Error("chrome exited " + result.status + (why ? ": " + why : ""));
+	for (const browser of candidates) {
+		// A profile of its own, under the OS temp directory: two shots must not share
+		// one, and a build tree inside a synced or scanned folder is where headless
+		// Chrome fails to create the lock file it insists on.
+		const profile = mkdtempSync(path.join(tmpdir(), "i_am_shot-"));
+		let result;
+
+		try {
+			result = spawnSync(
+				browser,
+				[
+					"--headless=new",
+					"--no-sandbox",
+					"--disable-gpu",
+					"--disable-crashpad",
+					"--no-first-run",
+					"--user-data-dir=" + profile,
+					"--window-size=1600,832",
+					"--virtual-time-budget=5000",
+					"--screenshot=" + target,
+					url,
+				],
+				{ encoding: "utf8" },
+			);
+		} finally {
+			rmSync(profile, { recursive: true, force: true });
+		}
+
+		if (result.error) {
+			tried.push(path.basename(browser) + " did not start: " + result.error.message);
+
+			continue;
+		}
+
+		if (existsSync(target)) return path.basename(browser);
+
+		// Exit code or no file: the reason is the same question, and it is always the
+		// browser's own log that answers it.
+		const why = whyStopped(result);
+
+		tried.push(
+			path.basename(browser) +
+				" exited " +
+				(result.status === null ? "without an answer" : result.status) +
+				(existsSync(target) ? "" : " and wrote no file") +
+				(why ? ": " + why : ""),
+		);
 	}
 
-	if (!existsSync(target)) throw new Error("chrome exited 0 and wrote no file");
+	throw new Error(tried.join("; "));
 }
 
 /// Shoots its pages once the server is listening, then stops: the shots are the
