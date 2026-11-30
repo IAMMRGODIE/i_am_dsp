@@ -822,6 +822,9 @@ function shoot(url, file) {
 		let result;
 
 		try {
+			// The file is named relative to a working directory this script sets, so
+			// the browser's own idea of where it stands cannot send the picture
+			// somewhere else: it writes the name it was given, next to itself.
 			result = spawnSync(
 				browser,
 				[
@@ -833,10 +836,10 @@ function shoot(url, file) {
 					"--user-data-dir=" + profile,
 					"--window-size=1600,832",
 					"--virtual-time-budget=5000",
-					"--screenshot=" + target,
+					"--screenshot=" + path.basename(target),
 					url,
 				],
-				{ encoding: "utf8" },
+				{ encoding: "utf8", cwd: path.dirname(target) },
 			);
 		} finally {
 			rmSync(profile, { recursive: true, force: true });
@@ -848,7 +851,7 @@ function shoot(url, file) {
 			continue;
 		}
 
-		if (existsSync(target)) return path.basename(browser);
+		if (waitForFile(target, 20000)) return path.basename(browser);
 
 		// Exit code or no file: the reason is the same question, and it is always the
 		// browser's own log that answers it.
@@ -858,12 +861,56 @@ function shoot(url, file) {
 			path.basename(browser) +
 				" exited " +
 				(result.status === null ? "without an answer" : result.status) +
-				(existsSync(target) ? "" : " and wrote no file") +
-				(why ? ": " + why : ""),
+				" and wrote no file" +
+				(why ? ": " + why : "") +
+				strayShots(target),
 		);
 	}
 
 	throw new Error(tried.join("; "));
+}
+
+/// Waits for a file the browser writes after it has already returned.
+///
+/// `chrome.exe` on Windows is a launcher: it hands the work to another process and
+/// exits at once, so the screenshot appears seconds after the call that started it
+/// comes back. Looking once, immediately, is the difference between a png and a
+/// message saying there is none.
+function waitForFile(file, ms) {
+	const until = Date.now() + ms;
+	// A synchronous sleep with no dependency and no promise to thread through: the
+	// whole script is straight-line code around a browser that is another process.
+	const nap = new Int32Array(new SharedArrayBuffer(4));
+
+	while (Date.now() < until) {
+		if (existsSync(file)) return true;
+
+		Atomics.wait(nap, 0, 0, 100);
+	}
+
+	return existsSync(file);
+}
+
+/// Any png that turned up where the shot was going or where the shell stands.
+///
+/// A browser that writes the picture somewhere other than the path it was given is
+/// still telling us where it went, and that is the one fact the next fix needs.
+function strayShots(target) {
+	const found = [];
+
+	for (const dir of [path.dirname(target), process.cwd()]) {
+		try {
+			for (const name of readdirSync(dir)) {
+				const candidate = path.join(dir, name);
+
+				if (name.toLowerCase().endsWith(".png") && candidate !== target) found.push(candidate);
+			}
+		} catch {
+			// A directory that is not there holds no strays.
+		}
+	}
+
+	return found.length ? " (png written elsewhere: " + found.slice(0, 3).join(", ") + ")" : "";
 }
 
 /// Shoots its pages once the server is listening, then stops: the shots are the
