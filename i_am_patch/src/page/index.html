@@ -11,7 +11,7 @@
 <header>
   <span class="title">I Am Patch</span>
   <button id="hint-toggle" class="tb hint-toggle" title="What the mouse does" aria-expanded="false" aria-controls="hint">?</button>
-  <span id="hint" class="hint">drag a card to move (Alt places it freely), a port to connect, the corner to scale it (Shift stretches one axis); the map in the corner jumps the window; right-click to add a node; Delete removes</span>
+  <span id="hint" class="hint">drag a card to move (Alt places it freely), a port to connect, the corner to scale it (Shift stretches one axis); the map in the corner jumps the window; the middle button pans; right-click to add a node; Delete removes</span>
   <span class="spacer"></span>
   <button id="snap" class="tb on" title="Snap cards to the grid (hold Alt to place one freely)" aria-pressed="true">Snap</button>
   <button id="tidy" class="tb" title="Arrange the selection by signal flow, or the whole graph when nothing is selected">Tidy</button>
@@ -54,13 +54,21 @@
       <input id="file" type="file" accept=".txt,.patch,.iamp" hidden />
     </div>
   </section>
+  <section class="drawer-block">
+    <h3>The mouse</h3>
+    <p class="drawer-note">A drag on the empty canvas covers a box, or moves the graph. Whichever this is, the middle button pans and the other gesture stays one key away.</p>
+    <div class="drawer-row" role="group" aria-label="A drag on the empty canvas">
+      <button id="drag-box" class="tb on" aria-pressed="true" title="A drag on the empty canvas picks a box">Box</button>
+      <button id="drag-pan" class="tb" aria-pressed="false" title="A drag on the empty canvas moves the graph (Ctrl or Shift picks a box)">Pan</button>
+    </div>
+  </section>
 </aside>
 <div id="bridge-ask" class="bridge-ask" hidden>
   <span></span>
   <button class="tb yes" title="Take the name the agent asked for">Accept</button>
   <button class="tb no" title="Keep the name it has">No</button>
 </div>
-<div id="stage">
+<div id="stage" data-drag="box">
   <svg id="graph"></svg>
   <div id="menu"></div>
   <div id="status" class="status" hidden><span class="status-text"></span><button class="status-close" title="Dismiss this message" aria-label="Dismiss">&times;</button></div>

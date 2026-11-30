@@ -112,11 +112,24 @@
       return;
     }
 
+    // A right press belongs to the menu that opens where the graph is empty: it is
+    // not a drag, and it used to start a box behind that menu and leave a
+    // selection there under a press that only wanted to add a node.
+    if (event.button !== 0 && event.button !== 1) return;
+
     selection.clear();
     stopScope();
 
-    if (event.button === 1 || spaceHeld) {
-      drag = { kind: "pan", x: event.clientX, y: event.clientY, vx: view.x, vy: view.y };
+    // Which convention this drag follows. The middle button and a held space
+    // always pan; so does a plain left drag when the page is set to that, unless
+    // Ctrl, Shift or Cmd asks for the pick instead -- those keys already mean "add
+    // to the selection" on a card, so they read the same way here.
+    const picks = event.ctrlKey || event.shiftKey || event.metaKey;
+    const pans = event.button === 1 || spaceHeld || (dragMode === "pan" && !picks);
+
+    if (pans) {
+      drag = { kind: "pan", x: event.clientX, y: event.clientY, vx: view.x, vy: view.y, moved: false };
+      document.getElementById("stage").classList.add("panning");
     } else {
       const point = toWorld(event);
       drag = { kind: "marquee", from: point, to: point };
@@ -203,6 +216,13 @@
 
       draw();
     } else if (drag.kind === "pan") {
+      // A pan that never moved is a click on the empty canvas, which deselects the
+      // way it does everywhere else; only a real move leaves the selection alone,
+      // because panning should not cost someone what they just picked.
+      if (!drag.moved && Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) {
+        drag.moved = true;
+      }
+
       view.x = drag.vx + (event.clientX - drag.x);
       view.y = drag.vy + (event.clientY - drag.y);
       draw();
@@ -292,6 +312,11 @@
       }
 
       draw();
+    } else if (drag.kind === "pan") {
+      if (!drag.moved) {
+        selection.clear();
+        draw();
+      }
     } else if (drag.kind === "knob") {
       const node = nodeOf(drag.id);
       op({ op: "param", id: node.id, key: drag.key, value: node.params[drag.key] });

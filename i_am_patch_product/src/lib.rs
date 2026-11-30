@@ -6,6 +6,7 @@
 
 pub mod bridge;
 pub mod patcher;
+pub mod prefs;
 pub mod save;
 pub mod shared;
 pub mod web;

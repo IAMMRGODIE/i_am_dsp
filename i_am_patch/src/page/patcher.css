@@ -49,6 +49,11 @@ header .spacer{flex:1}
 .tb:hover{border-color:var(--accent); color:var(--text1)}
 .tb.on{border-color:var(--accent); color:var(--text1); background:rgba(255,255,255,.07)}
 #stage{position:absolute;inset:40px 0 0 0;overflow:hidden}
+/* A canvas set to pan on a plain drag says so with the hand it uses, and the
+   crosshair appears with the modifier that picks a box instead. */
+#stage[data-drag=pan] #graph{cursor:grab}
+#stage[data-drag=pan].picking #graph{cursor:crosshair}
+#stage.panning #graph{cursor:grabbing}
 #graph{position:absolute;inset:0;width:100%;height:100%;background:
   radial-gradient(circle at 1px 1px,#242424 1px,transparent 0) 0 0/20px 20px}
 .node{fill:var(--card);stroke:var(--border);stroke-width:1}

@@ -69,11 +69,13 @@
   window.addEventListener("pointerup", () => {
     interacting = false;
     editingPoints = false;
+    document.getElementById("stage").classList.remove("panning");
   }, true);
 
   window.addEventListener("pointercancel", () => {
     interacting = false;
     editingPoints = false;
+    document.getElementById("stage").classList.remove("panning");
   }, true);
 
   /// Whether a key was typed into a field rather than at the canvas.
@@ -84,7 +86,28 @@
     return !!(event.target && event.target.closest && event.target.closest("input, textarea, select"));
   }
 
+  /// Whether the next drag on the canvas would pick a box, while the page is set
+  /// to pan on a plain drag.
+  ///
+  /// The cursor is the whole manual for that: a canvas that pans shows a hand and
+  /// becomes a crosshair the moment a modifier is down, so nobody has to read
+  /// anything to find the other gesture.
+  function paintPicking(event) {
+    if (dragMode !== "pan") return;
+
+    const pick = !!(event.ctrlKey || event.metaKey || event.shiftKey);
+    document.getElementById("stage").classList.toggle("picking", pick);
+  }
+
+  // A key released while the window is away never sends its keyup: without this
+  // the crosshair would still be on after Alt-Tabbing back.
+  window.addEventListener("blur", () => {
+    document.getElementById("stage").classList.remove("picking");
+  });
+
   window.addEventListener("keydown", (event) => {
+    paintPicking(event);
+
     if (event.key === "Escape") {
       closeMenu();
       return;
@@ -177,6 +200,8 @@
   });
 
   window.addEventListener("keyup", (event) => {
+    paintPicking(event);
+
     if (event.key === " ") spaceHeld = false;
   });
 

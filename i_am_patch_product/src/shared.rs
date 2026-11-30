@@ -66,6 +66,11 @@ pub struct PatcherShared {
 	pub bridge: Mutex<BridgeInfo>,
 	/// The live link to a broker, when one was asked for.
 	pub bridge_link: Mutex<Option<i_am_bridge::PatchConnection>>,
+	/// Where this machine keeps the page's own settings.
+	///
+	/// A file beside the user, never the patch: see [`crate::prefs`]. A test
+	/// points it somewhere else so the machine's own file is left alone.
+	pub prefs_path: std::path::PathBuf,
 	/// Who made the last request that changed something.
 	pub author: Mutex<Option<Origin>>,
 	/// How many requests have changed something.
@@ -235,6 +240,7 @@ impl PatcherShared {
 			history: Mutex::new(History::default()),
 			bridge: Mutex::new(BridgeInfo::default()),
 			bridge_link: Mutex::new(None),
+			prefs_path: crate::prefs::default_path(),
 			author: Mutex::new(None),
 			changes: AtomicU64::new(0),
 		}
@@ -248,6 +254,19 @@ impl Default for PatcherShared {
 }
 
 impl PatcherShared {
+	/// The page's own settings, as this machine's file holds them.
+	///
+	/// Missing or unreadable is the defaults: the page then behaves the way it
+	/// did before there was a file.
+	pub fn prefs(&self) -> crate::prefs::Prefs {
+		crate::prefs::Prefs::read(&self.prefs_path)
+	}
+
+	/// Points the page's settings at another file.
+	pub fn set_prefs_path(&mut self, path: impl Into<std::path::PathBuf>) {
+		self.prefs_path = path.into();
+	}
+
 	/// The tempo this instance plays at, when someone set one.
 	pub fn tempo(&self) -> Option<f32> {
 		*self.tempo.lock().expect("the tempo lock")

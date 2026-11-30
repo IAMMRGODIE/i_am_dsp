@@ -400,6 +400,13 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   - **无头实例没有宿主传输**：`--tempo BPM` 给它一个起始速度，`GET|POST /transport`（`?tempo=120` 或 JSON
     `{"tempo":120}`）读/改它，后台 `Body` 每块用 `shared.tempo()` 调 `set_transport`；`/render` 也把它传给
     `Engine/Poly::render_graph_with`，否则同步包络离线渲染会退回自由毫秒。宿主里这条永远让位给 `infos.tempo`。
+  - **页面的设置属于这台机器，不属于 patch**：`GET|POST /prefs`（`{"canvas_drag":"box|pan"}`、`{"snap":false}`）读写
+    `~/.i_am_patch/prefs.json`（跟 broker 卡片同一目录）。`Prefs::read` 缺文件、坏文件、手改错一个键一律回默认——
+    打不开的页面没法修自己；写用临时文件加改名，Windows 拒绝替换时就原地写。**这两项绝不能进 `Value::Serialized`**：
+    那条通道跟着工程走，A 把左键改成平移会让 B 打开时画布变样。左键框选与左键平移两种约定本来就都成立
+    （另一手势由一个修饰键给：平移档里 Ctrl/Shift 框选），所以它是一个开关而不是一次取舍，中键/空格在两档里都平移。
+    `GET` 多带一个 `stored`：文件还没写过时，页面拿它把窗口里已有的 snap 写下去，否则默认值会悄悄盖掉用户关掉的吸附。
+    卡片大小仍留在 `localStorage`（按图签名存，跨工程没有意义，见 `graphSignature`）。
   - **桥**（`i_am_bridge`）：实例**出站**连到用户起的 broker，broker 分配短 id 并转发 `web::route`——桥不是第二个 API，
     只是另一种传输。三道闸门：`online`（窗口开着）、`locked`（页面里点，**实例侧执行**，broker 挂了也不失效）、
     broker 的 `--mode`。凭证是**一组带名字的 grant**（`i_am_bridge/src/grants.rs`）：启动时给的 token 是 `admin`

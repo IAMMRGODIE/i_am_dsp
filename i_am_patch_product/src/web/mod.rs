@@ -62,6 +62,11 @@ const API_ROUTES: &[(&str, &str, &str)] = &[
 	),
 	(
 		"GET|POST",
+		"/prefs",
+		"this machine's page settings: GET canvas_drag and snap, POST one of them",
+	),
+	(
+		"GET|POST",
 		"/bridge",
 		"the name and lock an agent sees: POST a locked flag or a new name",
 	),
@@ -518,6 +523,39 @@ pub fn route_as(
 			Some(ProtocolResponse::json(
 				json!({ "ok": true, "tempo": tempo }).to_string(),
 			))
+		}
+		// The page's own settings. They belong to this machine rather than to the
+		// patch, so they are a file beside the broker's card and not anything the
+		// host saves. `stored` says the file has never spoken, which is how a page
+		// that already had a window-local setting seeds the file instead of losing it.
+		("GET", "/prefs") => {
+			let mut answer = shared.prefs().json();
+
+			if let Some(object) = answer.as_object_mut() {
+				object.insert(
+					"stored".to_string(),
+					Value::Bool(shared.prefs_path.exists()),
+				);
+			}
+
+			Some(ProtocolResponse::json(answer.to_string()))
+		}
+		("POST", "/prefs") => {
+			let body = serde_json::from_slice::<Value>(request.body).unwrap_or(Value::Null);
+			let mut prefs = shared.prefs();
+
+			match prefs.set(&body) {
+				Ok(true) => match prefs.write(&shared.prefs_path) {
+					Ok(()) => Some(ProtocolResponse::json(prefs.json().to_string())),
+					Err(error) => Some(ProtocolResponse::json(
+						refused(format!("the setting could not be kept: {error}")).to_string(),
+					)),
+				},
+				// Nothing this server knows: answer with what it has rather than
+				// rewrite a file for a key it would drop.
+				Ok(false) => Some(ProtocolResponse::json(prefs.json().to_string())),
+				Err(why) => Some(ProtocolResponse::json(refused(why).to_string())),
+			}
 		}
 		("GET", "/status") => Some(ProtocolResponse::json(
 			json!({ "error": shared.error() }).to_string(),

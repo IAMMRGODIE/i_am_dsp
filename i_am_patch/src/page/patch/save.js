@@ -36,13 +36,20 @@
     snapButton.setAttribute("aria-pressed", snapToGrid ? "true" : "false");
   }
 
-  snapButton.onclick = () => {
-    snapToGrid = !snapToGrid;
-    paintSnap();
-    saveSnap();
-  };
+  snapButton.onclick = () => setSnap(!snapToGrid);
 
   paintSnap();
+
+  // How a plain drag on the empty canvas answers. The two conventions are one
+  // button apart, and the drawer is where a person says which one this machine
+  // uses; in both, the middle button pans and the other gesture is one key away.
+  document.getElementById("drag-box").onclick = () => setDragMode("box");
+  document.getElementById("drag-pan").onclick = () => setDragMode("pan");
+
+  // Painted from the default first, so the drawer is right before the file has
+  // answered, then read: the file wins when it is there.
+  setDragMode(dragMode, false);
+  loadPrefs();
 
   document.getElementById("tidy").onclick = () => {
     tidy().catch((error) => showStatus("the graph did not tidy: " + error));

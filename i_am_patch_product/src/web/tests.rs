@@ -1182,3 +1182,83 @@ fn the_tempo_can_be_set_without_a_host() {
 	assert_eq!(answer["ok"], false);
 	assert_eq!(shared.tempo(), Some(90.0));
 }
+
+/// The page's settings are this machine's, not the patch's: a drag that pans here
+/// still pans after a restart, and a page that has never written the file is told
+/// so rather than being handed a default as if it had chosen one.
+#[test]
+fn the_page_settings_are_a_file_beside_the_user() {
+	let path = std::env::temp_dir().join("i_am_patch_product_prefs_route.json");
+	let _ = std::fs::remove_file(&path);
+
+	let mut shared = PatcherShared::default();
+	shared.set_prefs_path(&path);
+
+	let read = || -> serde_json::Value {
+		let request = ProtocolRequest {
+			method: "GET",
+			path: "/prefs",
+			query: None,
+			body: &[],
+		};
+
+		serde_json::from_slice(&route(&request, &shared).expect("the prefs route").body)
+			.expect("json")
+	};
+
+	let before = read();
+
+	assert_eq!(before["canvas_drag"], "box");
+	assert_eq!(before["snap"], true);
+	assert_eq!(before["stored"], false);
+
+	let request = ProtocolRequest {
+		method: "POST",
+		path: "/prefs",
+		query: None,
+		body: br#"{"canvas_drag":"pan","snap":false}"#,
+	};
+	let answer: serde_json::Value =
+		serde_json::from_slice(&route(&request, &shared).expect("the route").body).expect("json");
+
+	assert_eq!(answer["canvas_drag"], "pan");
+
+	// Written, not only answered: the next window reads the file, not this state.
+	assert_eq!(shared.prefs().canvas_drag, crate::prefs::DragMode::Pan);
+	assert!(!shared.prefs().snap);
+	assert_eq!(read()["stored"], true);
+	assert_eq!(read()["canvas_drag"], "pan");
+
+	let _ = std::fs::remove_file(&path);
+}
+
+/// A value that is not one is refused, and nothing is written for it.
+#[test]
+fn a_page_setting_that_is_not_one_is_refused() {
+	let path = std::env::temp_dir().join("i_am_patch_product_prefs_refused.json");
+	let _ = std::fs::remove_file(&path);
+
+	let mut shared = PatcherShared::default();
+	shared.set_prefs_path(&path);
+
+	let request = ProtocolRequest {
+		method: "POST",
+		path: "/prefs",
+		query: None,
+		body: br#"{"canvas_drag":"orbit"}"#,
+	};
+	let answer: serde_json::Value =
+		serde_json::from_slice(&route(&request, &shared).expect("the route").body).expect("json");
+
+	assert_eq!(answer["ok"], false);
+	assert!(
+		answer["error"]
+			.as_str()
+			.unwrap_or_default()
+			.contains("box or pan"),
+		"{answer}"
+	);
+	assert!(!path.exists(), "nothing was written for a refused value");
+
+	let _ = std::fs::remove_file(&path);
+}

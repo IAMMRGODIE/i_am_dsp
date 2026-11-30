@@ -22,6 +22,12 @@
   hintPanel.textContent = hint.textContent;
   header.appendChild(hintPanel);
 
+  // The hint the page ships with describes the box convention. The pan one is the
+  // same sentence with the drag swapped, written down here so the header stays the
+  // one place the first sentence lives.
+  const hintOfBox = hint.textContent;
+  const hintOfPan = "drag the canvas to move it (Ctrl or Shift picks a box), a card to move it (Alt places it freely), a port to connect, the corner to scale it (Shift stretches one axis); right-click to add a node; Delete removes";
+
   function hideHint() {
     hintPanel.hidden = true;
     hintToggle.setAttribute("aria-expanded", "false");
@@ -105,6 +111,95 @@
   }
 
   let snapToGrid = loadSnap();
+
+  /// Sets the snap, and keeps it: in this window first, because that is what the
+  /// next start needs before any file has been read, and then in the machine's
+  /// file, which is what the other instances and the next launch read.
+  function setSnap(on, keep = true) {
+    snapToGrid = on;
+    paintSnap();
+    saveSnap();
+
+    if (keep) savePrefs({ snap: snapToGrid });
+  }
+
+  /// What a plain drag on the empty canvas does: cover a box, or move the graph.
+  ///
+  /// Two conventions meet on a canvas this size and neither is wrong, so this is a
+  /// setting rather than a decision. Whichever it is, the other gesture stays one
+  /// modifier away, and the middle button pans either way.
+  let dragMode = "box";
+
+  /// Sets that, and keeps it.
+  function setDragMode(mode, keep = true) {
+    if (mode !== "box" && mode !== "pan") return;
+
+    dragMode = mode;
+    document.getElementById("stage").setAttribute("data-drag", dragMode);
+
+    for (const [id, value] of [["drag-box", "box"], ["drag-pan", "pan"]]) {
+      const button = document.getElementById(id);
+      if (!button) continue;
+
+      button.classList.toggle("on", value === dragMode);
+      button.setAttribute("aria-pressed", value === dragMode ? "true" : "false");
+    }
+
+    // A hint that describes the other convention is worse than none: it is read
+    // exactly when someone is already unsure.
+    hint.textContent = dragMode === "pan" ? hintOfPan : hintOfBox;
+    hintPanel.textContent = hint.textContent;
+    foldHint();
+
+    if (keep) savePrefs({ canvas_drag: dragMode });
+  }
+
+  /// Writes one setting to the machine's file.
+  ///
+  /// The page applies it either way: a setting that could not be kept is one that
+  /// comes back with the next window, not one this window refuses to do.
+  function savePrefs(changed) {
+    fetch("/prefs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(changed),
+    })
+      .then((answer) => answer.json())
+      .then((kept) => {
+        // A setting nobody can keep is still applied here, but the person is told
+        // that it goes back to what the machine had the next time the page opens.
+        if (kept && kept.ok === false) showStatus(kept.error || "the setting could not be kept");
+      })
+      .catch(() => {});
+  }
+
+  /// Reads what this machine keeps, and paints it.
+  ///
+  /// `stored` is the file saying it has never spoken. A page that already had its
+  /// own answer -- the snap lived in this window before there was a file -- then
+  /// writes that one down, rather than letting a default quietly replace it.
+  async function loadPrefs() {
+    let kept = null;
+
+    try {
+      kept = await (await fetch("/prefs")).json();
+    } catch (ignore) {
+      // No host beside this page, or none that answers: the defaults stand.
+      return;
+    }
+
+    if (typeof kept.canvas_drag !== "string" || typeof kept.snap !== "boolean") return;
+    if (kept.canvas_drag !== "box" && kept.canvas_drag !== "pan") return;
+
+    setDragMode(kept.canvas_drag, false);
+
+    if (kept.stored === false) {
+      savePrefs({ canvas_drag: dragMode, snap: snapToGrid });
+      return;
+    }
+
+    setSnap(kept.snap, false);
+  }
 
   /// One coordinate on the grid, or only whole units when the snap is off or
   /// Alt asks for a free placement.
