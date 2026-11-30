@@ -858,22 +858,36 @@ async function shoot(url, file) {
 
 		if (unstarted) {
 			closeSync(fd);
-			rmSync(log, { force: true });
-			rmSync(profile, { recursive: true, force: true });
+			forget(log);
+			forget(profile);
 			tried.push(path.basename(browser) + " did not start: " + unstarted.message);
 
 			continue;
 		}
 
-		const shot = await waitForFile(target, 60000);
+		const shot = await waitFileOrExit(child, target, 60000);
 
 		if (child.exitCode === null) child.kill();
+
+		// Let it go before touching its profile: a killed browser still holds the
+		// files it was using for a moment, and deleting them then is the EPERM that
+		// used to turn a written picture into a failed shot.
+		await new Promise((resolve) => {
+			if (child.exitCode !== null) {
+				resolve();
+
+				return;
+			}
+
+			child.once("exit", resolve);
+			setTimeout(resolve, 5000);
+		});
 
 		closeSync(fd);
 
 		const said = existsSync(log) ? readFileSync(log, "utf8") : "";
-		rmSync(log, { force: true });
-		rmSync(profile, { recursive: true, force: true });
+		forget(log);
+		forget(profile);
 
 		if (shot) return path.basename(browser);
 
@@ -891,6 +905,36 @@ async function shoot(url, file) {
 	throw new Error(tried.join("; "));
 }
 
+/// Removes a file or directory a browser may still be letting go of.
+///
+/// Windows refuses to delete what another process holds open, and a browser that has
+/// just been told to stop is still closing its profile. None of this lives anywhere
+/// that matters -- a profile under %TEMP%, a log beside the picture -- so a leftover
+/// is a job for the OS to finish later, never a reason to report a shot that worked
+/// as one that did not.
+function forget(entry) {
+	try {
+		rmSync(entry, { recursive: true, force: true });
+	} catch (error) {
+		if (!["EPERM", "EBUSY", "ENOTEMPTY", "ENOENT"].includes(error.code)) throw error;
+	}
+}
+
+/// Clears profiles an earlier run could not remove, before adding another.
+function forgetOldProfiles() {
+	let names = [];
+
+	try {
+		names = readdirSync(tmpdir());
+	} catch {
+		return;
+	}
+
+	for (const name of names) {
+		if (name.startsWith("i_am_shot-")) forget(path.join(tmpdir(), name));
+	}
+}
+
 /// Waits for a file the browser writes after it has already returned.
 ///
 /// `chrome.exe` on Windows is a launcher: it hands the work to another process and
@@ -905,6 +949,23 @@ async function waitForFile(file, ms) {
 
 		// Yielding is the point: the requests that page is waiting for are answered by
 		// this same event loop, and a busy wait would starve them.
+		await new Promise((resolve) => setTimeout(resolve, 150));
+	}
+
+	return existsSync(file);
+}
+
+/// Waits for the picture, giving up early when the browser has already gone.
+///
+/// A browser that quit without writing one will not write it later, so there is
+/// nothing to keep waiting for -- and the log it left is what the message needs.
+async function waitFileOrExit(child, file, ms) {
+	const until = Date.now() + ms;
+
+	while (Date.now() < until) {
+		if (existsSync(file)) return true;
+		if (child.exitCode !== null) return existsSync(file);
+
 		await new Promise((resolve) => setTimeout(resolve, 150));
 	}
 
@@ -941,6 +1002,8 @@ function strayShots(target) {
 function shootWhenServing(server, shootAll) {
 	const run = async () => {
 		let failed = 0;
+
+		forgetOldProfiles();
 
 		try {
 			failed = (await shootAll()) || 0;
