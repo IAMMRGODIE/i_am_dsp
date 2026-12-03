@@ -130,6 +130,16 @@ pub trait BlockNode: Send + Sync {
 	}
 
 	/// Where a source's cycle is, for the card's playhead.
+	/// Whether a note must leave this node running.
+	///
+	/// A voice group is rebuilt on every note so that a pluck sounds like one: the
+	/// LFO, the filter and the generator inside it all start again. A source that
+	/// wanders over the session instead of per note says so here, and the engine
+	/// lets it keep its stream.
+	fn keeps_its_state_through_a_note(&self) -> bool {
+		false
+	}
+
 	fn phase(&self) -> Option<f32> {
 		None
 	}

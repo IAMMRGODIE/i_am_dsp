@@ -252,6 +252,13 @@ impl BlockNode for SourceNode {
 						changed = true;
 					}
 				}
+				(SourceKind::Random, "free") => {
+					let next = value != 0.0;
+					if settings.random_free != next {
+						settings.random_free = next;
+						changed = true;
+					}
+				}
 				(SourceKind::Table, "rate") => {
 					let next = value.clamp(0.01, 20.0);
 					if settings.table_rate != next {
@@ -355,6 +362,10 @@ impl BlockNode for SourceNode {
 		if let Some(Buffer::Control(value)) = outputs.first_mut() {
 			*value = self.runtime.value();
 		}
+	}
+
+	fn keeps_its_state_through_a_note(&self) -> bool {
+		self.kind == SourceKind::Random && self.settings.random_free
 	}
 
 	fn phase(&self) -> Option<f32> {

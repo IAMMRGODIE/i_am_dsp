@@ -55,6 +55,12 @@ pub struct SourceSettings {
 	pub env_bypass: bool,
 	/// Whether random is bypassed.
 	pub random_bypass: bool,
+	/// Whether a note leaves the random stream alone.
+	///
+	/// A voice group is rebuilt on every note, so a patch that puts its random in
+	/// one hears the same walk start again with each note. A slow wander meant to
+	/// run under the whole session turns this on and keeps going.
+	pub random_free: bool,
 	/// Whether the table is bypassed.
 	pub table_bypass: bool,
 	/// Pitch clarity gate, 0..1.
@@ -98,6 +104,7 @@ impl Default for SourceSettings {
 			lfo_bypass: false,
 			env_bypass: false,
 			random_bypass: false,
+			random_free: false,
 			table_bypass: false,
 			pitch_clarity: 0.5,
 			pitch_glide: 40.0,

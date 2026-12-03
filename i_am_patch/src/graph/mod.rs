@@ -574,6 +574,9 @@ const BUILTINS: &[NodeDesc] = &[
 			log_param("smooth", 20.0, 0.1, 500.0),
 			bool_param("sync", 0.0),
 			log_param("beats", 1.0, 0.03125, 32.0),
+			// A note does not restart this: a slow walk under the whole session,
+			// rather than a new one per note.
+			toggle_param("free", 0.0),
 		],
 	},
 	NodeDesc {

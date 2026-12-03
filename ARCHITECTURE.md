@@ -469,6 +469,11 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   参数，改一下 generation 就变。**一个音符只起一个 voice**：`PatchContext` 用 `set_sample_offset` 把 `events()` 收窄到
   块的第一帧，否则音源会在一块的每一帧都看见同一个 note-on，一个音符叠 64 层。`Poly` 每个音符一份完整引擎（demo 上
   每 voice ≈ 276 KB、1.9% 单核），上限 `POLYPHONY`（8）；页面看的是最新那个 voice 的控制值，音频仍然相加。
+- **每个音符一份引擎的后果**：voice 组里的源，相位、包络、随机走步都跟着新引擎重来——拨弦要的就是这个。要一条
+  「跨音符继续走」的慢随机，把 random 的 **Free** 打开：它不再读自己的相位，而是按 `ProcessInfos::position_beats`
+  哈希出这一刻该在的值（`modulation::placed_random`），所以任何 voice 在同一个拍子上读到同一个数，新音符是**加入**
+  这条走步而不是重开一条；新音符接管同一个引擎时也不会重建它（`BlockNode::keeps_its_state_through_a_note`）。
+  没有传输位置时（无头渲染没给 `position`）退回本地走步，那种情况下它仍然每个音符重来——这是已知边界。
 - **改一个值不重建图**：只有结构操作才 `bump()`；`param`/`mod_depth`/`mod_mode` 走 `i_am_patch::edit::Edit`——页面推进
   `PatcherShared.edits`，音频线程在块边界 `try_lock` 取走、直接改引擎的 `base`/调制表，所以拖旋钮时正在响的音不会被
   重建掉。**`Poly::set_param` 必须同时改三处**（外层、活着的 voices、`voice_graph` 模板），只改前两处时下一个音会从

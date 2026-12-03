@@ -679,6 +679,12 @@ impl Engine {
 			let retrigger = std::mem::take(&mut self.retrigger);
 
 			for &step in &retrigger {
+				// A source that asked to outlive the note keeps running: rebuilding it
+				// would restart the very stream it was told not to restart.
+				if self.nodes[step].keeps_its_state_through_a_note() {
+					continue;
+				}
+
 				if let Some(node) = make_with(
 					self.kinds[step],
 					self.order[step].0,

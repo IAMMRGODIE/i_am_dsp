@@ -16,6 +16,21 @@ use crate::sources::{SourceKind, SourceSettings, SourceSlot};
 /// How many samples one modulation update covers.
 pub const CONTROL_INTERVAL: usize = 64;
 
+/// The value one period of a free random holds, placed by the song's beat count.
+///
+/// A hash rather than a walk: any voice can ask for the value at a beat without
+/// having watched everything before it, which is exactly what lets a note join a
+/// walk already in progress instead of starting it over.
+fn placed_random(seed: u32, index: i64) -> f32 {
+	let mut value = (seed as u64) ^ (index as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+
+	value ^= value >> 33;
+	value = value.wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+	value ^= value >> 33;
+
+	(value >> 40) as f32 / 16_777_216.0 * 2.0 - 1.0
+}
+
 /// One running source slot.
 pub(crate) struct SourceRuntime {
 	id: u32,
@@ -158,15 +173,39 @@ impl SourceRuntime {
 					self.settings.random_beats,
 					infos,
 				);
-				self.random_phase += frequency / rate as f32;
 
-				if self.random_phase >= 1.0 {
-					self.random_phase -= 1.0;
-					self.seed = self
-						.seed
-						.wrapping_mul(1_664_525)
-						.wrapping_add(1_013_904_223);
-					self.random_target = (self.seed >> 8) as f32 / 16_777_216.0 * 2.0 - 1.0;
+				// Free: the walk is placed by the song rather than started by the voice,
+				// so a note that begins mid-song joins it where it already is. A voice is
+				// built from scratch on every note, which is why nothing kept inside one
+				// could have done this.
+				let placed = if self.settings.random_free {
+					infos.position_beats.map(|beats| {
+						let period = if self.settings.random_sync {
+							self.settings.random_beats as f64
+						} else {
+							1.0 / frequency.max(1e-6) as f64
+						};
+						let index = (beats / period.max(1e-9)).floor() as i64;
+
+						placed_random(self.seed, index)
+					})
+				} else {
+					None
+				};
+
+				if let Some(target) = placed {
+					self.random_target = target;
+				} else {
+					self.random_phase += frequency / rate as f32;
+
+					if self.random_phase >= 1.0 {
+						self.random_phase -= 1.0;
+						self.seed = self
+							.seed
+							.wrapping_mul(1_664_525)
+							.wrapping_add(1_013_904_223);
+						self.random_target = (self.seed >> 8) as f32 / 16_777_216.0 * 2.0 - 1.0;
+					}
 				}
 
 				self.random_value += (self.random_target - self.random_value) * self.random_coeff;

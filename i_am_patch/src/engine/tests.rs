@@ -880,6 +880,79 @@ fn a_modulation_mode_moves_where_the_swing_starts() {
 	);
 }
 
+/// A note rebuilds the voice group so a pluck sounds like one, which is also why a
+/// slow random would start over with every note. The free switch is what lets a
+/// wander run under the whole session instead.
+#[test]
+fn a_free_random_keeps_its_stream_through_a_note() {
+	let cutoff_after = |free: f32, note: bool| -> f32 {
+		let mut graph = voice_patch();
+		let random = graph.add_node("random", (100.0, 200.0)).expect("random");
+		let filter = graph
+			.nodes
+			.iter()
+			.find(|node| node.kind.id == "mod:filter")
+			.expect("the filter")
+			.id;
+
+		// Fast and snappy, so the stream has moved somewhere by the fortieth block
+		// rather than a quarter of a second later.
+		graph.set_param(random, "rate", 20.0);
+		graph.set_param(random, "smooth", 1.0);
+		graph.set_param(random, "free", free);
+		graph.modulate((random, 0), (filter, "cutoff"), 0.8);
+
+		// The patch's own LFO is taken out: it moves the cutoff too and restarts
+		// with the note, which would hide what the random did.
+		let lfo = graph
+			.nodes
+			.iter()
+			.find(|node| node.kind.id == "lfo")
+			.expect("the lfo")
+			.id;
+		graph.nodes.retain(|node| node.id != lfo);
+		graph.modulations.retain(|link| link.source.0 != lfo);
+
+		let mut engine = Engine::new(&graph, 48_000).expect("the graph builds");
+		let frames = vec![[0.0f32; 2]; BLOCK];
+		let mut out = vec![[0.0f32; 2]; BLOCK];
+		let mut values = Vec::new();
+
+		for _ in 0..40 {
+			engine.process(&frames, &[], &mut out);
+		}
+
+		let events = if note {
+			vec![note_event(60)]
+		} else {
+			Vec::new()
+		};
+
+		engine.process(&frames, &events, &mut out);
+		engine.values_into(filter, &mut values);
+
+		values
+			.iter()
+			.find(|(name, _)| *name == "cutoff")
+			.map(|(_, value)| *value)
+			.unwrap_or(f32::NAN)
+	};
+
+	let reference = cutoff_after(1.0, false);
+
+	// Left alone, the note changes nothing about the parameter: the same stream is
+	// at the same place with or without a note.
+	assert_eq!(cutoff_after(1.0, true), reference);
+
+	// Rebuilt, it starts again from its first value, so the note puts the cutoff
+	// back where the random began.
+	assert!(
+		(cutoff_after(0.0, true) - reference).abs() > 1.0,
+		"a random that restarts leaves the parameter at {}",
+		cutoff_after(0.0, true)
+	);
+}
+
 #[test]
 fn a_voice_group_restarts_with_the_note() {
 	let graph = voice_patch();

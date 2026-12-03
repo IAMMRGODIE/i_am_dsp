@@ -666,6 +666,64 @@ mod source_tests {
 	}
 
 	#[test]
+	fn a_free_random_is_placed_by_the_song() {
+		let rate = 48_000;
+		let mut params = BTreeMap::new();
+		params.insert("rate", 0.5);
+		params.insert("smooth", 0.0);
+		params.insert("free", 1.0);
+
+		let node = SourceNode::new(SourceKind::Random, rate, &params, &[]);
+		let settings = node.settings.clone();
+
+		let mut at_eight = infos();
+		at_eight.set_position_beats(Some(8.0));
+
+		// One runtime that has played up to here and one that has just been built:
+		// at the same beat they hold the same value, which is what a note joining a
+		// walk in progress looks like.
+		let mut fresh =
+			SourceRuntime::from_settings(SourceKind::Random, false, settings.clone(), rate, 7);
+		let mut played = SourceRuntime::from_settings(SourceKind::Random, false, settings, rate, 7);
+
+		for _ in 0..2_000 {
+			played.advance(0.0, &infos(), rate, &[]);
+		}
+
+		fresh.advance(0.0, &at_eight, rate, &[]);
+		played.advance(0.0, &at_eight, rate, &[]);
+
+		assert!(
+			(fresh.value() - played.value()).abs() < 1e-6,
+			"{} vs {}",
+			fresh.value(),
+			played.value()
+		);
+	}
+
+	#[test]
+	fn a_free_random_asks_to_outlive_the_note() {
+		let rate = 48_000;
+		let mut params = BTreeMap::new();
+		params.insert("rate", 4.0);
+
+		let mut node = SourceNode::new(SourceKind::Random, rate, &params, &[]);
+		assert!(
+			!node.keeps_its_state_through_a_note(),
+			"a random restarts with the note unless it is asked not to"
+		);
+
+		node.set_param("free", 1.0);
+		assert!(node.keeps_its_state_through_a_note());
+
+		// The switch belongs to the random: an LFO has no stream to keep between
+		// notes, and saying it did would freeze the retrigger of every voice.
+		let mut lfo = SourceNode::new(SourceKind::Lfo, rate, &params, &[]);
+		lfo.set_param("free", 1.0);
+		assert!(!lfo.keeps_its_state_through_a_note());
+	}
+
+	#[test]
 	fn a_random_node_runs_the_same_stream_as_a_rack_slot() {
 		let rate = 48_000;
 		let mut params = BTreeMap::new();
