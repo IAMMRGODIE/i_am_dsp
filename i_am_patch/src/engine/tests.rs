@@ -885,7 +885,7 @@ fn a_modulation_mode_moves_where_the_swing_starts() {
 /// wander run under the whole session instead.
 #[test]
 fn a_free_random_keeps_its_stream_through_a_note() {
-	let cutoff_after = |free: f32, note: bool| -> f32 {
+	let cutoff_after = |free: f32, note: bool, preroll: usize| -> f32 {
 		let mut graph = voice_patch();
 		let random = graph.add_node("random", (100.0, 200.0)).expect("random");
 		let filter = graph
@@ -922,7 +922,7 @@ fn a_free_random_keeps_its_stream_through_a_note() {
 		let mut out = vec![[0.0f32; 2]; BLOCK];
 		let mut values = Vec::new();
 
-		for _ in 0..40 {
+		for _ in 0..preroll {
 			engine.process(&frames, &[], &mut out);
 		}
 
@@ -942,19 +942,13 @@ fn a_free_random_keeps_its_stream_through_a_note() {
 			.unwrap_or(f32::NAN)
 	};
 
-	let reference = cutoff_after(1.0, false);
-
 	// Left alone, the note changes nothing about the parameter: the same stream is
 	// at the same place with or without a note.
-	assert_eq!(cutoff_after(1.0, true), reference);
+	assert_eq!(cutoff_after(1.0, true, 40), cutoff_after(1.0, false, 40));
 
-	// Rebuilt, it starts again from its first value, so a note lands the parameter
-	// where the random began while the run without one has already stepped away.
-	assert!(
-		(cutoff_after(0.0, true) - cutoff_after(0.0, false)).abs() > 1.0,
-		"a random that restarts leaves the parameter at {}",
-		cutoff_after(0.0, true)
-	);
+	// Rebuilt, the walk starts over: the block after a note is the block a voice that
+	// has just begun would play, forty blocks of walking thrown away.
+	assert_eq!(cutoff_after(0.0, true, 40), cutoff_after(0.0, true, 0));
 }
 
 #[test]

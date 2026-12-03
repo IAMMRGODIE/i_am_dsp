@@ -480,6 +480,9 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   「每个音符重来」；`Clock` 只用系统时钟，无视位置。走步的编号是「秒数 / 一个 hold」，所以非 sync 的 Hz 速率在
   有 tempo 时按 `秒 × tempo / 60` 换成拍，没有 tempo 时一拍当一秒。代价是 clock 这一档由真实时间推进，离线渲染时
   走步几乎不动——要它跟着渲染出来的音频时间走，就得给渲染一个不断前进的 `position`（`Host`/`Song` 会用它）。
+  两种模式共用**同一个生成器**：`placed_random(seed, index)`（splitmix64 的 finalizer）。放在时间轴上时 `index` 是拍/秒的编号，
+  音符模式时它是这条走步自己数的 hold 序号（counter mode）——所以「第一拍的值」和「第一下 hold 的值」出自同一个函数，
+  而且任何一拍都能直接算出来，不必从 0 重放。（此前音符模式用的是 32 位 LCG，低位差且只能顺序走。）
   一个 random **从一个值开始，而不是从 0**：voice 出生时就把当前 hold 的值填进去（放在 song 上的话直接取那个拍子的值），
   否则每条新走步都会从 0 淡上去，在卡片上看起来就是一次跳变。
   节点上的 `seed` 是这条走步的编号：**0 表示沿用节点 id 派生**（所以加了参数的老 patch 声音不变），写进 1..4095 就是

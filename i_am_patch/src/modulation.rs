@@ -80,6 +80,8 @@ pub(crate) struct SourceRuntime {
 	seed: u32,
 	/// The number the walk started from, so a reseed is noticed once.
 	seed_base: u32,
+	/// Which hold of the walk this voice is on, for the counter-mode hash.
+	random_step: i64,
 	/// Seconds since the patcher started, for a walk with no transport to follow.
 	clock: f64,
 	/// Whether this voice has read a placed value yet: the first one is snapped to,
@@ -122,6 +124,7 @@ impl SourceRuntime {
 			random_value: 0.0,
 			seed: seed_base,
 			seed_base,
+			random_step: 0,
 			clock: 0.0,
 			placed: false,
 			attack_coeff: 0.0,
@@ -191,6 +194,7 @@ impl SourceRuntime {
 	/// Starts the walk over from its number.
 	fn reseed(&mut self) {
 		self.seed = self.seed_base;
+		self.random_step = 0;
 		self.random_phase = 0.0;
 
 		// The same hash a free walk uses at its first hold: it spreads the number's
@@ -313,11 +317,12 @@ impl SourceRuntime {
 
 					if self.random_phase >= 1.0 {
 						self.random_phase -= 1.0;
-						self.seed = self
-							.seed
-							.wrapping_mul(1_664_525)
-							.wrapping_add(1_013_904_223);
-						self.random_target = (self.seed >> 8) as f32 / 16_777_216.0 * 2.0 - 1.0;
+
+						// The same hash the placed walk uses, in counter mode: a voice
+						// that walks by itself counts its holds instead of reading them off
+						// the song, so both walks are one generator with two indices.
+						self.random_step += 1;
+						self.random_target = placed_random(self.seed, self.random_step);
 					}
 				}
 
