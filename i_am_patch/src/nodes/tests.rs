@@ -666,6 +666,39 @@ mod source_tests {
 	}
 
 	#[test]
+	fn a_placed_walk_starts_where_it_is() {
+		let rate = 48_000;
+		let mut params = BTreeMap::new();
+		params.insert("rate", 0.5);
+		params.insert("smooth", 80.0);
+		params.insert("free", 1.0);
+
+		let node = SourceNode::new(SourceKind::Random, rate, &params, &[]);
+		let settings = node.settings.clone();
+		let mut at_eleven = infos();
+		at_eleven.set_position_beats(Some(11.0));
+
+		let value_after = |primed: usize| -> f32 {
+			let mut runtime =
+				SourceRuntime::from_settings(SourceKind::Random, false, settings.clone(), rate, 7);
+
+			for _ in 0..primed {
+				runtime.advance(0.0, &at_eleven, rate, &[]);
+			}
+
+			runtime.advance(0.0, &at_eleven, rate, &[]);
+			runtime.value()
+		};
+
+		// A voice that begins mid-song holds what the walk holds on its first sample:
+		// starting at zero and sliding up would be a fade, and looked like a jump.
+		let fresh = value_after(0);
+		let played = value_after(2_000);
+
+		assert!((fresh - played).abs() < 1e-6, "{fresh} vs {played}");
+	}
+
+	#[test]
 	fn a_timebase_says_which_clock_paces_the_walk() {
 		let rate = 48_000;
 		let mut params = BTreeMap::new();
@@ -690,7 +723,7 @@ mod source_tests {
 			runtime.value()
 		};
 
-		// Auto follows the song when there is one: the position picks the walk, and the
+		// Host follows the song when there is one: the position picks the walk, and the
 		// clock is not consulted.
 		assert!(
 			(value(0.0, Some(8.0), 100.0) - value(0.0, Some(12.0), 100.0)).abs() > 1e-3,
@@ -847,7 +880,7 @@ mod source_tests {
 
 		// A written number is a new walk on the next sample, not a hold later: the
 		// button that writes it is meant to be heard when it is pressed.
-		settings.random_seed = 1234.0;
+		settings.random_seed = 4095.0;
 		runtime.update_settings(SourceKind::Random, false, settings.clone(), rate);
 
 		for _ in 0..500 {

@@ -82,6 +82,9 @@ pub(crate) struct SourceRuntime {
 	seed_base: u32,
 	/// Seconds since the patcher started, for a walk with no transport to follow.
 	clock: f64,
+	/// Whether this voice has read a placed value yet: the first one is snapped to,
+	/// not slid up to.
+	placed: bool,
 	attack_coeff: f32,
 	release_coeff: f32,
 	random_coeff: f32,
@@ -120,6 +123,7 @@ impl SourceRuntime {
 			seed: seed_base,
 			seed_base,
 			clock: 0.0,
+			placed: false,
 			attack_coeff: 0.0,
 			release_coeff: 0.0,
 			random_coeff: 0.0,
@@ -132,6 +136,15 @@ impl SourceRuntime {
 		};
 
 		runtime.update_settings(kind, bypass, settings, rate);
+
+		// A random starts on a value rather than on zero: a voice that begins mid-song
+		// would otherwise slide up from silence, which reads as a jump on the card and
+		// sounds like a fade at the start of every note.
+		if kind == SourceKind::Random {
+			runtime.random_target = placed_random(runtime.seed, 0);
+			runtime.random_value = runtime.random_target;
+		}
+
 		runtime
 	}
 
@@ -288,6 +301,13 @@ impl SourceRuntime {
 
 				if let Some(target) = placed {
 					self.random_target = target;
+
+					// The first sample of a voice that starts mid-song is the value the walk
+					// is at, not a slide up to it: the slide is a jump dressed as smoothing.
+					if !self.placed {
+						self.random_value = target;
+						self.placed = true;
+					}
 				} else {
 					self.random_phase += frequency / rate as f32;
 

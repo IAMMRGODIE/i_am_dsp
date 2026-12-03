@@ -297,7 +297,7 @@
         step: 1,
         default: 0,
         log: false,
-        choices: ["Note", "Auto", "Song", "Clock"],
+        choices: ["Note", "Host", "Song", "Clock"],
       });
     }
 

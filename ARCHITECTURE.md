@@ -473,13 +473,15 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   「跨音符继续走」的慢随机，把 random 的 **Free** 打开：它不再读自己的相位，而是按 `ProcessInfos::position_beats`
   哈希出这一刻该在的值（`modulation::placed_random`），所以任何 voice 在同一个拍子上读到同一个数，新音符是**加入**
   这条走步而不是重开一条；新音符接管同一个引擎时也不会重建它（`BlockNode::keeps_its_state_through_a_note`）。
-  卡片标题栏只问一次 **Pace**（`Note`/`Auto`/`Song`/`Clock`），底下是节点上的两个参数：`free`（音符要不要重来）和
-  `timebase`（0=Auto / 1=Song / 2=Clock）——分开存是因为文本格式和 agent 一次只说一件事，而人选的是「这条走步怎么走」。
-  `Auto`（默认）有 song position 就跟小节、没有就用
+  卡片标题栏只问一次 **Pace**（`Note`/`Host`/`Song`/`Clock`），底下是节点上的两个参数：`free`（音符要不要重来）和
+  `timebase`（0=Host / 1=Song / 2=Clock）——分开存是因为文本格式和 agent 一次只说一件事，而人选的是「这条走步怎么走」。
+  `Host`（默认）有 song position 就跟小节、没有就用
   **系统时钟**（进程启动记一个 `Instant`，所有 voice 共用这个零点）；`Song` 只跟小节，宿主不报位置时退回
   「每个音符重来」；`Clock` 只用系统时钟，无视位置。走步的编号是「秒数 / 一个 hold」，所以非 sync 的 Hz 速率在
   有 tempo 时按 `秒 × tempo / 60` 换成拍，没有 tempo 时一拍当一秒。代价是 clock 这一档由真实时间推进，离线渲染时
-  走步几乎不动——要它跟着渲染出来的音频时间走，就得给渲染一个不断前进的 `position`（`Auto`/`Song` 会用它）。
+  走步几乎不动——要它跟着渲染出来的音频时间走，就得给渲染一个不断前进的 `position`（`Host`/`Song` 会用它）。
+  一个 random **从一个值开始，而不是从 0**：voice 出生时就把当前 hold 的值填进去（放在 song 上的话直接取那个拍子的值），
+  否则每条新走步都会从 0 淡上去，在卡片上看起来就是一次跳变。
   节点上的 `seed` 是这条走步的编号：**0 表示沿用节点 id 派生**（所以加了参数的老 patch 声音不变），写进 1..4095 就是
   换一条；卡片标题栏的 `↻` 直接写一个随机数，参数随 patch 存档，所以换完的走步可复现、agent 也能用 `param` 换。
   `seed` 不进 body（页面 `CONTROL_HIDDEN`），因为它不是一个该被扫的参数。
