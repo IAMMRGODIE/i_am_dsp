@@ -666,6 +666,77 @@ mod source_tests {
 	}
 
 	#[test]
+	fn a_seed_names_the_walk() {
+		let rate = 48_000;
+		let mut params = BTreeMap::new();
+		params.insert("rate", 0.5);
+		params.insert("smooth", 0.0);
+		params.insert("free", 1.0);
+
+		let node = SourceNode::new(SourceKind::Random, rate, &params, &[]);
+		let mut settings = node.settings.clone();
+		let mut at_eight = infos();
+		at_eight.set_position_beats(Some(8.0));
+
+		let mut placed = |seed: f32| -> f32 {
+			settings.random_seed = seed;
+
+			let mut runtime =
+				SourceRuntime::from_settings(SourceKind::Random, false, settings.clone(), rate, 7);
+			runtime.advance(0.0, &at_eight, rate, &[]);
+
+			runtime.value()
+		};
+
+		let twice = (placed(7.0), placed(7.0));
+		let other = placed(9.0);
+
+		// The number names the walk: the same one is the same value at the same beat,
+		// another one is somewhere else.
+		assert!((twice.0 - twice.1).abs() < 1e-6, "{:?}", twice);
+		assert!((twice.0 - other).abs() > 1e-3, "{} vs {}", twice.0, other);
+	}
+
+	#[test]
+	fn a_written_seed_starts_the_walk_over_at_once() {
+		let rate = 48_000;
+		let mut params = BTreeMap::new();
+		params.insert("rate", 0.5);
+		params.insert("smooth", 0.0);
+
+		let node = SourceNode::new(SourceKind::Random, rate, &params, &[]);
+		let mut settings = node.settings.clone();
+		let mut runtime =
+			SourceRuntime::from_settings(SourceKind::Random, false, settings.clone(), rate, 7);
+		let dry = infos();
+
+		for _ in 0..500 {
+			runtime.advance(0.0, &dry, rate, &[]);
+		}
+
+		let before = runtime.value();
+
+		// A written number is a new walk on the next sample, not a hold later: the
+		// button that writes it is meant to be heard when it is pressed.
+		settings.random_seed = 1234.0;
+		runtime.update_settings(SourceKind::Random, false, settings, rate);
+
+		for _ in 0..500 {
+			runtime.advance(0.0, &dry, rate, &[]);
+		}
+
+		let expected = (1234_u32 >> 8) as f32 / 16_777_216.0 * 2.0 - 1.0;
+
+		assert!((runtime.value() - before).abs() > 1e-3, "nothing reseeded");
+		assert!(
+			(runtime.value() - expected).abs() < 1e-3,
+			"{} vs {}",
+			runtime.value(),
+			expected
+		);
+	}
+
+	#[test]
 	fn a_free_random_is_placed_by_the_song() {
 		let rate = 48_000;
 		let mut params = BTreeMap::new();

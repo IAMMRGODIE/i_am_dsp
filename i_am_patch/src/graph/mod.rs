@@ -577,6 +577,9 @@ const BUILTINS: &[NodeDesc] = &[
 			// A note does not restart this: a slow walk under the whole session,
 			// rather than a new one per note.
 			toggle_param("free", 0.0),
+			// The walk's number. Zero keeps the one the node's id hashes to, so a
+			// patch written before this parameter sounds exactly as it did.
+			step_param("seed", 0.0, 0.0, 4095.0, 1.0),
 		],
 	},
 	NodeDesc {

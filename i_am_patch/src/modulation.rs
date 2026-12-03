@@ -16,6 +16,19 @@ use crate::sources::{SourceKind, SourceSettings, SourceSlot};
 /// How many samples one modulation update covers.
 pub const CONTROL_INTERVAL: usize = 64;
 
+/// The number a random walks from: the `seed` parameter when one was written,
+/// otherwise the one the node's id hashes to, which is what every patch written
+/// before that parameter had.
+fn effective_seed(settings: &SourceSettings, id: u32) -> u32 {
+	let written = settings.random_seed.round();
+
+	if written >= 1.0 {
+		written as u32
+	} else {
+		0x1234_5678 ^ id.wrapping_mul(2_654_435_761)
+	}
+}
+
 /// The value one period of a free random holds, placed by the song's beat count.
 ///
 /// A hash rather than a walk: any voice can ask for the value at a beat without
@@ -45,6 +58,8 @@ pub(crate) struct SourceRuntime {
 	random_target: f32,
 	random_value: f32,
 	seed: u32,
+	/// The number the walk started from, so a reseed is noticed once.
+	seed_base: u32,
 	attack_coeff: f32,
 	release_coeff: f32,
 	random_coeff: f32,
@@ -67,6 +82,7 @@ impl SourceRuntime {
 		rate: usize,
 		id: u32,
 	) -> Self {
+		let seed_base = effective_seed(&settings, id);
 		let mut runtime = Self {
 			id,
 			kind,
@@ -79,7 +95,8 @@ impl SourceRuntime {
 			random_phase: 0.0,
 			random_target: 0.0,
 			random_value: 0.0,
-			seed: 0x1234_5678 ^ id.wrapping_mul(2_654_435_761),
+			seed: seed_base,
+			seed_base,
 			attack_coeff: 0.0,
 			release_coeff: 0.0,
 			random_coeff: 0.0,
@@ -114,6 +131,15 @@ impl SourceRuntime {
 		self.bypass = bypass;
 		self.settings = settings;
 		self.lfo = editable_lfo(&self.settings.lfo_points);
+
+		// A new number is a new walk: the reseed is heard at once rather than a
+		// hold later, which is what the button on the card is for.
+		let base = effective_seed(&self.settings, self.id);
+
+		if base != self.seed_base {
+			self.seed_base = base;
+			self.reseed();
+		}
 		self.attack_coeff = source_dsp::time_coefficient(self.settings.env_attack, rate as f32);
 		self.release_coeff = source_dsp::time_coefficient(self.settings.env_release, rate as f32);
 		self.random_coeff = source_dsp::time_coefficient(self.settings.random_smooth, rate as f32);
@@ -124,6 +150,13 @@ impl SourceRuntime {
 		} else {
 			self.pitch_tracker = None;
 		}
+	}
+
+	/// Starts the walk over from its number.
+	fn reseed(&mut self) {
+		self.seed = self.seed_base;
+		self.random_phase = 0.0;
+		self.random_target = (self.seed >> 8) as f32 / 16_777_216.0 * 2.0 - 1.0;
 	}
 
 	pub(crate) fn advance(

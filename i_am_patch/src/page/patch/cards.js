@@ -126,6 +126,11 @@
     random: ["sync", "free"],
     midi: ["mode"],
   };
+  // A control a node needs and a card should not draw: the random's number is
+  // written by the reseed button in its head, not by a knob you sweep.
+  const CONTROL_HIDDEN = {
+    random: ["seed"],
+  };
   const NODE_NOTE = {
     "input:midi": "Host MIDI input",
     "input:audio": "Host audio input",
@@ -195,7 +200,10 @@
 
     const context = contextOf(node);
     const meta = Object.fromEntries((kind.param_meta || []).map((item) => [item.name, item]));
-    const specs = (kind.params || []).map(([id, fallback]) => {
+    const hidden = CONTROL_HIDDEN[kind.id] || [];
+    const specs = (kind.params || [])
+      .filter(([id]) => !hidden.includes(id))
+      .map(([id, fallback]) => {
       // The catalog carries the range the DSP itself declares; the fallbacks
       // only matter for a kind whose parameters were written by hand.
       const range = meta[id] || {};
@@ -296,6 +304,29 @@
       hero: CARD_HEROES[kind.id] || null,
       header: GENERIC_HEADER[kind.id] || [],
       switches: kind.switches || [],
+      // The random's number is the one action a control source has: a button that
+      // starts the walk over somewhere else, kept out of the parameters the card
+      // draws.
+      actions:
+        kind.id === "random"
+          ? [
+              {
+                label: "\u21bb",
+                title: "New seed",
+                onClick: () => {
+                  op(
+                    {
+                      op: "param",
+                      id: node.id,
+                      key: "seed",
+                      value: 1 + Math.floor(Math.random() * 4095),
+                    },
+                    false,
+                  );
+                },
+              },
+            ]
+          : [],
       controls: specs,
       values: {
         ...node.params,

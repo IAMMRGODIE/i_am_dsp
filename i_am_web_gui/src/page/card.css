@@ -189,6 +189,16 @@
 }
 .mcard-dot[aria-pressed="true"] .dot{background:var(--accent); box-shadow:0 0 8px var(--accent)}
 
+/* A card's head can carry an action: a button for the node, not a control. */
+.mcard-action{
+  width:20px; height:20px; padding:0; flex:0 0 auto; border-radius:4px;
+  border:1px solid transparent; background:transparent; color:var(--text2);
+  font:inherit; font-size:13px; line-height:1; cursor:pointer;
+  transition:color .12s, border-color .12s, background .12s;
+}
+.mcard-action:hover{color:var(--accent); border-color:var(--border); background:rgba(255,255,255,.06)}
+.mcard-action:focus-visible{outline:1px solid var(--accent); outline-offset:1px}
+
 .mcard-switch{
   width:30px; height:16px; padding:0; flex:0 0 auto; position:relative;
   border-radius:9px; border:1px solid var(--border); background:var(--track);

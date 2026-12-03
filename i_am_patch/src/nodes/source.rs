@@ -259,6 +259,13 @@ impl BlockNode for SourceNode {
 						changed = true;
 					}
 				}
+				(SourceKind::Random, "seed") => {
+					let next = value.clamp(0.0, 4095.0).round();
+					if settings.random_seed != next {
+						settings.random_seed = next;
+						changed = true;
+					}
+				}
 				(SourceKind::Table, "rate") => {
 					let next = value.clamp(0.01, 20.0);
 					if settings.table_rate != next {

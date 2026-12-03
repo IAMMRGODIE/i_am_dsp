@@ -474,6 +474,9 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   哈希出这一刻该在的值（`modulation::placed_random`），所以任何 voice 在同一个拍子上读到同一个数，新音符是**加入**
   这条走步而不是重开一条；新音符接管同一个引擎时也不会重建它（`BlockNode::keeps_its_state_through_a_note`）。
   没有传输位置时（无头渲染没给 `position`）退回本地走步，那种情况下它仍然每个音符重来——这是已知边界。
+  节点上的 `seed` 是这条走步的编号：**0 表示沿用节点 id 派生**（所以加了参数的老 patch 声音不变），写进 1..4095 就是
+  换一条；卡片标题栏的 `↻` 直接写一个随机数，参数随 patch 存档，所以换完的走步可复现、agent 也能用 `param` 换。
+  `seed` 不进 body（页面 `CONTROL_HIDDEN`），因为它不是一个该被扫的参数。
 - **改一个值不重建图**：只有结构操作才 `bump()`；`param`/`mod_depth`/`mod_mode` 走 `i_am_patch::edit::Edit`——页面推进
   `PatcherShared.edits`，音频线程在块边界 `try_lock` 取走、直接改引擎的 `base`/调制表，所以拖旋钮时正在响的音不会被
   重建掉。**`Poly::set_param` 必须同时改三处**（外层、活着的 voices、`voice_graph` 模板），只改前两处时下一个音会从

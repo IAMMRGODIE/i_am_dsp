@@ -288,6 +288,21 @@
       }
     });
 
+    // Buttons the card's owner puts in its head: an action on the node rather than
+    // a control that holds a value.
+    (options.actions || []).forEach(function (action) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "mcard-action";
+      button.textContent = action.label;
+      button.title = action.title || action.label;
+      button.setAttribute("aria-label", button.title);
+      button.addEventListener("click", function () {
+        if (action.onClick) action.onClick();
+      });
+      head.appendChild(button);
+    });
+
     card.appendChild(head);
 
     if (options.hero) {
