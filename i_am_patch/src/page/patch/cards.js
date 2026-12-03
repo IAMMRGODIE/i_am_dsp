@@ -121,15 +121,18 @@
   const GENERIC_HEADER = {
     lfo: ["shape", "sync", "one_shot"],
     table: ["shape", "sync"],
-    // Free is a header dot: a slow walk that a note must not restart is a property
-    // of the source, not a knob you sweep.
-    random: ["sync", "free", "timebase"],
+    // Pace is the card's one way to say how the walk is timed; the node keeps that
+    // answer as two parameters (`free` and `timebase`) so an agent or the text can
+    // name one of them without the other.
+    random: ["sync", "pace"],
     midi: ["mode"],
   };
   // A control a node needs and a card should not draw: the random's number is
   // written by the reseed button in its head, not by a knob you sweep.
   const CONTROL_HIDDEN = {
-    random: ["seed"],
+    // Free and its timebase are one question, so the card asks it once (the Pace
+    // select below); the seed is what the head's button writes.
+    random: ["seed", "free", "timebase"],
   };
   const NODE_NOTE = {
     "input:midi": "Host MIDI input",
@@ -274,6 +277,30 @@
       });
     });
 
+    // Free and its timebase are one question for the person at the card: whether a
+    // note restarts the walk, and if not, what paces it. So the card asks once and
+    // writes both.
+    let pace = null;
+
+    if (kind.id === "random") {
+      pace =
+        Number(node.params.free) > 0.5
+          ? 1 + Math.round(Number(node.params.timebase) || 0)
+          : 0;
+
+      specs.push({
+        id: "pace",
+        label: "Pace",
+        kind: "int",
+        min: 0,
+        max: 3,
+        step: 1,
+        default: 0,
+        log: false,
+        choices: ["Note", "Auto", "Song", "Clock"],
+      });
+    }
+
     // The macro's value rides beside the node's own parameters: it is a host
     // parameter, so it is written through /macro and never through `op param`.
     if (macroIndex) {
@@ -330,11 +357,24 @@
       controls: specs,
       values: {
         ...node.params,
+        ...(pace === null ? {} : { pace }),
         ...(macroIndex ? { value: macroLevel } : {}),
         points: JSON.stringify((node.points || []).map((point) => (Array.isArray(point) ? point : [point.time, point.value, point.bend || 0]))),
       },
       context,
       onEdit: (identifier, value) => {
+        // The card's one pace control writes the two parameters behind it: `free` is
+        // whether a note restarts the walk, `timebase` is what paces it once it does
+        // not. Note is the pair with free off; the other three turn it on.
+        if (kind.id === "random" && identifier === "pace") {
+          const wanted = Math.round(value);
+
+          op({ op: "param", id: node.id, key: "free", value: wanted > 0 ? 1 : 0 }, false);
+          op({ op: "param", id: node.id, key: "timebase", value: wanted > 0 ? wanted - 1 : 0 });
+
+          return;
+        }
+
         // The macro value is not in the graph: it goes to the host parameter the
         // node names, so a drag lands in the automation lane the host reads.
         if (macroIndex && identifier === "value") {

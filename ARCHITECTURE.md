@@ -473,7 +473,9 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   「跨音符继续走」的慢随机，把 random 的 **Free** 打开：它不再读自己的相位，而是按 `ProcessInfos::position_beats`
   哈希出这一刻该在的值（`modulation::placed_random`），所以任何 voice 在同一个拍子上读到同一个数，新音符是**加入**
   这条走步而不是重开一条；新音符接管同一个引擎时也不会重建它（`BlockNode::keeps_its_state_through_a_note`）。
-  用哪条时间轴由节点上的 **`timebase`** 说（标题栏三档）：`Auto`（默认）有 song position 就跟小节、没有就用
+  卡片标题栏只问一次 **Pace**（`Note`/`Auto`/`Song`/`Clock`），底下是节点上的两个参数：`free`（音符要不要重来）和
+  `timebase`（0=Auto / 1=Song / 2=Clock）——分开存是因为文本格式和 agent 一次只说一件事，而人选的是「这条走步怎么走」。
+  `Auto`（默认）有 song position 就跟小节、没有就用
   **系统时钟**（进程启动记一个 `Instant`，所有 voice 共用这个零点）；`Song` 只跟小节，宿主不报位置时退回
   「每个音符重来」；`Clock` 只用系统时钟，无视位置。走步的编号是「秒数 / 一个 hold」，所以非 sync 的 Hz 速率在
   有 tempo 时按 `秒 × tempo / 60` 换成拍，没有 tempo 时一拍当一秒。代价是 clock 这一档由真实时间推进，离线渲染时

@@ -572,8 +572,11 @@ const BUILTINS: &[NodeDesc] = &[
 		outputs: &[port("control", SignalKind::Control)],
 		latency: 0,
 		params: &[
-			log_param("rate", 4.0, 0.01, 20.0),
+			// Smooth sits first: it is the control that stays, while the rate slot
+			// trades between hertz and beats with Sync. Behind the rate, switching
+			// Sync would move it from one side of the card to the other.
 			log_param("smooth", 20.0, 0.1, 500.0),
+			log_param("rate", 4.0, 0.01, 20.0),
 			bool_param("sync", 0.0),
 			log_param("beats", 1.0, 0.03125, 32.0),
 			// A note does not restart this: a slow walk under the whole session,
