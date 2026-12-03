@@ -121,7 +121,9 @@
   const GENERIC_HEADER = {
     lfo: ["shape", "sync", "one_shot"],
     table: ["shape", "sync"],
-    random: ["sync"],
+    // Free is a header dot: a slow walk that a note must not restart is a property
+    // of the source, not a knob you sweep.
+    random: ["sync", "free"],
     midi: ["mode"],
   };
   const NODE_NOTE = {
