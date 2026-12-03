@@ -914,6 +914,10 @@ fn a_free_random_keeps_its_stream_through_a_note() {
 		graph.modulations.retain(|link| link.source.0 != lfo);
 
 		let mut engine = Engine::new(&graph, 48_000).expect("the graph builds");
+		// A song position, or a free walk is paced by the wall clock and no two runs
+		// could agree however they were driven.
+		engine.set_transport(Some(120.0), Some(4.0));
+
 		let frames = vec![[0.0f32; 2]; BLOCK];
 		let mut out = vec![[0.0f32; 2]; BLOCK];
 		let mut values = Vec::new();
@@ -944,10 +948,10 @@ fn a_free_random_keeps_its_stream_through_a_note() {
 	// at the same place with or without a note.
 	assert_eq!(cutoff_after(1.0, true), reference);
 
-	// Rebuilt, it starts again from its first value, so the note puts the cutoff
-	// back where the random began.
+	// Rebuilt, it starts again from its first value, so a note lands the parameter
+	// where the random began while the run without one has already stepped away.
 	assert!(
-		(cutoff_after(0.0, true) - reference).abs() > 1.0,
+		(cutoff_after(0.0, true) - cutoff_after(0.0, false)).abs() > 1.0,
 		"a random that restarts leaves the parameter at {}",
 		cutoff_after(0.0, true)
 	);

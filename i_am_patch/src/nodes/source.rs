@@ -356,6 +356,12 @@ impl BlockNode for SourceNode {
 		let input = audio(inputs, 0);
 		let infos = context.context.infos();
 
+		// A free random with no transport is paced by the system clock. Read once a
+		// block, not once a sample: the walk only steps on a hold boundary.
+		if self.kind == SourceKind::Random && self.settings.random_free {
+			self.runtime.set_clock(crate::modulation::clock_seconds());
+		}
+
 		for frame in 0..frames {
 			let mono = input.channels[0][frame]
 				.abs()

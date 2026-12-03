@@ -473,7 +473,9 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   「跨音符继续走」的慢随机，把 random 的 **Free** 打开：它不再读自己的相位，而是按 `ProcessInfos::position_beats`
   哈希出这一刻该在的值（`modulation::placed_random`），所以任何 voice 在同一个拍子上读到同一个数，新音符是**加入**
   这条走步而不是重开一条；新音符接管同一个引擎时也不会重建它（`BlockNode::keeps_its_state_through_a_note`）。
-  没有传输位置时（无头渲染没给 `position`）退回本地走步，那种情况下它仍然每个音符重来——这是已知边界。
+  没有传输位置时（宿主不报 song position、无头渲染没给 `position`）按**系统时钟**定：进程启动记一个 `Instant`，
+  所有 voice 共用这个零点，于是无头渲染里它也跨音符连续。代价是这段时间由真实时间推进，所以离线渲染时走步
+  几乎不动——要它跟着渲染出来的音频时间走，就得给渲染一个不断前进的 `position`。
   节点上的 `seed` 是这条走步的编号：**0 表示沿用节点 id 派生**（所以加了参数的老 patch 声音不变），写进 1..4095 就是
   换一条；卡片标题栏的 `↻` 直接写一个随机数，参数随 patch 存档，所以换完的走步可复现、agent 也能用 `param` 换。
   `seed` 不进 body（页面 `CONTROL_HIDDEN`），因为它不是一个该被扫的参数。

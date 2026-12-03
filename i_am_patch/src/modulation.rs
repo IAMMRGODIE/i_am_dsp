@@ -5,6 +5,8 @@
 //! envelopes without one slot stepping on another.
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
+use std::time::Instant;
 
 use i_am_dsp::prelude::{
 	EditableLfo, NoteEvent, PitchTracker, ProcessInfos, SyncedTime, WaveTable,
@@ -15,6 +17,22 @@ use crate::sources::{SourceKind, SourceSettings, SourceSlot};
 
 /// How many samples one modulation update covers.
 pub const CONTROL_INTERVAL: usize = 64;
+
+/// The moment the patcher started, shared by every voice.
+///
+/// A free walk with no transport is paced by this. One epoch for the whole process:
+/// a fresh one per voice would restart the walk with every note, which is exactly
+/// what the free switch exists to avoid.
+fn clock_epoch() -> Instant {
+	static EPOCH: OnceLock<Instant> = OnceLock::new();
+
+	*EPOCH.get_or_init(Instant::now)
+}
+
+/// Seconds since the patcher started, for a walk that has no transport to follow.
+pub(crate) fn clock_seconds() -> f64 {
+	clock_epoch().elapsed().as_secs_f64()
+}
 
 /// The number a random walks from: the `seed` parameter when one was written,
 /// otherwise the one the node's id hashes to, which is what every patch written
@@ -35,11 +53,13 @@ fn effective_seed(settings: &SourceSettings, id: u32) -> u32 {
 /// having watched everything before it, which is exactly what lets a note join a
 /// walk already in progress instead of starting it over.
 fn placed_random(seed: u32, index: i64) -> f32 {
+	// splitmix64's finalizer: adjacent numbers have to land far apart, not a
+	// thousandth of the range away from each other.
 	let mut value = (seed as u64) ^ (index as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
 
-	value ^= value >> 33;
-	value = value.wrapping_mul(0xFF51_AFD7_ED55_8CCD);
-	value ^= value >> 33;
+	value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+	value = (value ^ (value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+	value ^= value >> 31;
 
 	(value >> 40) as f32 / 16_777_216.0 * 2.0 - 1.0
 }
@@ -60,6 +80,8 @@ pub(crate) struct SourceRuntime {
 	seed: u32,
 	/// The number the walk started from, so a reseed is noticed once.
 	seed_base: u32,
+	/// Seconds since the patcher started, for a walk with no transport to follow.
+	clock: f64,
 	attack_coeff: f32,
 	release_coeff: f32,
 	random_coeff: f32,
@@ -97,6 +119,7 @@ impl SourceRuntime {
 			random_value: 0.0,
 			seed: seed_base,
 			seed_base,
+			clock: 0.0,
 			attack_coeff: 0.0,
 			release_coeff: 0.0,
 			random_coeff: 0.0,
@@ -156,7 +179,16 @@ impl SourceRuntime {
 	fn reseed(&mut self) {
 		self.seed = self.seed_base;
 		self.random_phase = 0.0;
-		self.random_target = (self.seed >> 8) as f32 / 16_777_216.0 * 2.0 - 1.0;
+
+		// The same hash a free walk uses at its first hold: it spreads the number's
+		// bits, so two numbers a button could write (1 and 2) start far apart instead
+		// of a thousandth of a unit from each other.
+		self.random_target = placed_random(self.seed, 0);
+	}
+
+	/// The moment a walk with no transport is paced by, from the caller's clock.
+	pub(crate) fn set_clock(&mut self, seconds: f64) {
+		self.clock = seconds;
 	}
 
 	pub(crate) fn advance(
@@ -212,16 +244,27 @@ impl SourceRuntime {
 				// built from scratch on every note, which is why nothing kept inside one
 				// could have done this.
 				let placed = if self.settings.random_free {
-					infos.position_beats.map(|beats| {
-						let period = if self.settings.random_sync {
-							self.settings.random_beats as f64
-						} else {
-							1.0 / frequency.max(1e-6) as f64
-						};
-						let index = (beats / period.max(1e-9)).floor() as i64;
+					infos
+						.position_beats
+						.map(|beats| {
+							let period = if self.settings.random_sync {
+								self.settings.random_beats as f64
+							} else {
+								1.0 / frequency.max(1e-6) as f64
+							};
+							let index = (beats / period.max(1e-9)).floor() as i64;
 
-						placed_random(self.seed, index)
-					})
+							placed_random(self.seed, index)
+						})
+						.or_else(|| {
+							// No transport to follow: the system clock paces it instead, so a
+							// walk still runs under the session rather than restarting with
+							// every voice. That is the whole point of the switch.
+							let period = 1.0 / frequency.max(1e-6) as f64;
+							let index = (self.clock / period.max(1e-9)).floor() as i64;
+
+							Some(placed_random(self.seed, index))
+						})
 				} else {
 					None
 				};

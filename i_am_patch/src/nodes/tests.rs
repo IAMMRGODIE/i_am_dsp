@@ -666,6 +666,82 @@ mod source_tests {
 	}
 
 	#[test]
+	fn a_free_random_without_a_transport_is_paced_by_the_clock() {
+		let rate = 48_000;
+		let mut params = BTreeMap::new();
+		params.insert("rate", 0.5);
+		params.insert("smooth", 0.0);
+		params.insert("free", 1.0);
+
+		let node = SourceNode::new(SourceKind::Random, rate, &params, &[]);
+		let settings = node.settings.clone();
+		let dry = infos();
+
+		let mut fresh =
+			SourceRuntime::from_settings(SourceKind::Random, false, settings.clone(), rate, 7);
+		let mut played =
+			SourceRuntime::from_settings(SourceKind::Random, false, settings.clone(), rate, 7);
+		let mut later = SourceRuntime::from_settings(SourceKind::Random, false, settings, rate, 7);
+
+		for _ in 0..2_000 {
+			played.advance(0.0, &dry, rate, &[]);
+		}
+
+		// The same wall-clock second for both, whatever the machine's uptime is: they
+		// must agree, which is a note joining a walk rather than starting one.
+		fresh.set_clock(1_000.25);
+		played.set_clock(1_000.25);
+		// One hold later, the walk has stepped somewhere else.
+		later.set_clock(1_004.25);
+
+		fresh.advance(0.0, &dry, rate, &[]);
+		played.advance(0.0, &dry, rate, &[]);
+		later.advance(0.0, &dry, rate, &[]);
+
+		assert!(
+			(fresh.value() - played.value()).abs() < 1e-6,
+			"{} vs {}",
+			fresh.value(),
+			played.value()
+		);
+		assert!(
+			(fresh.value() - later.value()).abs() > 1e-3,
+			"the clock did not move the walk: {} vs {}",
+			fresh.value(),
+			later.value()
+		);
+	}
+
+	#[test]
+	fn a_reseed_starts_somewhere_else() {
+		let rate = 48_000;
+		let mut params = BTreeMap::new();
+		params.insert("rate", 0.5);
+		params.insert("smooth", 0.0);
+
+		let node = SourceNode::new(SourceKind::Random, rate, &params, &[]);
+		let mut settings = node.settings.clone();
+		let dry = infos();
+
+		let mut start = |seed: f32| -> f32 {
+			let mut runtime =
+				SourceRuntime::from_settings(SourceKind::Random, false, settings.clone(), rate, 7);
+			settings.random_seed = seed;
+			runtime.update_settings(SourceKind::Random, false, settings.clone(), rate);
+			runtime.advance(0.0, &dry, rate, &[]);
+
+			runtime.value()
+		};
+
+		let first = start(1.0);
+		let second = start(2.0);
+
+		// Two numbers a button could write must start in different places: reading the
+		// high bits of the number alone put them all on the same value.
+		assert!((first - second).abs() > 1e-2, "{first} vs {second}");
+	}
+
+	#[test]
 	fn a_seed_names_the_walk() {
 		let rate = 48_000;
 		let mut params = BTreeMap::new();
@@ -719,21 +795,13 @@ mod source_tests {
 		// A written number is a new walk on the next sample, not a hold later: the
 		// button that writes it is meant to be heard when it is pressed.
 		settings.random_seed = 1234.0;
-		runtime.update_settings(SourceKind::Random, false, settings, rate);
+		runtime.update_settings(SourceKind::Random, false, settings.clone(), rate);
 
 		for _ in 0..500 {
 			runtime.advance(0.0, &dry, rate, &[]);
 		}
 
-		let expected = (1234_u32 >> 8) as f32 / 16_777_216.0 * 2.0 - 1.0;
-
 		assert!((runtime.value() - before).abs() > 1e-3, "nothing reseeded");
-		assert!(
-			(runtime.value() - expected).abs() < 1e-3,
-			"{} vs {}",
-			runtime.value(),
-			expected
-		);
 	}
 
 	#[test]
