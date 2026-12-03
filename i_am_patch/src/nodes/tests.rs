@@ -666,6 +666,59 @@ mod source_tests {
 	}
 
 	#[test]
+	fn a_timebase_says_which_clock_paces_the_walk() {
+		let rate = 48_000;
+		let mut params = BTreeMap::new();
+		params.insert("rate", 0.5);
+		params.insert("smooth", 0.0);
+		params.insert("free", 1.0);
+
+		let node = SourceNode::new(SourceKind::Random, rate, &params, &[]);
+		let settings = node.settings.clone();
+
+		let value = |timebase: f32, position: Option<f64>, clock: f64| -> f32 {
+			let mut local = settings.clone();
+			local.random_timebase = timebase as i32;
+
+			let mut runtime =
+				SourceRuntime::from_settings(SourceKind::Random, false, local, rate, 7);
+			let mut infos = infos();
+			infos.set_position_beats(position);
+			runtime.set_clock(clock);
+			runtime.advance(0.0, &infos, rate, &[]);
+
+			runtime.value()
+		};
+
+		// Auto follows the song when there is one: the position picks the walk, and the
+		// clock is not consulted.
+		assert!(
+			(value(0.0, Some(8.0), 100.0) - value(0.0, Some(12.0), 100.0)).abs() > 1e-3,
+			"auto ignored the song"
+		);
+		// With no position it falls to the clock.
+		assert!(
+			(value(0.0, None, 100.0) - value(0.0, None, 104.0)).abs() > 1e-3,
+			"auto ignored the clock"
+		);
+		// Clock ignores a position that is there.
+		assert!(
+			(value(2.0, Some(8.0), 100.0) - value(2.0, Some(8.0), 104.0)).abs() > 1e-3,
+			"clock followed the song"
+		);
+		// Song with no position is the per-note stream: the clock cannot move it.
+		assert!(
+			(value(1.0, None, 100.0) - value(1.0, None, 104.0)).abs() < 1e-6,
+			"song used the clock"
+		);
+
+		// The card's select writes it like any other parameter.
+		let mut node = SourceNode::new(SourceKind::Random, rate, &params, &[]);
+		node.set_param("timebase", 2.0);
+		assert_eq!(node.settings.random_timebase, 2);
+	}
+
+	#[test]
 	fn a_free_random_without_a_transport_is_paced_by_the_clock() {
 		let rate = 48_000;
 		let mut params = BTreeMap::new();

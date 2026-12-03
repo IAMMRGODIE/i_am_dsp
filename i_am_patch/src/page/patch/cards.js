@@ -123,7 +123,7 @@
     table: ["shape", "sync"],
     // Free is a header dot: a slow walk that a note must not restart is a property
     // of the source, not a knob you sweep.
-    random: ["sync", "free"],
+    random: ["sync", "free", "timebase"],
     midi: ["mode"],
   };
   // A control a node needs and a card should not draw: the random's number is

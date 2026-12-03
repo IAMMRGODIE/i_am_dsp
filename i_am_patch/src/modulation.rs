@@ -243,30 +243,47 @@ impl SourceRuntime {
 				// so a note that begins mid-song joins it where it already is. A voice is
 				// built from scratch on every note, which is why nothing kept inside one
 				// could have done this.
-				let placed = if self.settings.random_free {
-					infos
-						.position_beats
-						.map(|beats| {
+				// Which clock paces the walk: 0 = whatever the host gives us, 1 = the
+				// song only (no position means the per-note stream), 2 = the system clock
+				// even when a position is there.
+				let timebase = self.settings.random_timebase.clamp(0, 2);
+				let placed = if !self.settings.random_free {
+					None
+				} else {
+					let song = if timebase == 2 {
+						None
+					} else {
+						infos.position_beats.map(|beats| {
 							let period = if self.settings.random_sync {
 								self.settings.random_beats as f64
 							} else {
-								1.0 / frequency.max(1e-6) as f64
+								// A hold in seconds, against a position in beats: with a
+								// tempo the two convert, and without one a beat is a second.
+								let seconds = 1.0 / frequency.max(1e-6) as f64;
+
+								match infos.tempo {
+									Some(tempo) if tempo > 0.0 => seconds * tempo as f64 / 60.0,
+									_ => seconds,
+								}
 							};
 							let index = (beats / period.max(1e-9)).floor() as i64;
 
 							placed_random(self.seed, index)
 						})
-						.or_else(|| {
-							// No transport to follow: the system clock paces it instead, so a
-							// walk still runs under the session rather than restarting with
-							// every voice. That is the whole point of the switch.
-							let period = 1.0 / frequency.max(1e-6) as f64;
-							let index = (self.clock / period.max(1e-9)).floor() as i64;
+					};
 
-							Some(placed_random(self.seed, index))
-						})
-				} else {
-					None
+					song.or_else(|| {
+						if timebase == 1 {
+							// Song only, and this host reports none: the walk is the voice's
+							// own again, which is the one case the switch cannot escape.
+							return None;
+						}
+
+						let period = 1.0 / frequency.max(1e-6) as f64;
+						let index = (self.clock / period.max(1e-9)).floor() as i64;
+
+						Some(placed_random(self.seed, index))
+					})
 				};
 
 				if let Some(target) = placed {

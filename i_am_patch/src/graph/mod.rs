@@ -164,6 +164,8 @@ const SHAPES: &[&str] = &["Sine", "Triangle", "Saw", "Square"];
 const CONSTRUCTOR_SHAPES: &[&str] = &["Sine", "Triangle", "Saw", "Square", "Noise"];
 /// What the MIDI source follows.
 const MIDI_MODES: &[&str] = &["Note", "Velocity"];
+/// What paces a free random: the song when it has a position, or the system clock.
+const TIME_BASES: &[&str] = &["Auto", "Song", "Clock"];
 
 /// Whether a kind builds a table or an oscillator instead of running audio.
 ///
@@ -580,6 +582,10 @@ const BUILTINS: &[NodeDesc] = &[
 			// The walk's number. Zero keeps the one the node's id hashes to, so a
 			// patch written before this parameter sounds exactly as it did.
 			step_param("seed", 0.0, 0.0, 4095.0, 1.0),
+			// What paces that walk: Auto follows the song when there is one and the
+			// clock otherwise; Song and Clock say which, and Song without a position
+			// is the per-note stream.
+			choice_param("timebase", 0.0, 2.0, TIME_BASES),
 		],
 	},
 	NodeDesc {

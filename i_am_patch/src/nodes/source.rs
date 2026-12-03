@@ -266,6 +266,13 @@ impl BlockNode for SourceNode {
 						changed = true;
 					}
 				}
+				(SourceKind::Random, "timebase") => {
+					let next = (value.round() as i32).clamp(0, 2);
+					if settings.random_timebase != next {
+						settings.random_timebase = next;
+						changed = true;
+					}
+				}
 				(SourceKind::Table, "rate") => {
 					let next = value.clamp(0.01, 20.0);
 					if settings.table_rate != next {

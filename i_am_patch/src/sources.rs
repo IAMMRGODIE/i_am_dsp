@@ -63,6 +63,8 @@ pub struct SourceSettings {
 	pub random_free: bool,
 	/// The walk's number, from the `seed` parameter; zero keeps the id's own.
 	pub random_seed: f32,
+	/// What paces a free walk: 0 = Auto, 1 = the song, 2 = the system clock.
+	pub random_timebase: i32,
 	/// Whether the table is bypassed.
 	pub table_bypass: bool,
 	/// Pitch clarity gate, 0..1.
@@ -108,6 +110,7 @@ impl Default for SourceSettings {
 			random_bypass: false,
 			random_free: false,
 			random_seed: 0.0,
+			random_timebase: 0,
 			table_bypass: false,
 			pitch_clarity: 0.5,
 			pitch_glide: 40.0,
