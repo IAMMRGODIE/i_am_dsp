@@ -298,6 +298,20 @@ impl Poly {
 	}
 
 	/// Where a MIDI source's input sits, for its card's mapping point.
+	pub fn map_input(&self, id: NodeId) -> Option<f32> {
+		self.outer
+			.step_of(id)
+			.and_then(|step| self.outer.map_input(step))
+			.or_else(|| {
+				self.voices.iter().rev().find_map(|voice| {
+					voice
+						.engine
+						.step_of(id)
+						.and_then(|step| voice.engine.map_input(step))
+				})
+			})
+	}
+
 	pub fn midi_position(&self, id: NodeId) -> Option<f32> {
 		self.outer
 			.step_of(id)

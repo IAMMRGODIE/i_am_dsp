@@ -516,6 +516,11 @@ impl Engine {
 		self.nodes.get(step).and_then(|node| node.phase())
 	}
 
+	/// The control value a map node is reading, for the mark on its curve.
+	pub fn map_input(&self, step: usize) -> Option<f32> {
+		self.nodes.get(step).and_then(|node| node.map_input())
+	}
+
 	/// Where a MIDI source's input sits, for its card's mapping point.
 	pub fn midi_position(&self, step: usize) -> Option<f32> {
 		self.nodes.get(step).and_then(|node| node.midi_position())

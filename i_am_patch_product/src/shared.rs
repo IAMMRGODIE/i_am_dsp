@@ -33,7 +33,9 @@ pub struct PatcherShared {
 	/// The phase each watched source is at, for the card's playhead.
 	pub phases: Mutex<Vec<(u32, f32)>>,
 	/// Where each watched MIDI source's input sits, for its mapping point.
-	pub midi_inputs: Mutex<Vec<(u32, f32)>>,
+	/// The value each watched source is reading: a MIDI note or velocity, or a
+	/// map's control input. One ring per node, published every block.
+	pub source_inputs: Mutex<Vec<(u32, f32)>>,
 	/// What each modulated node's parameters are at, published every block: a
 	/// card draws the value the engine is running, not the base the page posted.
 	pub values: Mutex<NodeValues>,
@@ -227,7 +229,7 @@ impl PatcherShared {
 			tempo: Mutex::new(None),
 			taps: Mutex::new(Vec::new()),
 			phases: Mutex::new(Vec::new()),
-			midi_inputs: Mutex::new(Vec::new()),
+			source_inputs: Mutex::new(Vec::new()),
 			values: Mutex::new(Vec::new()),
 			error: Mutex::new(None),
 			scripts: Default::default(),
@@ -478,7 +480,7 @@ impl PatcherShared {
 			.lock()
 			.expect("the phase lock")
 			.retain(|(id, _)| *id != node);
-		self.midi_inputs
+		self.source_inputs
 			.lock()
 			.expect("the midi input lock")
 			.retain(|(id, _)| *id != node);
@@ -606,9 +608,9 @@ impl PatcherShared {
 	}
 
 	/// Records where a MIDI source's input sits.
-	pub fn set_midi_input(&self, node: u32, position: f32) {
+	pub fn set_source_input(&self, node: u32, position: f32) {
 		// The audio thread must not wait for the page, like a phase.
-		let Ok(mut inputs) = self.midi_inputs.try_lock() else {
+		let Ok(mut inputs) = self.source_inputs.try_lock() else {
 			return;
 		};
 
@@ -620,8 +622,8 @@ impl PatcherShared {
 	}
 
 	/// Where a MIDI source's input sits, if the page is watching it.
-	pub fn midi_input_for(&self, node: u32) -> Option<f32> {
-		self.midi_inputs
+	pub fn source_input_for(&self, node: u32) -> Option<f32> {
+		self.source_inputs
 			.lock()
 			.expect("the midi input lock")
 			.iter()
@@ -1076,8 +1078,20 @@ impl Body {
 						})
 					});
 
-				if let Some(position) = midi {
-					self.shared.set_midi_input(*node, position);
+				// A map's mark is its input, a MIDI source's is the note it is reading.
+				let input = self
+					.poly
+					.as_ref()
+					.and_then(|poly| poly.map_input(id))
+					.or_else(|| {
+						self.engine.as_ref().and_then(|engine| {
+							engine.step_of(id).and_then(|step| engine.map_input(step))
+						})
+					})
+					.or(midi);
+
+				if let Some(position) = input {
+					self.shared.set_source_input(*node, position);
 				}
 			}
 		}

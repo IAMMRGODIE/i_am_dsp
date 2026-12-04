@@ -1142,7 +1142,7 @@ pub fn route_as(
 					.filter(|node| {
 						matches!(
 							node.kind.id,
-							"lfo" | "envelope" | "random" | "table" | "pitch" | "midi"
+							"lfo" | "envelope" | "random" | "table" | "pitch" | "midi" | "map"
 						)
 					})
 					.map(|node| node.id.0)
@@ -1161,7 +1161,7 @@ pub fn route_as(
 					"blocks": blocks,
 					"block": block,
 					"phase": shared.phase_for(node),
-					"input": shared.midi_input_for(node),
+					"input": shared.source_input_for(node),
 				}));
 			}
 

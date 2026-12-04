@@ -469,6 +469,9 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   参数，改一下 generation 就变。**一个音符只起一个 voice**：`PatchContext` 用 `set_sample_offset` 把 `events()` 收窄到
   块的第一帧，否则音源会在一块的每一帧都看见同一个 note-on，一个音符叠 64 层。`Poly` 每个音符一份完整引擎（demo 上
   每 voice ≈ 276 KB、1.9% 单核），上限 `POLYPHONY`（8）；页面看的是最新那个 voice 的控制值，音频仍然相加。
+- **map 卡片画出「输入落在曲线哪里」**：`/scopes` 的 `input` 对 map 节点发的是它这一块读到的控制值（`BlockNode::map_input`，
+  从 `Poly::map_input` 取），输出取该节点 blocks 的最后一个值，所以卡片右上角是一个实时点 + `输入 · 输出` 的读数。
+  注意曲线定义域是 0..1：随机的 -1..1 送进来会被夹到 0（负半周丢失），这一点目前只被读数如实显示，还没有开关。
 - **谁算在 voice 组里**（`compile::voice_group`）：`voice:in` 到 `voice:out` 之间的音频路径，加上**调制源**（谁调制组内的参数）
   和**构造器**（表/振荡器，因为每个 voice 要自己那份），再加上**控制线的上游**——一个 map（或任何带 control 输入的节点）
   放进 voice 里时，喂它的那个源必须一起进来，否则 voice 的那份拷贝输入悬空、悄悄读 0，表现就是「map 在 voice 里不起作用」。

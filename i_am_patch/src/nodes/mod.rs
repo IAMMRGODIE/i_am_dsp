@@ -140,6 +140,12 @@ pub trait BlockNode: Send + Sync {
 		false
 	}
 
+	/// The control value this node is reading, when its picture shows where its
+	/// input sits on a curve.
+	fn map_input(&self) -> Option<f32> {
+		None
+	}
+
 	fn phase(&self) -> Option<f32> {
 		None
 	}
@@ -261,6 +267,7 @@ pub fn make_with(
 			Box::new(source)
 		}
 		"map" => Box::new(MapNode {
+			input: 0.0,
 			points: points.to_vec(),
 		}),
 		"envelope" => Box::new(SourceNode::new(SourceKind::Envelope, rate, params, &[])),

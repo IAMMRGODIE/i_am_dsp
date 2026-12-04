@@ -148,6 +148,51 @@
 
     if (entry.liveDots) entry.liveDots.textContent = "";
 
+    if (entry.kind.id === "map") {
+      // The curve is the whole node, so the live mark is where its input sits on
+      // it: the value arriving, and the value that leaves.
+      const input = typeof entry.input === "number" ? entry.input : null;
+      const value = typeof entry.lastValue === "number" ? entry.lastValue : 0;
+      const x = input === null ? null : 8 + Math.max(0, Math.min(1, input)) * 284;
+      const y = 60 - Math.max(0, Math.min(1, value)) * 52;
+
+      if (x !== null) {
+        layer.appendChild(rackNode("line", {
+          x1: x.toFixed(1), y1: 8, x2: x.toFixed(1), y2: 60,
+          stroke: "#8ac926", "stroke-opacity": ".22", "stroke-width": 1,
+          "stroke-dasharray": "3 4",
+        }));
+      }
+
+      layer.appendChild(rackNode("line", {
+        x1: 8, y1: y.toFixed(1), x2: 292, y2: y.toFixed(1),
+        stroke: "#8ac926", "stroke-opacity": ".38", "stroke-width": 1,
+        "stroke-dasharray": "3 4",
+      }));
+
+      if (x !== null) {
+        layer.appendChild(rackNode("circle", {
+          cx: x.toFixed(1), cy: y.toFixed(1), r: "3.2",
+          fill: "#8ac926", stroke: "#1a1a1a", "stroke-width": "1.4",
+        }));
+      }
+
+      if (entry.liveDots) entry.liveDots.textContent = "";
+
+      // The same readout a MIDI card gives: what comes in, what goes out.
+      if (entry.liveDots && input !== null) {
+        const label = document.createElement("div");
+        label.className = "hero-label";
+        label.style.left = "10px";
+        label.style.top = "auto";
+        label.style.bottom = "2px";
+        label.textContent = input.toFixed(2) + " · " + value.toFixed(2);
+        entry.liveDots.appendChild(label);
+      }
+
+      return;
+    }
+
     if (entry.kind.id === "midi") {
       // The mapping is note or velocity -> value: the live mark is the point
       // where the input the node is reading meets the value it sends. The

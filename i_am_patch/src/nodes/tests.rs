@@ -927,6 +927,38 @@ mod source_tests {
 	}
 
 	#[test]
+	fn a_map_says_which_input_it_is_reading() {
+		let rate = 48_000;
+		let mut node = super::super::source::MapNode {
+			points: vec![
+				crate::graph::Point {
+					time: 0.0,
+					value: 0.0,
+					bend: 0.0,
+				},
+				crate::graph::Point {
+					time: 1.0,
+					value: 1.0,
+					bend: 0.0,
+				},
+			],
+			input: 0.0,
+		};
+		let mut context = block(rate);
+		let inputs = [Buffer::Control(0.25)];
+		let mut outputs = [Buffer::Control(0.0)];
+
+		node.process(&mut context, &inputs, &mut outputs);
+
+		// The card draws a mark at (input, output): the node has to say both.
+		assert_eq!(node.map_input(), Some(0.25));
+		assert!(
+			matches!(outputs[0], Buffer::Control(value) if (value - 0.25).abs() < 1e-6),
+			"the curve is the identity here"
+		);
+	}
+
+	#[test]
 	fn a_free_random_asks_to_outlive_the_note() {
 		let rate = 48_000;
 		let mut params = BTreeMap::new();

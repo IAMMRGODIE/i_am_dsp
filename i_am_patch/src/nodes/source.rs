@@ -42,6 +42,8 @@ impl BlockNode for MacroNode {
 /// than a modulation - a modulation adds to a parameter, a map says how.
 pub(super) struct MapNode {
 	pub(super) points: Vec<crate::graph::Point>,
+	/// The control value the last block carried, for the card's picture.
+	pub(super) input: f32,
 }
 
 impl BlockNode for MapNode {
@@ -52,7 +54,13 @@ impl BlockNode for MapNode {
 			return;
 		};
 
+		self.input = *input;
+
 		*output = crate::graph::Point::curve(&self.points, *input);
+	}
+
+	fn map_input(&self) -> Option<f32> {
+		Some(self.input)
 	}
 }
 
