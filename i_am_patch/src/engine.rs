@@ -89,6 +89,8 @@ pub struct Engine {
 	delta: Vec<Vec<f32>>,
 	pure_control: Vec<bool>,
 	retrigger: Vec<usize>,
+	/// Whether each step's control input arrives bipolar, for the maps that fold it.
+	bipolar: Vec<bool>,
 	controls: Vec<Vec<f32>>,
 	base: Vec<BTreeMap<&'static str, f32>>,
 	points: Vec<Vec<crate::graph::Point>>,
@@ -172,6 +174,7 @@ impl Engine {
 			delta: Vec::new(),
 			pure_control: Vec::new(),
 			retrigger: Vec::new(),
+			bipolar: Vec::new(),
 			controls: Vec::new(),
 			base: Vec::new(),
 			points: Vec::new(),
@@ -237,6 +240,7 @@ impl Engine {
 		let mut base = std::mem::take(&mut self.base);
 		let mut points = std::mem::take(&mut self.points);
 		let mut velocity_points = std::mem::take(&mut self.velocity_points);
+		let mut bipolar = std::mem::take(&mut self.bipolar);
 
 		kinds.clear();
 		descs.clear();
@@ -245,6 +249,7 @@ impl Engine {
 		base.clear();
 		points.clear();
 		velocity_points.clear();
+		bipolar.clear();
 		edges.clear();
 		edges.resize_with(order_len, Vec::new);
 		lines.clear();
@@ -275,6 +280,32 @@ impl Engine {
 				)
 				.ok_or_else(|| EngineError::UnknownKind(kind.id.to_string()))?,
 			);
+
+			// A map's curve is drawn over 0..1, so a source that swings around
+			// zero has to be folded first: the same rule a from-base modulation
+			// uses, decided once here because it is a property of the wiring.
+			let folded = if kind.id == "map" {
+				graph
+					.edges
+					.iter()
+					.find(|edge| edge.to.0 == *id && edge.to.1 == 0)
+					.and_then(|edge| graph.get(edge.from.0))
+					.map(|source| {
+						!matches!(
+							source.kind.id,
+							"envelope" | "env:note" | "pitch" | "midi" | "map" | "macro"
+						)
+					})
+					.unwrap_or(false)
+			} else {
+				false
+			};
+
+			nodes
+				.last_mut()
+				.expect("the node just pushed")
+				.set_bipolar_input(folded);
+			bipolar.push(folded);
 
 			let mut node_outputs = std::mem::take(&mut outputs[step]);
 			node_outputs.clear();
@@ -311,6 +342,8 @@ impl Engine {
 				output_step = Some(step);
 			}
 		}
+
+		self.bipolar = bipolar;
 
 		// A constructor node hands its table or oscillator to the consumer. The
 		// envelope builds the running oscillator once, from every wire into its
@@ -700,6 +733,7 @@ impl Engine {
 					&self.slots,
 				) {
 					self.nodes[step] = node;
+					self.nodes[step].set_bipolar_input(self.bipolar[step]);
 					// A fresh node starts at its defaults: every parameter has to
 					// be written into it again.
 					self.applied[step].fill(f32::NAN);
@@ -801,9 +835,12 @@ impl Engine {
 						// The envelope, the note envelope, the pitch tracker and the
 						// MIDI source already sit in 0..1; the LFO, random and table
 						// are the ones that swing around zero.
+						// These already sit in 0..1. A map's output and a macro's value
+						// do too, which matters most in the default from-base mode: folding
+						// them again would use half their range and start at the middle.
 						let unipolar = matches!(
 							self.kinds[link.source],
-							"envelope" | "env:note" | "pitch" | "midi"
+							"envelope" | "env:note" | "pitch" | "midi" | "map" | "macro"
 						);
 						let unit = |value: f32| match link.mode {
 							ModulationMode::Centered => value,

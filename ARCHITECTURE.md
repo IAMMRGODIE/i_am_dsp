@@ -471,7 +471,10 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   每 voice ≈ 276 KB、1.9% 单核），上限 `POLYPHONY`（8）；页面看的是最新那个 voice 的控制值，音频仍然相加。
 - **map 卡片画出「输入落在曲线哪里」**：`/scopes` 的 `input` 对 map 节点发的是它这一块读到的控制值（`BlockNode::map_input`，
   从 `Poly::map_input` 取），输出取该节点 blocks 的最后一个值，所以卡片右上角是一个实时点 + `输入 · 输出` 的读数。
-  注意曲线定义域是 0..1：随机的 -1..1 送进来会被夹到 0（负半周丢失），这一点目前只被读数如实显示，还没有开关。
+  曲线定义域是 0..1，而 LFO/随机/表摆幅在 ±1：**编译时**看这条控制线的上游 kind 决定要不要先折进 0..1
+  （`!matches!(源kind, "envelope"|"env:note"|"pitch"|"midi"|"map"|"macro")`，和 from-base 调制同一条名单），
+  结果作为 `MapNode::set_bipolar_input` 装进节点，所以负半周不再被夹掉、卡片上的点也落在引擎真正读的位置。
+  顺带把 `map` 和 `macro` 补进 from-base 的单极名单：它们输出 0..1，之前被当成双极折了一次，等于只用了一半范围。
 - **谁算在 voice 组里**（`compile::voice_group`）：`voice:in` 到 `voice:out` 之间的音频路径，加上**调制源**（谁调制组内的参数）
   和**构造器**（表/振荡器，因为每个 voice 要自己那份），再加上**控制线的上游**——一个 map（或任何带 control 输入的节点）
   放进 voice 里时，喂它的那个源必须一起进来，否则 voice 的那份拷贝输入悬空、悄悄读 0，表现就是「map 在 voice 里不起作用」。

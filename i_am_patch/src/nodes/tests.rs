@@ -927,6 +927,52 @@ mod source_tests {
 	}
 
 	#[test]
+	fn a_bipolar_input_is_folded_into_the_curve() {
+		let rate = 48_000;
+		let build = || super::super::source::MapNode {
+			points: vec![
+				crate::graph::Point {
+					time: 0.0,
+					value: 0.0,
+					bend: 0.0,
+				},
+				crate::graph::Point {
+					time: 1.0,
+					value: 1.0,
+					bend: 0.0,
+				},
+			],
+			input: 0.0,
+			bipolar: false,
+		};
+		let run = |node: &mut super::super::source::MapNode, value: f32| -> f32 {
+			let mut context = block(rate);
+			let inputs = [Buffer::Control(value)];
+			let mut outputs = [Buffer::Control(0.0)];
+
+			node.process(&mut context, &inputs, &mut outputs);
+
+			match outputs[0] {
+				Buffer::Control(out) => out,
+				_ => panic!("a map writes a control"),
+			}
+		};
+
+		// Inside 0..1 the curve is read as it is; a source that swings around zero
+		// is folded first so its negative half is not clipped away.
+		let mut flat = build();
+		assert!((run(&mut flat, 0.25) - 0.25).abs() < 1e-6);
+
+		let mut folded = build();
+		folded.set_bipolar_input(true);
+		assert!(
+			(run(&mut folded, 0.0) - 0.5).abs() < 1e-6,
+			"zero lands mid curve"
+		);
+		assert!((run(&mut folded, -1.0) - 0.0).abs() < 1e-6);
+	}
+
+	#[test]
 	fn a_map_says_which_input_it_is_reading() {
 		let rate = 48_000;
 		let mut node = super::super::source::MapNode {
@@ -943,6 +989,7 @@ mod source_tests {
 				},
 			],
 			input: 0.0,
+			bipolar: false,
 		};
 		let mut context = block(rate);
 		let inputs = [Buffer::Control(0.25)];

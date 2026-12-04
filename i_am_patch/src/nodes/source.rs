@@ -44,6 +44,8 @@ pub(super) struct MapNode {
 	pub(super) points: Vec<crate::graph::Point>,
 	/// The control value the last block carried, for the card's picture.
 	pub(super) input: f32,
+	/// Whether that value swings around zero and has to be folded to 0..1 first.
+	pub(super) bipolar: bool,
 }
 
 impl BlockNode for MapNode {
@@ -56,7 +58,20 @@ impl BlockNode for MapNode {
 
 		self.input = *input;
 
-		*output = crate::graph::Point::curve(&self.points, *input);
+		// The curve lives in 0..1; a source that swings around zero is folded
+		// first, so its whole range reaches the mapping instead of its positive
+		// half.
+		let along = if self.bipolar {
+			(*input + 1.0) * 0.5
+		} else {
+			*input
+		};
+
+		*output = crate::graph::Point::curve(&self.points, along);
+	}
+
+	fn set_bipolar_input(&mut self, bipolar: bool) {
+		self.bipolar = bipolar;
 	}
 
 	fn map_input(&self) -> Option<f32> {

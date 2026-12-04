@@ -883,6 +883,66 @@ fn a_modulation_mode_moves_where_the_swing_starts() {
 /// A note rebuilds the voice group so a pluck sounds like one, which is also why a
 /// slow random would start over with every note. The free switch is what lets a
 /// wander run under the whole session instead.
+/// A map's curve is drawn over 0..1, so a source that swings around zero is folded
+/// into that range before the curve reads it -- and a source that already sits in
+/// 0..1 is not. Without the fold a bipolar source would only reach half the curve.
+#[test]
+fn a_map_folds_a_bipolar_source_into_its_curve() {
+	// A cutoff, because it has room above and below: a gain pinned at its top would
+	// hide a modulation that is working.
+	let read = |source: Option<&str>| -> f32 {
+		let mut graph = Graph::new();
+		let input = graph.add_node("input:audio", (0.0, 0.0)).expect("in");
+		let filter = graph.add_node("mod:filter", (200.0, 0.0)).expect("filter");
+		let out = graph.add_node("out:audio", (400.0, 0.0)).expect("out");
+
+		graph.connect((input, 0), (filter, 0));
+		graph.connect((filter, 0), (out, 0));
+
+		if let Some(kind) = source {
+			let source = graph.add_node(kind, (100.0, 100.0)).expect("source");
+			let map = graph.add_node("map", (150.0, 100.0)).expect("map");
+
+			graph.connect((source, 0), (map, 0));
+			graph.modulate((map, 0), (filter, "cutoff"), 0.5);
+		}
+
+		let mut engine = Engine::new(&graph, 48_000).expect("the graph builds");
+		let host = vec![[0.0f32; 2]; BLOCK];
+		let mut block = vec![[0.0f32; 2]; BLOCK];
+
+		// Two blocks: a modulation reads the value its source published last block,
+		// so the first one only primes it.
+		for _ in 0..2 {
+			engine.process(&host, &[], &mut block);
+		}
+
+		let mut values = Vec::new();
+		engine.values_into(filter, &mut values);
+
+		values
+			.iter()
+			.find(|(name, _)| *name == "cutoff")
+			.map(|(_, value)| *value)
+			.unwrap_or(f32::NAN)
+	};
+
+	// The LFO starts at zero, which a folded map reads as the middle of its curve;
+	// an envelope sits at zero in its own 0..1 and is not folded at all.
+	let base = read(None);
+	let folded = read(Some("lfo"));
+	let flat = read(Some("envelope"));
+
+	assert!(
+		folded > base * 1.1,
+		"the LFO was not folded: {folded} vs {base}"
+	);
+	assert!(
+		(flat - base).abs() < 1e-3,
+		"the envelope was folded: {flat} vs {base}"
+	);
+}
+
 #[test]
 fn a_free_random_keeps_its_stream_through_a_note() {
 	let cutoff_after = |free: f32, note: bool, preroll: usize| -> f32 {

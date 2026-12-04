@@ -140,6 +140,13 @@ pub trait BlockNode: Send + Sync {
 		false
 	}
 
+	/// Whether this node's control input arrives folded into 0..1.
+	///
+	/// A map's curve is drawn over 0..1 while the LFO, the random and the table
+	/// swing around zero, so the builder tells the node which way its input was
+	/// wired -- the same folding a from-base modulation uses.
+	fn set_bipolar_input(&mut self, _bipolar: bool) {}
+
 	/// The control value this node is reading, when its picture shows where its
 	/// input sits on a curve.
 	fn map_input(&self) -> Option<f32> {
@@ -268,6 +275,7 @@ pub fn make_with(
 		}
 		"map" => Box::new(MapNode {
 			input: 0.0,
+			bipolar: false,
 			points: points.to_vec(),
 		}),
 		"envelope" => Box::new(SourceNode::new(SourceKind::Envelope, rate, params, &[])),

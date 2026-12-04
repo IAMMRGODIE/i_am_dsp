@@ -153,7 +153,12 @@
       // it: the value arriving, and the value that leaves.
       const input = typeof entry.input === "number" ? entry.input : null;
       const value = typeof entry.lastValue === "number" ? entry.lastValue : 0;
-      const x = input === null ? null : 8 + Math.max(0, Math.min(1, input)) * 284;
+      // A bipolar source swings around zero and the engine folds it into the curve's
+      // 0..1 first; the mark has to land where the engine is reading.
+      const upstream = (patch.edges || []).find((edge) => edge.to[0] === entry.node.id);
+      const folded = upstream ? !isUnipolarSource(upstream.from[0]) : false;
+      const along = input === null ? null : folded ? (input + 1) / 2 : input;
+      const x = along === null ? null : 8 + Math.max(0, Math.min(1, along)) * 284;
       const y = 60 - Math.max(0, Math.min(1, value)) * 52;
 
       if (x !== null) {

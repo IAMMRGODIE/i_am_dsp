@@ -321,7 +321,9 @@
   /// The sources whose own value never goes below zero. The engine folds a
   /// centered modulation from one of these into 0..1, so it only ever pushes a
   /// parameter up; the ring has to draw the same span the sound moves in.
-  const UNIPOLAR_SOURCES = ["envelope", "pitch", "midi"];
+  // These already sit in 0..1; a map's output and a macro's value do too, which
+  // the engine has to agree about or a from-base modulation would start mid-way.
+  const UNIPOLAR_SOURCES = ["envelope", "env:note", "pitch", "midi", "map", "macro"];
 
   function isUnipolarSource(id) {
     const source = nodeOf(id);
