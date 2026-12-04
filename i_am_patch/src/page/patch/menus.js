@@ -215,8 +215,21 @@
   // interrupted by a second voice boundary.
   const STRUCTURAL_KINDS = ["voice:in", "voice:out"];
 
-  /// What a wire carries, or null when its two ends do not even agree.
-  function wireSignal(index) {
+  /// A table and an oscillator are joined without a node in between: the engine
+  /// adapts one to the other. The page has to agree, or a wire the graph accepts
+  /// offers nothing to insert -- which is what a table feeding an oscillator
+  /// looked like.
+  function isTableKind(kind) {
+    return kind === "wavetable" || kind === "osc";
+  }
+
+  /// Whether two port kinds can be joined, by the compiler's own rule.
+  function compatible(from, to) {
+    return from === to || (isTableKind(from) && isTableKind(to));
+  }
+
+  /// The two port kinds a wire joins, or null when they do not agree.
+  function wireEnds(index) {
     const edge = patch.edges[index];
     const from = edge && nodeOf(edge.from[0]);
     const to = edge && nodeOf(edge.to[0]);
@@ -226,26 +239,28 @@
     const out = kindOf(from.kind).outputs[edge.from[1]];
     const into = kindOf(to.kind).inputs[edge.to[1]];
 
-    return out && into && out.kind === into.kind ? out.kind : null;
+    return out && into && compatible(out.kind, into.kind)
+      ? { from: out.kind, to: into.kind }
+      : null;
   }
 
-  /// Whether a node can sit in the middle of a wire carrying that signal.
+  /// Whether a node can sit in the middle of a wire carrying those ends.
   ///
-  /// Read off the catalog's ports -- one input and one output of the same kind --
-  /// instead of naming a category: a MIDI or a control wire now offers what can
-  /// actually carry it, where this used to know only about audio effects.
-  function carries(kind, signal) {
+  /// Read off the catalog's ports -- one input and one output, each able to join
+  /// its end -- instead of naming a category: a control or a table wire offers
+  /// what can actually carry it, where this used to know only about audio.
+  function carries(kind, ends) {
     return kind.inputs.length === 1 &&
       kind.outputs.length === 1 &&
-      kind.inputs[0].kind === signal &&
-      kind.outputs[0].kind === signal &&
+      compatible(ends.from, kind.inputs[0].kind) &&
+      compatible(kind.outputs[0].kind, ends.to) &&
       !STRUCTURAL_KINDS.includes(kind.id);
   }
 
   /// Right-clicking a wire offers to cut it, or to put a node in the middle.
   function openWireMenu(index, clientX, clientY) {
-    const signal = wireSignal(index);
-    const candidates = signal ? catalog.filter((kind) => carries(kind, signal)) : [];
+    const ends = wireEnds(index);
+    const candidates = ends ? catalog.filter((kind) => carries(kind, ends)) : [];
 
     menu.innerHTML = "";
 
@@ -257,7 +272,7 @@
           clientX,
           clientY,
           (kind) => insertInto(index, kind),
-          (kind) => carries(kind, signal),
+          (kind) => carries(kind, ends),
         );
       }));
     }
