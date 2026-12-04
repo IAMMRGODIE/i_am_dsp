@@ -337,6 +337,144 @@
     }));
   }
 
+  /// The identity a mapping card starts from: the input, unchanged.
+  var IDENTITY_MAPPING = [
+    { time: 0, value: 0, bend: 0 },
+    { time: 1, value: 1, bend: 0 }
+  ];
+
+  /// A mapping card's picture: the input along the bottom, the control it sends up
+  /// the side, and the curve that joins them.
+  ///
+  /// One drawing serves a MIDI source (a note in) and a map node (any control in):
+  /// the caller passes the points and two colours. The points and the bend handles
+  /// are HTML pips -- the hero stretches its viewBox, so a circle drawn in here
+  /// comes out an ellipse.
+  function drawMapping(svg, data, dots) {
+    data = data || {};
+
+    var points = data.points || [];
+    var ink = data.color || "#8ac926";
+    var halo = data.halo || "#d6efb0";
+    var curve = points.length >= 2 ? points : IDENTITY_MAPPING;
+
+    svg.textContent = "";
+    if (dots) dots.textContent = "";
+
+    svg.appendChild(node("line", {
+      x1: 8, y1: 60, x2: 292, y2: 60,
+      stroke: "#333", "stroke-width": 1, "stroke-dasharray": "2 4"
+    }));
+    svg.appendChild(node("line", {
+      x1: 8, y1: 8, x2: 8, y2: 60,
+      stroke: "#333", "stroke-width": 1, "stroke-dasharray": "2 4"
+    }));
+
+    // The segment bends toward its end value, so the picture and the engine read
+    // the same curve; the sampler puts points where the bend needs them instead
+    // of a fixed number per segment, which showed as corners.
+    svg.appendChild(node("path", {
+      d: curvePath(curve, { left: 8, width: 284, base: 60, height: 52 }),
+      fill: "none",
+      stroke: ink,
+      "stroke-width": 2,
+      "stroke-linecap": "round",
+      "vector-effect": "non-scaling-stroke"
+    }));
+
+    if (!dots) return;
+
+    curve.forEach(function (point) {
+      var dot = document.createElement("div");
+      dot.className = "hero-pip";
+      dot.style.left = ((8 + point.time * 284) / 3).toFixed(2) + "%";
+      dot.style.top = ((60 - point.value * 52) / 0.7).toFixed(2) + "%";
+      dot.style.width = "7px";
+      dot.style.height = "7px";
+      dot.style.background = halo;
+      dot.style.border = "1.4px solid " + ink;
+      dots.appendChild(dot);
+    });
+
+    // A hollow dot at each segment's middle is the bend handle; editLfo's bendAt
+    // finds it at the same place.
+    for (var index = 0; index < curve.length - 1; index++) {
+      var from = curve[index];
+      var to = curve[index + 1];
+      var time = (from.time + to.time) / 2;
+      var value = from.value + (to.value - from.value) * bend(0.5, from.bend || 0);
+      var handle = document.createElement("div");
+
+      handle.className = "hero-pip";
+      handle.style.left = ((8 + time * 284) / 3).toFixed(2) + "%";
+      handle.style.top = ((60 - value * 52) / 0.7).toFixed(2) + "%";
+      handle.style.width = "5px";
+      handle.style.height = "5px";
+      handle.style.background = "transparent";
+      handle.style.border = "1.2px solid " + ink;
+      dots.appendChild(handle);
+    }
+  }
+
+  /// The live mark on a mapping: where the input the node is reading sits on the
+  /// curve, and the value it sends.
+  ///
+  /// `unit` is already 0..1 along the curve -- a caller that folds a bipolar
+  /// source has done that -- and `label` is the readout. Both may be missing
+  /// while nothing is playing, and then only the level line is drawn.
+  function drawMappingLive(svg, dots, options) {
+    options = options || {};
+
+    var color = options.color || "#8ac926";
+    var value = Math.max(0, Math.min(1, options.value || 0));
+    var y = 60 - value * 52;
+    var unit = typeof options.unit === "number"
+      ? Math.max(0, Math.min(1, options.unit))
+      : null;
+    var x = unit === null ? null : 8 + unit * 284;
+
+    svg.textContent = "";
+    if (dots) dots.textContent = "";
+
+    if (x !== null) {
+      svg.appendChild(node("line", {
+        x1: x.toFixed(1), y1: 8, x2: x.toFixed(1), y2: 60,
+        stroke: color, "stroke-opacity": ".22", "stroke-width": 1,
+        "stroke-dasharray": "3 4"
+      }));
+    }
+
+    svg.appendChild(node("line", {
+      x1: 8, y1: y.toFixed(1), x2: 292, y2: y.toFixed(1),
+      stroke: color, "stroke-opacity": ".38", "stroke-width": 1,
+      "stroke-dasharray": "3 4"
+    }));
+
+    if (dots && x !== null) {
+      var dot = document.createElement("div");
+      dot.className = "hero-pip";
+      dot.style.left = (x / 3).toFixed(2) + "%";
+      dot.style.top = (y / 0.7).toFixed(2) + "%";
+      dot.style.width = "7px";
+      dot.style.height = "7px";
+      // The mapping's own points are light handles with a ring; the live point is
+      // solid so the two do not read as the same mark.
+      dot.style.background = color;
+      dot.style.border = "1.4px solid #1a1a1a";
+      dots.appendChild(dot);
+    }
+
+    if (dots && options.label) {
+      var label = document.createElement("div");
+      label.className = "hero-label";
+      label.style.left = "10px";
+      label.style.top = "auto";
+      label.style.bottom = "2px";
+      label.textContent = options.label;
+      dots.appendChild(label);
+    }
+  }
+
   // The live overlay: a playhead for the LFO and the table, a trace for the
   // others. clear defaults to true; pass false to draw over a static preview.
   function drawLive(svg, kind, live, id, clear, dots) {
@@ -625,6 +763,8 @@
     curvePath: curvePath,
     adaptiveLine: adaptiveLine,
     drawPreview: drawPreview,
+    drawMapping: drawMapping,
+    drawMappingLive: drawMappingLive,
     editLfo: editLfo,
     curveEditor: attachCurveEditor,
     drawLive: drawLive

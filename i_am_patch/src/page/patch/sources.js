@@ -41,16 +41,6 @@
     { time: 1, value: 1, bend: 0 },
   ];
 
-  function rackNode(name, attrs) {
-    const node = document.createElementNS(NS, name);
-
-    for (const [key, value] of Object.entries(attrs || {})) {
-      node.setAttribute(key, String(value));
-    }
-
-    return node;
-  }
-
   
 
   function drawSourceStatic(svg, node, kind, dots, values, points) {
@@ -70,67 +60,13 @@
         morph: params.morph ?? 0,
       }, dots);
     } else if (kind === "midi" || kind === "map") {
-      // A mapping, not a value: an input goes in on the x axis and the control
-      // value comes out on the y. A MIDI source maps a note; a map node maps
-      // whatever control reaches its input port.
-      if (dots) dots.textContent = "";
-      const ink = kind === "map" ? "#8ac926" : "#ff6f91";
-      const halo = kind === "map" ? "#d6efb0" : "#ffe1ea";
-      svg.appendChild(rackNode("line", { x1: 8, y1: 60, x2: 292, y2: 60, stroke: "#333", "stroke-width": 1, "stroke-dasharray": "2 4" }));
-      svg.appendChild(rackNode("line", { x1: 8, y1: 8, x2: 8, y2: 60, stroke: "#333", "stroke-width": 1, "stroke-dasharray": "2 4" }));
-
-      const curve = points && points.length >= 2 ? points : MIDI_MAPPING;
-      const bend = IAmCard.sources.bend;
-      // The segment bends toward its end value, so the picture and the engine
-      // read the same curve; the sampler puts points where the bend needs them
-      // instead of fourteen per segment, which showed as corners.
-      const d = IAmCard.sources.curvePath(curve, { left: 8, width: 284, base: 60, height: 52 });
-
-      svg.appendChild(rackNode("path", {
-        d,
-        fill: "none",
-        stroke: ink,
-        "stroke-width": 2,
-        "stroke-linecap": "round",
-        "vector-effect": "non-scaling-stroke",
-      }));
-
-      // The points are handles: they live in the HTML layer so the card's
-      // aspect cannot squash them, the way the LFO's own points do.
-      for (const point of curve) {
-        if (!dots) break;
-
-        const dot = document.createElement("div");
-        dot.className = "hero-pip";
-        dot.style.left = ((8 + point.time * 284) / 3).toFixed(2) + "%";
-        dot.style.top = ((60 - point.value * 52) / 0.7).toFixed(2) + "%";
-        dot.style.width = "7px";
-        dot.style.height = "7px";
-        dot.style.background = halo;
-        dot.style.border = "1.4px solid " + ink;
-        dots.appendChild(dot);
-      }
-
-      // A hollow dot at each segment's middle is the bend handle; editLfo's
-      // bendAt finds it at the same place.
-      for (let index = 0; index < curve.length - 1; index++) {
-        if (!dots) break;
-
-        const from = curve[index];
-        const to = curve[index + 1];
-        const time = (from.time + to.time) / 2;
-        const value = from.value + (to.value - from.value) * bend(0.5, from.bend || 0);
-        const handle = document.createElement("div");
-
-        handle.className = "hero-pip";
-        handle.style.left = ((8 + time * 284) / 3).toFixed(2) + "%";
-        handle.style.top = ((60 - value * 52) / 0.7).toFixed(2) + "%";
-        handle.style.width = "5px";
-        handle.style.height = "5px";
-        handle.style.background = "transparent";
-        handle.style.border = "1.2px solid " + ink;
-        dots.appendChild(handle);
-      }
+      // One picture for both mapping cards: a MIDI source maps a note, a map node
+      // maps whatever control reaches its input.
+      IAmCard.sources.drawMapping(svg, {
+        points,
+        color: kind === "map" ? "#8ac926" : "#ff6f91",
+        halo: kind === "map" ? "#d6efb0" : "#ffe1ea",
+      }, dots);
     } else {
       IAmCard.sources.drawPreview(svg, kind, {}, dots);
     }
@@ -148,114 +84,45 @@
 
     if (entry.liveDots) entry.liveDots.textContent = "";
 
-    if (entry.kind.id === "map") {
-      // The curve is the whole node, so the live mark is where its input sits on
-      // it: the value arriving, and the value that leaves.
+    if (entry.kind.id === "midi" || entry.kind.id === "map") {
+      // One drawing for both mapping cards: a MIDI source maps a note, a map node
+      // whatever control reaches its input. The library places the mark, the
+      // crosshair and the readout; the two kinds only differ in what the numbers
+      // mean.
+      const kind = entry.kind.id;
       const input = typeof entry.input === "number" ? entry.input : null;
       const value = typeof entry.lastValue === "number" ? entry.lastValue : 0;
-      // A bipolar source swings around zero and the engine folds it into the curve's
-      // 0..1 first; the mark has to land where the engine is reading.
-      const upstream = (patch.edges || []).find((edge) => edge.to[0] === entry.node.id);
+
+      // A bipolar source swings around zero, and the engine folds it into the
+      // curve's 0..1 before the curve reads it; the mark has to land where the
+      // engine is reading.
+      const upstream = kind === "map" && patch.edges
+        ? patch.edges.find((edge) => edge.to[0] === entry.node.id)
+        : null;
       const folded = upstream ? !isUnipolarSource(upstream.from[0]) : false;
-      const along = input === null ? null : folded ? (input + 1) / 2 : input;
-      const x = along === null ? null : 8 + Math.max(0, Math.min(1, along)) * 284;
-      const y = 60 - Math.max(0, Math.min(1, value)) * 52;
+      const unit = input === null
+        ? null
+        : kind === "midi"
+          ? input
+          : folded
+            ? (input + 1) / 2
+            : input;
+      const label = input === null || typeof entry.lastValue !== "number"
+        ? ""
+        : kind === "midi"
+          ? Math.round(input * 127) + " · " + value.toFixed(2)
+          : input.toFixed(2) + " · " + value.toFixed(2);
 
-      if (x !== null) {
-        layer.appendChild(rackNode("line", {
-          x1: x.toFixed(1), y1: 8, x2: x.toFixed(1), y2: 60,
-          stroke: "#8ac926", "stroke-opacity": ".22", "stroke-width": 1,
-          "stroke-dasharray": "3 4",
-        }));
-      }
-
-      layer.appendChild(rackNode("line", {
-        x1: 8, y1: y.toFixed(1), x2: 292, y2: y.toFixed(1),
-        stroke: "#8ac926", "stroke-opacity": ".38", "stroke-width": 1,
-        "stroke-dasharray": "3 4",
-      }));
-
-      if (entry.liveDots) entry.liveDots.textContent = "";
-
-      // The dot is an HTML pip, not a <circle>: the hero stretches its viewBox, so
-      // a circle drawn in there comes out an ellipse. A pip is placed in percent
-      // and keeps its shape.
-      if (entry.liveDots && x !== null) {
-        const dot = document.createElement("div");
-        dot.className = "hero-pip";
-        dot.style.left = (x / 3).toFixed(2) + "%";
-        dot.style.top = (y / 0.7).toFixed(2) + "%";
-        dot.style.width = "7px";
-        dot.style.height = "7px";
-        dot.style.background = "#8ac926";
-        dot.style.border = "1.4px solid #1a1a1a";
-        entry.liveDots.appendChild(dot);
-      }
-
-      // The same readout a MIDI card gives: what comes in, what goes out.
-      if (entry.liveDots && input !== null) {
-        const label = document.createElement("div");
-        label.className = "hero-label";
-        label.style.left = "10px";
-        label.style.top = "auto";
-        label.style.bottom = "2px";
-        label.textContent = input.toFixed(2) + " · " + value.toFixed(2);
-        entry.liveDots.appendChild(label);
-      }
+      IAmCard.sources.drawMappingLive(layer, entry.liveDots, {
+        unit,
+        value,
+        color: kind === "map" ? "#8ac926" : "#ff6f91",
+        label,
+      });
 
       return;
     }
 
-    if (entry.kind.id === "midi") {
-      // The mapping is note or velocity -> value: the live mark is the point
-      // where the input the node is reading meets the value it sends. The
-      // crosshair ties that point back to both axes.
-      const value = typeof entry.lastValue === "number" ? entry.lastValue : 0;
-      const y = 60 - value * 52;
-      const input = typeof entry.input === "number" ? entry.input : null;
-      const x = input === null ? null : 8 + input * 284;
-
-      if (x !== null) {
-        layer.appendChild(rackNode("line", { x1: x.toFixed(1), y1: 8, x2: x.toFixed(1), y2: 60, stroke: "#ff6f91", "stroke-opacity": ".22", "stroke-width": 1, "stroke-dasharray": "3 4" }));
-      }
-
-      layer.appendChild(rackNode("line", { x1: 8, y1: y.toFixed(1), x2: 292, y2: y.toFixed(1), stroke: "#ff6f91", "stroke-opacity": ".38", "stroke-width": 1, "stroke-dasharray": "3 4" }));
-
-      if (entry.liveDots) {
-        const dot = document.createElement("div");
-        dot.className = "hero-pip";
-        dot.style.left = ((x === null ? 292 : x) / 3).toFixed(2) + "%";
-        dot.style.top = (y / 0.7).toFixed(2) + "%";
-        dot.style.width = "7px";
-        dot.style.height = "7px";
-        // The mapping's own points are light handles with a pink ring; the
-        // live point is solid so the two do not read as the same mark.
-        dot.style.background = "#ff6f91";
-        dot.style.border = "1.4px solid #1a1a1a";
-        entry.liveDots.appendChild(dot);
-
-        // The level line is a bare height; the number makes it a value, as the
-        // other source cards' live label does.
-        if (typeof entry.lastValue === "number") {
-          const label = document.createElement("div");
-          label.className = "hero-label";
-          label.style.left = "10px";
-          label.style.top = "auto";
-          label.style.bottom = "2px";
-
-          // The mapping's input is a MIDI number (a note or a velocity), and
-          // the output is the value it sends; both in one readout.
-          const input = typeof entry.input === "number"
-            ? Math.round(entry.input * 127) + " · "
-            : "";
-
-          label.textContent = input + entry.lastValue.toFixed(2);
-          entry.liveDots.appendChild(label);
-        }
-      }
-
-      return;
-    }
 
     if (!entry.history || !entry.history.length) return;
 
