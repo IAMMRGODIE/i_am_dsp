@@ -175,14 +175,22 @@
         "stroke-dasharray": "3 4",
       }));
 
-      if (x !== null) {
-        layer.appendChild(rackNode("circle", {
-          cx: x.toFixed(1), cy: y.toFixed(1), r: "3.2",
-          fill: "#8ac926", stroke: "#1a1a1a", "stroke-width": "1.4",
-        }));
-      }
-
       if (entry.liveDots) entry.liveDots.textContent = "";
+
+      // The dot is an HTML pip, not a <circle>: the hero stretches its viewBox, so
+      // a circle drawn in there comes out an ellipse. A pip is placed in percent
+      // and keeps its shape.
+      if (entry.liveDots && x !== null) {
+        const dot = document.createElement("div");
+        dot.className = "hero-pip";
+        dot.style.left = (x / 3).toFixed(2) + "%";
+        dot.style.top = (y / 0.7).toFixed(2) + "%";
+        dot.style.width = "7px";
+        dot.style.height = "7px";
+        dot.style.background = "#8ac926";
+        dot.style.border = "1.4px solid #1a1a1a";
+        entry.liveDots.appendChild(dot);
+      }
 
       // The same readout a MIDI card gives: what comes in, what goes out.
       if (entry.liveDots && input !== null) {
