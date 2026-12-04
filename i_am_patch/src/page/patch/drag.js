@@ -332,7 +332,18 @@
       if (drag.hoverPort && drag.hoverPort.output !== drag.output) {
         const voice = patch.voice || [];
 
+        const fromOutside = !voice.includes(drag.id);
+
         if (voice.includes(drag.hoverPort.id) === voice.includes(drag.id)) {
+          op({
+            op: "connect",
+            from: [drag.id, drag.index],
+            to: [drag.hoverPort.id, drag.hoverPort.index],
+          });
+        } else if (fromOutside) {
+          // A control that feeds something inside the voice joins the voice, so a
+          // wire from outside in is the one crossing that becomes legal: the next
+          // compile carries the source in with it.
           op({
             op: "connect",
             from: [drag.id, drag.index],

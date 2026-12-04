@@ -399,6 +399,27 @@ pub fn voice_group(graph: &Graph) -> BTreeSet<NodeId> {
 			}
 		}
 
+		// A control wired into the group is part of it: a map (or anything else
+		// with a control input) rewrites a signal the voice owns, so whatever feeds
+		// it has to live in the voice too. A copy with a dangling input would read
+		// zero and quietly do nothing -- which is what "the map does not work in a
+		// voice" looked like.
+		for edge in &graph.edges {
+			if !group.contains(&edge.to.0) || group.contains(&edge.from.0) {
+				continue;
+			}
+
+			let control_input = graph
+				.get(edge.to.0)
+				.and_then(|node| node.kind.inputs.get(edge.to.1))
+				.map(|port| port.kind == SignalKind::Control)
+				.unwrap_or(false);
+
+			if control_input && group.insert(edge.from.0) {
+				changed = true;
+			}
+		}
+
 		// The tables and oscillators that feed a voice node are part of the
 		// voice too: every voice builds its own copy, so their parameters are
 		// per-note rather than shared.
@@ -440,6 +461,44 @@ mod tests {
 		graph.connect((gain, 0), (out, 0));
 
 		(graph, midi, generator, gain, out)
+	}
+
+	#[test]
+	fn a_control_wired_into_the_group_joins_it() {
+		let mut graph = Graph::new();
+		let midi = graph.add_node("input:midi", (0.0, 0.0)).expect("midi");
+		let voice_in = graph.add_node("voice:in", (50.0, 0.0)).expect("voice in");
+		let generator = graph.add_node("synth:additive", (100.0, 0.0)).expect("gen");
+		let filter = graph.add_node("mod:filter", (200.0, 0.0)).expect("filter");
+		let voice_out = graph
+			.add_node("voice:out", (300.0, 0.0))
+			.expect("voice out");
+		let out = graph.add_node("out:audio", (400.0, 0.0)).expect("out");
+
+		graph.connect((midi, 0), (voice_in, 0));
+		graph.connect((voice_in, 0), (generator, 0));
+		graph.connect((generator, 0), (filter, 0));
+		graph.connect((filter, 0), (voice_out, 0));
+		graph.connect((voice_out, 0), (out, 0));
+
+		// The map shapes what the random says, the random feeds the map by a control
+		// wire, and the map steers a voice node: all three live in the voice.
+		let random = graph.add_node("random", (100.0, 100.0)).expect("random");
+		let map = graph.add_node("map", (200.0, 100.0)).expect("map");
+
+		graph.connect((random, 0), (map, 0));
+		graph.modulate((map, 0), (filter, "cutoff"), 0.5);
+
+		let group = super::voice_group(&graph);
+
+		assert!(group.contains(&map), "the map steers a voice node");
+		assert!(
+			group.contains(&random),
+			"the map's input has to live in the voice with it"
+		);
+		assert!(!group.contains(&out));
+
+		compile(&graph).expect("the group compiles with the pair inside it");
 	}
 
 	#[test]
