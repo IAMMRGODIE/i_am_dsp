@@ -415,12 +415,94 @@
       }
     }
 
+    // A curve is what turns a source into a shape: the source keeps its own wire
+    // and the map sits between it and the parameter.
+    const mapKind = catalog.find((kind) => kind.id === "map");
+
+    if (mod && mapKind) {
+      menu.appendChild(menuButton("Insert map…", () => {
+        closeMenu();
+        insertMapIntoModulation(index);
+      }));
+    }
+
     menu.appendChild(menuButton("Remove modulation", () => {
       op({ op: "unmodulate", index });
       closeMenu();
     }));
 
     placeMenu(clientX, clientY);
+  }
+
+  /// Puts a map in the middle of a modulation: the source feeds it by a wire of
+  /// its own, and the curve shapes what the parameter receives.
+  ///
+  /// The map starts with an empty curve, which the engine reads as the identity,
+  /// so the insert changes nothing until the points are drawn -- and it can be
+  /// taken back in one step.
+  async function insertMapIntoModulation(index) {
+    const mod = patch.mods[index];
+    const source = mod && nodeOf(mod.from[0]);
+    const target = mod && nodeOf(mod.to[0]);
+    const mapKind = catalog.find((kind) => kind.id === "map");
+
+    if (!mod || !source || !target || !mapKind) return;
+
+    const size = baseSize(source);
+
+    await snapshot({ op: "modulate" });
+    suspendSnapshot += 1;
+
+    try {
+      const added = await op(
+        {
+          op: "add",
+          kind: "map",
+          x: Math.round(source.x + size[0] + 40),
+          y: Math.round(source.y),
+        },
+        false,
+      );
+      const id = added && added.id;
+
+      if (id === undefined) return;
+
+      await op(
+        { op: "connect", from: [source.id, mod.from[1]], to: [id, 0] },
+        false,
+      );
+      await op({ op: "unmodulate", index }, false);
+      await op(
+        {
+          op: "modulate",
+          from: [id, 0],
+          to: [target.id, mod.to[1]],
+          depth: mod.depth,
+        },
+        false,
+      );
+
+      // The mode is its own edit, and the link just made is the newest one.
+      if (mod.mode !== "base") {
+        const link = patch.mods.find(
+          (candidate) =>
+            candidate.from[0] === id &&
+            candidate.to[0] === target.id &&
+            candidate.to[1] === mod.to[1],
+        );
+
+        if (link) {
+          await op(
+            { op: "mod_mode", index: patch.mods.indexOf(link), mode: mod.mode },
+            false,
+          );
+        }
+      }
+    } finally {
+      suspendSnapshot -= 1;
+    }
+
+    draw();
   }
 
   /// The node library, with a search box: the canvas adds what it picks, a

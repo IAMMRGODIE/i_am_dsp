@@ -469,6 +469,10 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   参数，改一下 generation 就变。**一个音符只起一个 voice**：`PatchContext` 用 `set_sample_offset` 把 `events()` 收窄到
   块的第一帧，否则音源会在一块的每一帧都看见同一个 note-on，一个音符叠 64 层。`Poly` 每个音符一份完整引擎（demo 上
   每 voice ≈ 276 KB、1.9% 单核），上限 `POLYPHONY`（8）；页面看的是最新那个 voice 的控制值，音频仍然相加。
+- **调制线可以改道经过 map**：右键调制线有 `Insert map…`，它把 `source → 参数` 换成 `source → map` 的边 + `map → 参数` 的同深度调制
+  （`menus.js::insertMapIntoModulation`）。新 map 的曲线是空的，而空曲线就是恒等，所以插进去**声音不变**，直到画了曲线。
+  一个前提：map 的输入会被折进 0..1，所以 from-base（默认）下插前插后完全等价；而 centered 下原本的 ±1 会变成 0..1，
+  等于变成单极——要保留双向摆动就别改道。
 - **map 卡片画出「输入落在曲线哪里」**：`/scopes` 的 `input` 对 map 节点发的是它这一块读到的控制值（`BlockNode::map_input`，
   从 `Poly::map_input` 取），输出取该节点 blocks 的最后一个值，所以卡片右上角是一个实时点 + `输入 · 输出` 的读数。
   曲线定义域是 0..1，而 LFO/随机/表摆幅在 ±1：**编译时**看这条控制线的上游 kind 决定要不要先折进 0..1
