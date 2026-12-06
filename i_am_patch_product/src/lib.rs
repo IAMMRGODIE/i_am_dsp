@@ -13,14 +13,22 @@ pub mod web;
 
 pub use patcher::{PatcherEffect, PatcherGenerator, SIZE};
 
-/// Every product this crate exports, for the bundle crate that holds `clap_entry`.
+/// The effect, for the bundle that holds `clap_entry` by itself.
 ///
-/// The list lives here, next to the registrations, so adding a product is one
-/// edit; the bundle stays separate because `clap_entry` is a global symbol and
-/// this crate can be linked into another plug-in.
+/// One product per library: a VST3 bundle carries the classes of the library it
+/// wraps, and a host sorts a single class into its effect list more reliably than
+/// a factory it has to split in two.
 #[macro_export]
-macro_rules! export_all {
+macro_rules! export_effect {
 	() => {
-		i_am_plugin::export_plugin!($crate::PatcherEffect, $crate::PatcherGenerator);
+		i_am_plugin::export_plugin!($crate::PatcherEffect);
+	};
+}
+
+/// The generator, the same way and in its own library.
+#[macro_export]
+macro_rules! export_generator {
+	() => {
+		i_am_plugin::export_plugin!($crate::PatcherGenerator);
 	};
 }

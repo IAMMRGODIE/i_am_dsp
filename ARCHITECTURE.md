@@ -604,13 +604,17 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
 2. 检查库是否真的导出了 VST3 入口（有 `vst3` feature 才有），没有就拒绝写 `.vst3`；
 3. 写 `<name>.clap`（Windows/Linux 单文件）与 `<name>.vst3`（目录，或 `--single-file`）。
 
-发一个版本要打的东西是**三个库 + 一个工具**（一个可加载库只能有一个 `clap_entry`，所以产品再多也是三个包）：
+发一个版本要打的东西是**四个库 + 一个工具**。一个可加载库只有一个 `clap_entry`，所以产品再多也是每个库一个包；
+patcher 的 effect 与 generator 分两个库，是因为 clap-wrapper 的 VST3 会把库里**每一个** CLAP 插件都注册成
+`kVstAudioEffectClass`（`wrapasvst3_entry.cpp` 写死的），两个类塞进一个 `.vst3` 时宿主很难按类别分开——
+一个文件一个产品才是宿主真正处理得来的形状。
 
 | 命令 | 产物 |
 | --- | --- |
 | `cargo bundle -p i_am_effects_bundle --features vst3` | `I Am Effects Web.clap` + `.vst3/`（43 个效果器） |
 | `cargo bundle -p i_am_synths_bundle --features vst3` | `I Am Synths.clap` + `.vst3/`（9 个合成器） |
-| `cargo bundle -p i_am_patch_bundle --features vst3` | `I Am Patch.clap` + `.vst3/`（effect + generator） |
+| `cargo bundle -p i_am_patch_bundle --features vst3` | `I Am Patch.clap` + `.vst3/`（effect） |
+| `cargo bundle -p i_am_patch_generator_bundle --features vst3` | `I Am Patch Generator.clap` + `.vst3/`（generator） |
 | `cargo build --release -p i_am_bridge --bin i_am_broker` | `i_am_broker.exe`（约 1.1 MB，只有 `serde_json`/`clap`/`getrandom`/`subtle`） |
 
 `cargo bundle` 自己会 `cargo build --release`，产物落在 `target/release/`；`--features vst3` 才写 `.vst3`（要 C++ 工具链），

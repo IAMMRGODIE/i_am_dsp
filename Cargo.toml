@@ -12,6 +12,7 @@ members = [
 	"i_am_patch",
 	"i_am_patch_product",
 	"i_am_patch_bundle",
+	"i_am_patch_generator_bundle",
 	"i_am_bridge",
 	"i_am_synths",
 	"i_am_synths_bundle",

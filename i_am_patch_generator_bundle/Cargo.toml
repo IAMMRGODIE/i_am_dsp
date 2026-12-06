@@ -1,0 +1,23 @@
+[package]
+name = "i_am_patch_generator_bundle"
+version = "0.1.0-alpha.1"
+edition = "2024"
+
+[features]
+vst3 = ["i_am_plugin/vst3"]
+smoothing = ["i_am_plugin/smoothing"]
+
+[lib]
+crate-type = ["cdylib"]
+
+[package.metadata.i_am_dsp]
+name = "I Am Patch Generator"
+vendor = "iamplugins"
+id = "iamdsp.patch.generator"
+
+[dependencies]
+i_am_patch_product = { workspace = true }
+i_am_plugin = { workspace = true }
+
+[lints]
+workspace = true
