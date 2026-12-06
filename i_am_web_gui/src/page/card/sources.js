@@ -684,10 +684,61 @@
       return null;
     }
 
+    /// The grid the points snap to, drawn where it is coarse enough to see.
+    ///
+    /// A note-per-step MIDI map would be a solid wash at card size, so an axis
+    /// whose step is under a few pixels is left out -- the same rule the canvas
+    /// grid follows. It goes under the curve: a line over the picture would read
+    /// as part of it.
+    function drawGrid() {
+      var grid = options.grid;
+
+      if (!grid) return;
+
+      var layer = node("g", { class: "curve-grid" });
+      layer.style.pointerEvents = "none";
+
+      var mark = function (x1, y1, x2, y2) {
+        layer.appendChild(node("line", {
+          x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1),
+          stroke: "#ffffff", "stroke-opacity": ".07", "stroke-width": 1
+        }));
+      };
+
+      if (typeof grid.time === "number" && grid.time > 0) {
+        var columns = Math.round(1 / grid.time);
+
+        if (columns > 0 && Math.abs(columns * grid.time - 1) < 1e-6 && width / columns >= 8) {
+          for (var column = 0; column <= columns; column++) {
+            var x = left + (column / columns) * width;
+            mark(x, top, x, base);
+          }
+        }
+      }
+
+      if (typeof grid.value === "number" && grid.value > 0) {
+        var rows = Math.round(1 / grid.value);
+
+        if (rows > 0 && Math.abs(rows * grid.value - 1) < 1e-6 && height / rows >= 8) {
+          for (var row = 0; row <= rows; row++) {
+            var y = base - (row / rows) * height;
+            mark(left, y, right, y);
+          }
+        }
+      }
+
+      if (!layer.firstChild) return;
+
+      svg.insertBefore(layer, svg.firstChild);
+    }
+
     function paint() {
       if (options.paint) options.paint(holder.points);
       else drawPreview(svg, "lfo", { points: holder.points }, options.dots);
+
+      drawGrid();
     }
+
 
     var drag = null;
 

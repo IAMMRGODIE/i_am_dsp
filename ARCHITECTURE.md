@@ -475,6 +475,8 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   等于变成单极——要保留双向摆动就别改道。
 - **曲线编辑器按各自的网格吸附**（`attachCurveEditor` 的 `options.grid`）：LFO 十六分之一拍 ×0.1、MIDI 映射 1/127×1/127
   （一步一个音号）、map 0.1×0.1；按住 **Alt** 自由放置，和画布拖动卡片时同一个键。网格属于曲线本身，所以由调用方给。
+  网格会画在曲线下面（`<g class="curve-grid">`，白色 7% 的线，作为 svg 的第一个子节点），但**太密的轴不画**：
+  一列小于 8 px 就省掉——LFO 有 17 条竖线、map 11 条，MIDI 一步一个音号的 128 列在这个尺寸下只会糊成一片，所以它没有线。
 - **右键卡片可以「Divide into 4/8/16 steps」**：`IAmCard.sources.divideCurve` 按时间等分重采样原曲线，一次得到阶梯形状。
   注意它是重采样：落在两个等分点之间的折角会被采样点抹平，所以它适合「把形状切成 N 段」，不适合保留任意折角。
 - **map 卡片画出「输入落在曲线哪里」**：`/scopes` 的 `input` 对 map 节点发的是它这一块读到的控制值（`BlockNode::map_input`，
