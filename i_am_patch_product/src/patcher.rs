@@ -17,7 +17,6 @@ use crate::web;
 
 /// The faceplate size, in points.
 pub const SIZE: (f32, f32) = (960.0, 640.0);
-const TITLE: &str = "I Am Patch";
 
 const PAGE_HTML: &str = include_str!("../../i_am_patch/src/page/index.html");
 const PAGE_CSS: &str = concat!(
@@ -229,7 +228,7 @@ macro_rules! product {
 			fn window_options() -> WindowOptions {
 				WindowOptions::new()
 					.with_size((SIZE.0 as f64 / 0.92, SIZE.1 as f64 / 0.92))
-					.with_title(TITLE)
+					.with_title($title)
 					.with_resize_hints(GuiResizeHints {
 						can_resize_horizontally: true,
 						can_resize_vertically: true,
@@ -247,7 +246,7 @@ macro_rules! product {
 
 				i_am_web_gui::editor_with_page(
 					self,
-					Faceplate::new(TITLE, "#e07a2f", SIZE),
+					Faceplate::new($title, "#e07a2f", SIZE),
 					PageAssets {
 						html: PAGE_HTML,
 						css: PAGE_CSS,
