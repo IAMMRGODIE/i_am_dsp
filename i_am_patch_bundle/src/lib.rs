@@ -7,10 +7,13 @@ pub use i_am_patch_product::*;
 // CLAP carries the pair in one file; the VST3 build takes one product at a time,
 // because the VST3 entry turns each CLAP plugin in the library into a class and a
 // host cannot tell two classes of one category apart.
-#[cfg(all(feature = "effect-only", feature = "generator-only"))]
-compile_error!("effect-only and generator-only pick one product each; enable at most one");
-
-#[cfg(not(any(feature = "effect-only", feature = "generator-only")))]
+// A build that turns both switches on (a `--all-features` check) gets the pair,
+// like the default one: it is the packaging command that picks a half, so a
+// check must not fail. The two `.vst3` builds enable exactly one of them.
+#[cfg(any(
+	not(any(feature = "effect-only", feature = "generator-only")),
+	all(feature = "effect-only", feature = "generator-only")
+))]
 i_am_patch_product::export_all!();
 
 #[cfg(all(feature = "effect-only", not(feature = "generator-only")))]
