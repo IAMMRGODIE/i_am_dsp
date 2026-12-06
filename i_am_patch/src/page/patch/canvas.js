@@ -104,15 +104,28 @@
     return baseSize(node)[1];
   }
 
+  /// The card library's header height: a folded card is that strip and nothing else.
+  const FOLDED_HEAD = 28;
+
   function size(node) {
     const scale = scaleOf(node.id);
+    const w = Math.round(baseWidth(node) * scale.x * 1000) / 1000;
+
+    // A folded card is its title strip: as tall as the header is once the width
+    // scale applies, so the words stay the size the width gives them instead of
+    // collapsing with a height that is no longer there.
+    if (folded[node.id]) {
+      const h = Math.round(FOLDED_HEAD * (w / baseWidth(node)) * 1000) / 1000;
+
+      return { w, h, sx: scale.x, sy: h / baseHeight(node) };
+    }
 
     return {
       // A scale is a ratio, so a size that was put on a line comes back a hair
       // off it -- 380.00000000000006 -- and a tidy that rounds the step up adds
       // a whole cell for that hair. Rounding the drawn size keeps the arithmetic
       // honest and is a thousandth of a pixel.
-      w: Math.round(baseWidth(node) * scale.x * 1000) / 1000,
+      w,
       h: Math.round(baseHeight(node) * scale.y * 1000) / 1000,
       sx: scale.x,
       sy: scale.y,
@@ -473,7 +486,16 @@
     const kind = kindOf(node.kind);
     const list = output ? kind.outputs : kind.inputs;
     const index = list.indexOf(port);
-    const { w, sy } = size(node);
+    const { w, h, sy } = size(node);
+
+    // A folded card has no height for ports to spread over: they sit on the strip,
+    // spread evenly across it so two of them still read as two.
+    if (folded[node.id]) {
+      const count = list.length || 1;
+
+      return { x: node.x + (output ? w : 0), y: node.y + h * ((index + 0.5) / count) };
+    }
+
     return {
       x: node.x + (output ? w : 0),
       y: node.y + portY(port, index) * sy,
@@ -824,6 +846,7 @@
     }
 
     drawMap();
+    paintFold();
   }
 
   /// The rings a wire drag puts on the ports it could land on, and the glow a

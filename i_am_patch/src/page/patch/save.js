@@ -38,6 +38,11 @@
 
   snapButton.onclick = () => setSnap(!snapToGrid);
 
+  // Folding is a view: one button folds everything, and opens it again once
+  // nothing is folded.
+  const foldButton = document.getElementById("fold");
+  if (foldButton) foldButton.onclick = toggleFold;
+
   // The curve grid: one number for every curve the page edits.
   const curveGridSelect = document.getElementById("curve-grid");
 

@@ -83,6 +83,38 @@
       head.appendChild(clear);
     }
 
+    // The same collapse the plain card has: a face card is a big card too, and a
+    // folded one is a title strip.
+    var collapse = document.createElement("button");
+
+    collapse.type = "button";
+    collapse.className = "mcard-collapse";
+    collapse.textContent = options.collapsed ? "\u25B8" : "\u25BE";
+    collapse.title = options.collapsed ? "Expand" : "Collapse";
+    collapse.setAttribute("aria-label", collapse.title);
+    collapse.addEventListener("click", function (event) {
+      event.stopPropagation();
+
+      var folded = card.classList.toggle("collapsed");
+
+      collapse.textContent = folded ? "\u25B8" : "\u25BE";
+      collapse.title = folded ? "Expand" : "Collapse";
+      collapse.setAttribute("aria-label", collapse.title);
+      if (options.onCollapse) options.onCollapse(folded);
+    });
+    head.appendChild(collapse);
+
+    if (options.collapsed) card.classList.add("collapsed");
+
+    // Clicking a folded strip opens it again, the way the plain card does: the
+    // arrow is a small target once the card is one line tall.
+    card.addEventListener("click", function (event) {
+      if (!card.classList.contains("collapsed")) return;
+
+      event.stopPropagation();
+      collapse.click();
+    });
+
     card.appendChild(head);
 
     var tabs = null;

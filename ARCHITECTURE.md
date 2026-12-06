@@ -473,6 +473,11 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   和画布拖动卡片时同一个键。网格属于曲线本身，所以由调用方给。
   网格会画在曲线下面（`<g class="curve-grid">`，白色 7% 的线，作为 svg 的第一个子节点），但**太密的轴不画**：
   一列小于 8 px 就省掉——LFO 有 17 条竖线、map 11 条，MIDI 一步一个音号的 128 列在这个尺寸下只会糊成一片，所以它没有线。
+- **卡片可以折成标题条**：头部那个 ▾ 来自卡片库（`card.js` 的 `mcard-collapse`，`faceCard` 里也有），页面接的是
+  `onCollapse` → `setFolded(id, on)`。折叠后节点高 = `FOLDED_HEAD(28) × (w / baseWidth)`，`--k` 只按宽度算——
+  高度比例会把字缩成一条线；端口钉在条子中线并按数量均分；连线、调制线、Tidy 都读 `size(node)`，所以自动跟着走。
+  折叠是页面习惯（和卡片尺寸一起存 `localStorage` 的 `i_am_patch.sizes`，带同样的节点签名守卫），不进 patch；
+  工具栏的 **Fold/Unfold** 一次折/开全部。点标题条本身也能展开。
 - **右键卡片可以「Divide into 4/8/16 steps」**：`IAmCard.sources.divideCurve` 按时间等分重采样原曲线，一次得到阶梯形状。
   注意它是重采样：落在两个等分点之间的折角会被采样点抹平，所以它适合「把形状切成 N 段」，不适合保留任意折角。
 - **map 卡片画出「输入落在曲线哪里」**：`/scopes` 的 `input` 对 map 节点发的是它这一块读到的控制值（`BlockNode::map_input`，

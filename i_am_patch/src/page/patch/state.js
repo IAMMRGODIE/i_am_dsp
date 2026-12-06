@@ -76,6 +76,10 @@
   // a narrow one can sit side by side at the sizes they need.
   const scales = {};
 
+  // A card can fold to its title. Which ones are folded is a page affordance like
+  // the size, so it lives beside the sizes rather than in the patch.
+  const folded = {};
+
   // The dot pitch of the stage: a card that lands on a line sits where the eye
   // already divides the canvas, and a tidy graph lands on the same lines.
   //
@@ -222,6 +226,44 @@
     if (typeof kept.curve_grid === "number") setCurveGrid(kept.curve_grid, false);
   }
 
+  /// Folds one card to its title strip, or opens it again.
+  function setFolded(id, on) {
+    if (on) folded[id] = true;
+    else delete folded[id];
+
+    saveSizes();
+    paintFold();
+    draw();
+  }
+
+  /// Folds every card, or opens every card, as one gesture.
+  function setAllFolded(on) {
+    for (const node of patch.nodes) {
+      if (on) folded[node.id] = true;
+      else delete folded[node.id];
+    }
+
+    saveSizes();
+    paintFold();
+    draw();
+  }
+
+  /// The toolbar's fold button: folds everything, or opens it all once nothing is.
+  function paintFold() {
+    const button = document.getElementById("fold");
+
+    if (!button) return;
+
+    const anyOpen = patch.nodes.some((node) => !folded[node.id]);
+
+    button.textContent = anyOpen ? "Fold" : "Unfold";
+    button.title = anyOpen ? "Fold every card to its title" : "Open every card";
+  }
+
+  function toggleFold() {
+    setAllFolded(patch.nodes.some((node) => !folded[node.id]));
+  }
+
   /// One coordinate on the grid, or only whole units when the snap is off or
   /// Alt asks for a free placement.
   function snapValue(value, free) {
@@ -256,6 +298,10 @@
 
       if (!saved || saved.signature !== graphSignature(nodes) || !saved.scales) return;
 
+      if (Array.isArray(saved.folded)) {
+        for (const id of saved.folded) folded[id] = true;
+      }
+
       for (const [id, size] of Object.entries(saved.scales)) {
         if (size && typeof size.x === "number" && typeof size.y === "number") {
           scales[id] = { x: size.x, y: size.y };
@@ -270,7 +316,11 @@
     try {
       localStorage.setItem(
         SIZES_KEY,
-        JSON.stringify({ signature: graphSignature(patch.nodes), scales }),
+        JSON.stringify({
+          signature: graphSignature(patch.nodes),
+          scales,
+          folded: Object.keys(folded),
+        }),
       );
     } catch {
       // Nothing to keep.

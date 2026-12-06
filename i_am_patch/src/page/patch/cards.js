@@ -165,6 +165,7 @@
 
   function genericCard(node, kind, w, h) {
     let entry = cards[node.id];
+    const isFolded = !!folded[node.id];
     const mods = modsOf(node.id);
 
     // A macro's value is a host parameter, not a graph one: the card carries a
@@ -191,10 +192,26 @@
     if (entry) {
       entry.node = node;
       entry.kind = kind;
+      // A folded card is scaled by its width alone: its height is the header, so
+      // the height ratio would shrink the words to a sliver.
       entry.host.style.setProperty(
         "--k",
-        String(Math.max(0.05, Math.min(w / baseWidth(node), h / baseHeight(node)))),
+        String(
+          isFolded
+            ? Math.max(0.05, w / baseWidth(node))
+            : Math.max(0.05, Math.min(w / baseWidth(node), h / baseHeight(node))),
+        ),
       );
+
+      if (entry.scale) {
+        entry.scale.style.height = isFolded
+          ? `${FOLDED_HEAD}px`
+          : `${baseHeight(node)}px`;
+      }
+
+      // The head's button and the page's own state agree: a redraw after a fold or
+      // an undo opens the card the state says is open.
+      entry.card.classList.toggle("collapsed", isFolded);
       entry.host.classList.toggle("compact", w < 430);
       // A note can change under the card — undo, a redo, an opened patch — so the
       // field follows what the graph now says. The caret keeps its own edits.
@@ -332,12 +349,14 @@
     const scale = document.createElement("div");
     scale.className = "card-scale";
     scale.style.width = `${baseWidth(node)}px`;
-    scale.style.height = `${baseHeight(node)}px`;
+    scale.style.height = isFolded ? `${FOLDED_HEAD}px` : `${baseHeight(node)}px`;
     scale.style.flexBasis = `${baseWidth(node)}px`;
 
     const card = window.IAmCard.create({
       title: kind.name,
       accent: kind.accent || "#e07a2f",
+      collapsed: isFolded,
+      onCollapse: (on) => setFolded(node.id, on),
       hero: CARD_HEROES[kind.id] || null,
       header: GENERIC_HEADER[kind.id] || [],
       switches: kind.switches || [],
@@ -434,7 +453,18 @@
 
     scale.appendChild(card);
     host.appendChild(scale);
-    entry = { host, key, kindId: node.kind, context, card, node, kind, samples: null, phase: null };
+    entry = {
+      host,
+      scale,
+      key,
+      kindId: node.kind,
+      context,
+      card,
+      node,
+      kind,
+      samples: null,
+      phase: null,
+    };
     cards[node.id] = entry;
 
     // A node that already holds a file shows it as soon as the card is built,
@@ -451,7 +481,11 @@
     }
     entry.host.style.setProperty(
       "--k",
-      String(Math.max(0.2, Math.min(w / baseWidth(node), h / baseHeight(node)))),
+      String(
+        isFolded
+          ? Math.max(0.2, w / baseWidth(node))
+          : Math.max(0.2, Math.min(w / baseWidth(node), h / baseHeight(node))),
+      ),
     );
     entry.host.classList.toggle("compact", w < 430);
 

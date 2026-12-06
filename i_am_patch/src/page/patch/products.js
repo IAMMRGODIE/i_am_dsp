@@ -297,6 +297,7 @@
   // product page. The patch adds the modulation rings around the controls.
   function productCard(node, kind, w, h) {
     let entry = cards[node.id];
+    const isFolded = !!folded[node.id];
     const mods = modsOf(node.id);
     const pages = kind.pages || [];
     const activePage = pages.length
@@ -315,10 +316,23 @@
     }
 
     if (entry) {
+      // A folded card is scaled by its width alone: its height is the header.
       entry.host.style.setProperty(
         "--k",
-        String(Math.max(0.2, Math.min(w / baseWidth(node), h / baseHeight(node)))),
+        String(
+          isFolded
+            ? Math.max(0.2, w / baseWidth(node))
+            : Math.max(0.2, Math.min(w / baseWidth(node), h / baseHeight(node))),
+        ),
       );
+
+      if (entry.scale) {
+        entry.scale.style.height = isFolded
+          ? `${FOLDED_HEAD}px`
+          : `${baseHeight(node)}px`;
+      }
+
+      entry.card.classList.toggle("collapsed", isFolded);
       entry.host.classList.toggle("compact", w < 430);
 
       // The pages live outside the parameter map, so they can change without a
@@ -338,6 +352,8 @@
 
     const card = IAmCard.faceCard({
       face: kind,
+      collapsed: isFolded,
+      onCollapse: (on) => setFolded(node.id, on),
       values: node.params,
       context,
       clear: !!kind.clear,
@@ -475,11 +491,22 @@
     const scale = document.createElement("div");
     scale.className = "card-scale";
     scale.style.width = `${baseWidth(node)}px`;
-    scale.style.height = `${baseHeight(node)}px`;
+    scale.style.height = isFolded ? `${FOLDED_HEAD}px` : `${baseHeight(node)}px`;
     scale.style.flexBasis = `${baseWidth(node)}px`;
     scale.appendChild(card);
     host.appendChild(scale);
-    entry = { host, key, kindId: node.kind, context, card, node, kind, samples: null, phase: null };
+    entry = {
+      host,
+      scale,
+      key,
+      kindId: node.kind,
+      context,
+      card,
+      node,
+      kind,
+      samples: null,
+      phase: null,
+    };
 
     if (isProductCard(kind, "canvas")) {
       const repaint = card.repaintHero;
@@ -569,7 +596,11 @@
 
     entry.host.style.setProperty(
       "--k",
-      String(Math.max(0.2, Math.min(w / baseWidth(node), h / baseHeight(node)))),
+      String(
+        isFolded
+          ? Math.max(0.2, w / baseWidth(node))
+          : Math.max(0.2, Math.min(w / baseWidth(node), h / baseHeight(node))),
+      ),
     );
     entry.host.classList.toggle("compact", w < 430);
     return entry.host;
