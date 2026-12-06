@@ -1,0 +1,2 @@
+presets/*.iamp filter=lfs diff=lfs merge=lfs -text
+presets/*.wav filter=lfs diff=lfs merge=lfs -text

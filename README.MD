@@ -90,7 +90,9 @@ cargo bundle -p i_am_effects_bundle --features vst3,smoothing
 
 代码（14 个 crate）：**MPL 2.0**。
 
-随发布包提供的 preset（`presets/` 下的 `.iamp`，含里面嵌的波表 / 采样 / IR）：**CC BY-SA 4.0**。
+随仓库发布的 preset（`presets/` 下的 `.iamp`，含里面嵌的波表 / 采样 / IR）：**CC BY-SA 4.0**。
+
+Demo 曲（`presets/i_am_dsp_demo.wav`）：**CC BY 4.0**（可 remix、可商用，不要求同许可）。
 
 - 在曲子里用这些 preset、或用它们调出来的音色：**不需要署名**。
 - 把 `.iamp`（或里面的 `.txt` patch 文本）原样或改过之后再分发：需要署名，并同样按 CC BY-SA 4.0 发布。

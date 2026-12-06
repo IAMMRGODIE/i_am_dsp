@@ -10,3 +10,5 @@ node_modules/
 
 *.wav
 *.png
+# Except the demo: it is a release artifact, not a build one.
+!presets/i_am_dsp_demo.wav
