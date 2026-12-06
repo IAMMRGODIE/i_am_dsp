@@ -88,7 +88,7 @@ cargo bundle -p i_am_effects_bundle --features vst3,smoothing
 
 ## 开源协议
 
-代码（14 个 crate）：**MPL 2.0**。
+代码：**MPL 2.0**。
 
 随仓库发布的 preset（`presets/` 下的 `.iamp`，含里面嵌的波表 / 采样 / IR）：**CC BY-SA 4.0**。
 
