@@ -102,7 +102,9 @@
       collapse.setAttribute("aria-label", collapse.title);
       if (options.onCollapse) options.onCollapse(folded);
     });
-    head.appendChild(collapse);
+    // The arrow leads the title, the way the plain card's does: the fold is a
+    // property of the card, not of the controls the header happens to carry.
+    head.insertBefore(collapse, head.firstChild);
 
     if (options.collapsed) card.classList.add("collapsed");
 
