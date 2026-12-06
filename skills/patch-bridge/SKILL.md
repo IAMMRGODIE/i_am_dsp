@@ -150,6 +150,11 @@ For one edit at a time use `POST /op` with `{"op": …}`:
 `add` `remove` `replace` `duplicate` `move` `connect` `disconnect` `param`
 `modulate` `unmodulate` `mod_depth` `mod_mode` `set_points` `text`
 
+`set_points` takes `points` as `[[time, value, bend], …]` and, for a MIDI source, a
+`curve`: `"velocity"` writes the velocity map, anything else the note map (the text
+format spells the same two as `points` and `velocity_points`). `/api`'s `op_notes`
+carries these shapes.
+
 `add` answers with the id it assigned; ports are indices, so read `/catalog`
 before connecting. An **audio** input sums every wire into it, and a **table or
 oscillator** input is mixed the same way (divided by the count, so a second table
@@ -240,12 +245,27 @@ back.
    user locked the patch in the window; `410 {"error":"offline"}` means the broker is
    online-only and that window is closed. Do not retry a refusal, and do not try to
    lift it: only the user can.
-9. **A rename is a request.** `{"token":T,"rename":{"to":ID,"name":"Lead 2"}}` answers
+9. **The voice group is a scope, not a folder.** `voice:in` and `voice:out` fence a
+   group rebuilt on every note: whatever sits inside starts each note fresh (a random
+   walk restarts unless its `free` is set), and its audio leaves only through
+   `voice:out`. A control that steers a node inside the group *joins* the group — and
+   the control wires feeding it come too — while a modulation that crosses the fence
+   is refused (`CrossScope`). Moving a node across it silently changes what per-note
+   means, so read `voice` in `GET /patch` after a build.
+10. **A `map` reads 0..1.** A bipolar source (LFO, random, table) is folded into that
+   range at compile time (`(v + 1) / 2`), so a map between it and a parameter never
+   sees a negative value; a source already in 0..1 (envelope, MIDI, macro, another
+   map) passes through. `GET /api`'s text grammar says the same about the fence.
+11. **A rename is a request.** `{"token":T,"rename":{"to":ID,"name":"Lead 2"}}` answers
    `202` and shows a prompt in the window; the name changes only when the user agrees.
    The name is the broker's, not the graph's: read it from `list`, never from `/patch`.
 
 ## 8. What the API does not carry
 
-The window's own view: card sizes, the snap switch, the selection, the clipboard, zoom
-and pan, and the tidy layout. They are not part of the patch and no route reads them;
-if a layout matters, set the positions yourself.
+The window's own view: card sizes and which cards are folded, the selection, the
+clipboard, zoom and pan, and the tidy layout. They are not part of the patch — no
+route reads them; if a layout matters, set the positions yourself.
+
+The machine's page settings are a different thing and do have a route: `/prefs`
+(`canvas_drag`, `snap`, `curve_grid`) belongs to this machine, not to the patch, so
+two instances on one machine share it and a bundle does not carry it.

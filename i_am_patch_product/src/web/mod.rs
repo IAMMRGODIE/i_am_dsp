@@ -25,7 +25,11 @@ const BUNDLE_VERSION: u32 = 1;
 /// route the agent cannot find: a new arm in `route` means a new line here, and
 /// `the_api_lists_what_the_page_uses` holds the two together.
 const API_ROUTES: &[(&str, &str, &str)] = &[
-	("GET", "/api", "this table, the ops and the text grammar"),
+	(
+		"GET",
+		"/api",
+		"this table, the ops, the shapes they take and the text grammar",
+	),
 	(
 		"GET",
 		"/catalog",
@@ -63,7 +67,7 @@ const API_ROUTES: &[(&str, &str, &str)] = &[
 	(
 		"GET|POST",
 		"/prefs",
-		"this machine's page settings: GET canvas_drag and snap, POST one of them",
+		"this machine's page settings: GET canvas_drag, snap and curve_grid, POST any of them",
 	),
 	(
 		"GET|POST",
@@ -204,6 +208,9 @@ const API_OPS: &[&str] = &[
 
 /// The line format `/text` reads and writes, one statement per line.
 const TEXT_GRAMMAR: &str = "\
+# voice:in and voice:out fence the group rebuilt on every note: a control that steers
+# a node inside it joins it, and a modulation across the fence is refused
+
 node <id> <kind> <x> <y> [<param>=<value> ...]
 connect <from>.<out-port> -> <to>.<in-port>
 # audio, table and oscillator inputs take several wires (summed); midi takes one
@@ -215,6 +222,26 @@ velocity_points <id> <time>:<value>[:<bend>];...
 # a comment runs to the end of the line
 ";
 
+/// The shapes of the ops that a name alone does not spell out.
+const API_OP_NOTES: &[(&str, &str)] = &[
+	(
+		"set_points",
+		"id, points [[time, value, bend], ...]; curve: \"velocity\" writes a MIDI source's velocity map instead of its note map",
+	),
+	(
+		"connect",
+		"audio, table and oscillator inputs sum their wires; midi and control take one, and the same wire twice is refused",
+	),
+	(
+		"modulate",
+		"from [node, port] to [node, param], depth as a share of the parameter's range; the mode is its own op (mod_mode)",
+	),
+	(
+		"move",
+		"x and y in canvas pixels; the snap and the grid are the page's, not the API's",
+	),
+];
+
 /// Everything an agent needs to start, in one answer.
 fn api_json() -> String {
 	let routes: Vec<Value> = API_ROUTES
@@ -225,6 +252,8 @@ fn api_json() -> String {
 	json!({
 		"routes": routes,
 		"ops": API_OPS,
+		"op_notes": API_OP_NOTES,
+
 		"text": TEXT_GRAMMAR,
 	})
 	.to_string()
