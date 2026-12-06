@@ -245,6 +245,7 @@ pub(crate) fn impl_config(input: &DeriveInput) -> Result<TokenStream> {
 				Some(ParameterUnit::Samples) => quote!(i_am_dsp::prelude::Unit::Samples),
 				Some(ParameterUnit::Decibels) => quote!(i_am_dsp::prelude::Unit::Decibels),
 				Some(ParameterUnit::Percent) => quote!(i_am_dsp::prelude::Unit::Percent),
+				Some(ParameterUnit::Semitones) => quote!(i_am_dsp::prelude::Unit::Semitones),
 				Some(ParameterUnit::None) | None => quote!(i_am_dsp::prelude::Unit::None),
 			};
 			let display = match &config.id_display {

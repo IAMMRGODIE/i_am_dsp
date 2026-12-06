@@ -187,9 +187,13 @@ pub struct Adsr<Osc: Oscillator<CHANNELS>, TuningSys: Tuning, const CHANNELS: us
 	#[id(display = "Random Phase")]
 	#[layout(group = "Voice", order = 4, widget = knob)]
 	pub random_phase: f32,
-	#[range(min = 0.25, max = 4.0)]
+	// Four octaves either way: 0.0625 is two octaves down from a quarter, 16 is four
+	// up. The knob reads the ratio as semitones, because that is how a person says
+	// how far a voice was moved.
+	#[range(min = 0.0625, max = 16.0)]
 	#[logarithmic]
 	#[default(1.0)]
+	#[unit(semitones)]
 	#[id(display = "Pitch")]
 	#[layout(group = "Shape", order = 2, widget = knob)]
 	/// The pitch factor of the oscillator, used for pitch shifting.

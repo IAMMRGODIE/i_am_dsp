@@ -331,6 +331,7 @@ fn kind_json(kind: &NodeDesc) -> Value {
 			"step": p.step,
 			"choices": p.choices,
 			"boolean": p.boolean,
+			"unit": p.unit,
 		})).collect::<Vec<_>>(),
 		"controls": controls,
 		"hero": hero,

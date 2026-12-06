@@ -385,6 +385,7 @@ fn unit_name(unit: Unit) -> &'static str {
 		Unit::Samples => "samples",
 		Unit::Decibels => "db",
 		Unit::Percent => "percent",
+		Unit::Semitones => "semitones",
 		// None and anything a newer build adds.
 		_ => "none",
 	}

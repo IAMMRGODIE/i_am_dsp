@@ -72,6 +72,8 @@ pub struct ParamDesc {
 	pub choices: Option<&'static [&'static str]>,
 	/// Whether the page draws it as a switch.
 	pub boolean: bool,
+	/// How the page shows the value, when the product named a unit.
+	pub unit: Option<&'static str>,
 }
 
 const fn param(name: &'static str, default: f32, min: f32, max: f32) -> ParamDesc {
@@ -84,6 +86,7 @@ const fn param(name: &'static str, default: f32, min: f32, max: f32) -> ParamDes
 		step: 0.0,
 		choices: None,
 		boolean: false,
+		unit: None,
 	}
 }
 
@@ -97,6 +100,7 @@ const fn log_param(name: &'static str, default: f32, min: f32, max: f32) -> Para
 		step: 0.0,
 		choices: None,
 		boolean: false,
+		unit: None,
 	}
 }
 
@@ -111,6 +115,7 @@ const fn toggle_param(name: &'static str, default: f32) -> ParamDesc {
 		step: 1.0,
 		choices: None,
 		boolean: true,
+		unit: None,
 	}
 }
 
@@ -124,6 +129,7 @@ const fn step_param(name: &'static str, default: f32, min: f32, max: f32, step: 
 		step,
 		choices: None,
 		boolean: false,
+		unit: None,
 	}
 }
 
@@ -137,6 +143,7 @@ const fn bool_param(name: &'static str, default: f32) -> ParamDesc {
 		step: 1.0,
 		choices: None,
 		boolean: true,
+		unit: None,
 	}
 }
 
@@ -155,6 +162,7 @@ const fn choice_param(
 		step: 1.0,
 		choices: Some(choices),
 		boolean: false,
+		unit: None,
 	}
 }
 
@@ -165,7 +173,7 @@ const CONSTRUCTOR_SHAPES: &[&str] = &["Sine", "Triangle", "Saw", "Square", "Nois
 /// What the MIDI source follows.
 const MIDI_MODES: &[&str] = &["Note", "Velocity"];
 /// What paces a free random: the song when it has a position, or the system clock.
-const TIME_BASES: &[&str] = &["Auto", "Song", "Clock"];
+const TIME_BASES: &[&str] = &["Host", "Song", "Clock"];
 
 /// Whether a kind builds a table or an oscillator instead of running audio.
 ///
@@ -585,7 +593,7 @@ const BUILTINS: &[NodeDesc] = &[
 			// The walk's number. Zero keeps the one the node's id hashes to, so a
 			// patch written before this parameter sounds exactly as it did.
 			step_param("seed", 0.0, 0.0, 4095.0, 1.0),
-			// What paces that walk: Auto follows the song when there is one and the
+			// What paces that walk: Host follows the song when there is one and the
 			// clock otherwise; Song and Clock say which, and Song without a position
 			// is the per-note stream.
 			choice_param("timebase", 0.0, 2.0, TIME_BASES),
@@ -895,6 +903,12 @@ fn synth_catalog() -> Vec<NodeDesc> {
 
 /// One catalog parameter, built from the product's own declaration.
 fn parameter_desc(name: &'static str, parameter: &Parameter) -> Option<ParamDesc> {
+	// A unit the product did not name is not shown as one.
+	let unit = match parameter.meta.unit.name() {
+		"none" => None,
+		named => Some(named),
+	};
+
 	match &parameter.value {
 		Value::Float {
 			value,
@@ -909,6 +923,7 @@ fn parameter_desc(name: &'static str, parameter: &Parameter) -> Option<ParamDesc
 			step: 0.0,
 			choices: parameter.meta.choices,
 			boolean: false,
+			unit,
 		}),
 		Value::Int {
 			value,
@@ -923,6 +938,7 @@ fn parameter_desc(name: &'static str, parameter: &Parameter) -> Option<ParamDesc
 			step: 1.0,
 			choices: parameter.meta.choices,
 			boolean: false,
+			unit,
 		}),
 		Value::Bool(value) => Some(ParamDesc {
 			name,
@@ -933,6 +949,7 @@ fn parameter_desc(name: &'static str, parameter: &Parameter) -> Option<ParamDesc
 			step: 1.0,
 			choices: None,
 			boolean: true,
+			unit: None,
 		}),
 		_ => None,
 	}

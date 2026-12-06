@@ -28,9 +28,46 @@ pub enum Unit {
 	Decibels,
 	/// A fraction of one, shown as a percentage: `0.5` reads as `50.0 %`.
 	Percent,
+	/// A frequency ratio shown as a musical interval: `2.0` reads as `+12 st`.
+	///
+	/// The value itself stays a ratio — the oscillator multiplies it — so an old
+	/// patch written before the knob spoke semitones still means what it meant.
+	Semitones,
+}
+
+#[cfg(test)]
+mod unit_tests {
+	use super::*;
+
+	#[test]
+	fn a_ratio_reads_as_semitones() {
+		assert_eq!(Unit::Semitones.format(1.0), "0 st");
+		assert_eq!(Unit::Semitones.format(2.0), "+12 st");
+		assert_eq!(Unit::Semitones.format(0.25), "-24 st");
+		assert_eq!(Unit::Semitones.format(16.0), "+48 st");
+
+		// The text a person edits comes back as the ratio the DSP multiplies.
+		let ratio = Unit::Semitones.parse("+12 st").expect("a semitone");
+		assert!((ratio - 2.0).abs() < 1e-6);
+	}
 }
 
 impl Unit {
+	/// The name the page and the host know this unit by.
+	pub fn name(self) -> &'static str {
+		match self {
+			Unit::None => "none",
+			Unit::Milliseconds => "ms",
+			Unit::Hertz => "hz",
+			Unit::Beats => "beats",
+			Unit::Seconds => "s",
+			Unit::Samples => "samples",
+			Unit::Decibels => "db",
+			Unit::Percent => "percent",
+			Unit::Semitones => "semitones",
+		}
+	}
+
 	/// Renders a value the way this unit wants to be read.
 	pub fn format(self, value: f64) -> String {
 		match self {
@@ -43,6 +80,17 @@ impl Unit {
 			Unit::Decibels => format!("{value:.2} dB"),
 			// The value is a fraction, so half of it reads as fifty percent.
 			Unit::Percent => format!("{:.1} %", value * 100.0),
+			// A ratio, read as the interval it is: the knob counts semitones.
+			Unit::Semitones => {
+				let semitones = 12.0 * value.log2();
+				let rounded = semitones.round();
+
+				if rounded == 0.0 {
+					"0 st".to_string()
+				} else {
+					format!("{rounded:+.0} st")
+				}
+			}
 		}
 	}
 
@@ -62,6 +110,11 @@ impl Unit {
 			Unit::Samples => Some(text.trim_end_matches("samples").trim().parse().ok()?),
 			Unit::Decibels => Some(text.trim_end_matches("dB").trim().parse().ok()?),
 			Unit::Percent => Some(text.trim_end_matches('%').trim().parse::<f64>().ok()? / 100.0),
+			Unit::Semitones => {
+				let semitones = text.trim_end_matches("st").trim().parse::<f64>().ok()?;
+
+				Some(2f64.powf(semitones / 12.0))
+			}
 		}
 	}
 }

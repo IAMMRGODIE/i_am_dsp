@@ -52,6 +52,8 @@ pub(crate) enum ParameterUnit {
 	Samples,
 	Decibels,
 	Percent,
+	/// A frequency ratio shown as a musical interval.
+	Semitones,
 }
 
 #[derive(Debug, Default)]
@@ -413,9 +415,12 @@ pub(crate) fn parse_unit_attribute(attr: &Attribute) -> Result<ParameterUnit> {
 		"samples" => Ok(ParameterUnit::Samples),
 		"decibels" | "db" => Ok(ParameterUnit::Decibels),
 		"percent" => Ok(ParameterUnit::Percent),
+		"semitones" | "st" => Ok(ParameterUnit::Semitones),
 		other => Err(Error::new_spanned(
 			&ident,
-			format!("unknown unit `{other}`: expected one of none, milliseconds, hertz, beats"),
+			format!(
+				"unknown unit `{other}`: expected one of none, milliseconds, hertz, beats, seconds, samples, decibels, percent, semitones"
+			),
 		)),
 	}
 }

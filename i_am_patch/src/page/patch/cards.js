@@ -249,6 +249,9 @@
         log: !!range.log,
         step: choices ? 1 : range.step,
         choices,
+        // A product that named a unit is shown in it: the pitch knob counts
+        // semitones instead of printing the frequency ratio it stores.
+        unit: range.unit || null,
       };
 
       // A depth is a share of the parameter's own range, which is the unit the
