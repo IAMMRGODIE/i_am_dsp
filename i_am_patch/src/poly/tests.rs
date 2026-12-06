@@ -56,6 +56,81 @@ fn a_new_voice_takes_the_parameter_the_hand_moved() {
 	);
 }
 
+/// A repeated note-on replaces the voice playing that note, and the voice it
+/// replaces ramps out instead of being dropped mid-cycle: a waveform cut where
+/// it stands is a click.
+#[test]
+fn a_repeated_note_fades_the_voice_it_replaces() {
+	let graph = crate::voice_patch();
+	let mut poly = super::Poly::new_with(&graph, 48_000, &crate::Slots::default()).expect("plays");
+
+	let input = vec![[0.0f32; 2]; crate::block::BLOCK];
+	let mut output = vec![[0.0f32; 2]; crate::block::BLOCK];
+
+	poly.process(&input, &[note(60)], &mut output);
+	assert_eq!(poly.voices.len(), 1, "the first note did not start a voice");
+
+	poly.process(&input, &[note(60)], &mut output);
+
+	assert_eq!(
+		poly.voices.len(),
+		2,
+		"the replaced voice was dropped instead of faded"
+	);
+	assert_eq!(
+		poly.voices.iter().filter(|voice| voice.fade > 0).count(),
+		1,
+		"the replaced voice is not fading"
+	);
+
+	// Two blocks are enough for a two-millisecond ramp to reach zero.
+	for _ in 0..3 {
+		poly.process(&input, &[], &mut output);
+	}
+
+	assert_eq!(poly.voices.len(), 1, "the faded voice never retired");
+}
+
+/// The voice limit steals the same way: the voice it takes fades out instead
+/// of stopping, and the new note still gets its own.
+#[test]
+fn a_stolen_voice_fades_out() {
+	let graph = crate::voice_patch();
+	let mut poly = super::Poly::new_with(&graph, 48_000, &crate::Slots::default())
+		.expect("plays")
+		.with_limit(1);
+
+	let input = vec![[0.0f32; 2]; crate::block::BLOCK];
+	let mut output = vec![[0.0f32; 2]; crate::block::BLOCK];
+
+	poly.process(&input, &[note(60)], &mut output);
+	poly.process(&input, &[note(64)], &mut output);
+
+	assert_eq!(poly.voices.len(), 2, "the stolen voice was dropped");
+	assert_eq!(
+		poly.voices.iter().filter(|voice| voice.fade > 0).count(),
+		1,
+		"the stolen voice is not fading"
+	);
+}
+
+/// The ramp runs from one to zero, never back up, so the cut it replaces is a
+/// slope and not a step.
+#[test]
+fn a_fade_runs_from_one_to_zero() {
+	assert_eq!(super::fade_gain(0, 0), 1.0);
+	assert_eq!(super::fade_gain(super::FADE_FRAMES, 0), 1.0);
+	assert_eq!(super::fade_gain(1, 0), 0.0);
+	assert_eq!(super::fade_gain(super::FADE_FRAMES, 95), 0.0);
+
+	let mut previous = 1.0;
+	for frame in 0..super::FADE_FRAMES as usize {
+		let gain = super::fade_gain(super::FADE_FRAMES, frame);
+		assert!(gain <= previous, "the ramp went back up at {frame}");
+		previous = gain;
+	}
+}
+
 #[test]
 fn a_released_voice_expires_even_when_it_keeps_sounding() {
 	// Released, still audible, past the two-second window.

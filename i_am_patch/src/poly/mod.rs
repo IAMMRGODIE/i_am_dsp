@@ -33,6 +33,15 @@ pub fn voices_of(graph: &Graph) -> usize {
 /// How many quiet blocks retire a voice whose graph has already faded out.
 const SILENT_BLOCKS: u32 = 150;
 
+/// How long a replaced or stolen voice takes to disappear, in frames: two
+/// milliseconds, long enough to hide the step a cut leaves and short enough not
+/// to be heard as a delay.
+const FADE_FRAMES: u32 = 96;
+
+/// The note a voice reports once it is fading out: no note-on matches it, and
+/// the retirement scan knows the ramp has finished.
+const NOTE_NONE: usize = usize::MAX;
+
 /// How long a released voice may keep ringing before its slot is free again,
 /// in blocks: two seconds, so a long release still finishes.
 fn release_blocks(rate: usize) -> u32 {
@@ -50,6 +59,18 @@ fn expired(age: u64, silent: u32, released: bool, release_age: u32, release_wind
 		|| (released && release_age >= release_window)
 }
 
+/// The gain a fading voice applies at `frame`, where `fade` is how many
+/// frames of the ramp are left: one at the first frame, zero at the last, so the
+/// cut the voice would have made is a slope instead.
+fn fade_gain(fade: u32, frame: usize) -> f32 {
+	if fade == 0 {
+		return 1.0;
+	}
+
+	let left = fade.saturating_sub(frame as u32);
+	left.saturating_sub(1) as f32 / (FADE_FRAMES as f32 - 1.0)
+}
+
 struct Voice {
 	engine: Engine,
 	pending: Vec<NoteEvent>,
@@ -58,6 +79,9 @@ struct Voice {
 	silent: u32,
 	released: bool,
 	release_age: u32,
+	/// Frames of fade left before the voice is retired, when the next note took
+	/// its place instead of its own note-off ending it.
+	fade: u32,
 }
 
 /// A polyphonic patch: one voice group and the graph around it.
@@ -545,20 +569,35 @@ impl Poly {
 				}
 				NoteEvent::NoteOn { channel, note, .. } => {
 					// A repeated note-on retriggers its own voice: some hosts send
-					// duplicates, and every extra voice runs the whole group.
+					// duplicates, and every extra voice runs the whole group. The voice
+					// it replaces ramps out over a few milliseconds instead of stopping:
+					// a waveform cut mid-cycle is a click.
 					if let Some(position) = self.voices.iter().position(|voice| voice.note == *note)
 					{
-						self.voices.remove(position);
+						self.voices[position].fade = FADE_FRAMES;
+						self.voices[position].note = NOTE_NONE;
 					}
 
-					if self.voices.len() >= self.limit {
+					let live = self
+						.voices
+						.iter()
+						.filter(|voice| voice.note != NOTE_NONE)
+						.count();
+
+					if live >= self.limit {
 						// A released voice is the one to lose; otherwise the oldest.
-						let position = self
+						let steal = self
 							.voices
 							.iter()
-							.position(|voice| voice.released)
-							.unwrap_or(0);
-						self.voices.remove(position);
+							.position(|voice| voice.released && voice.note != NOTE_NONE)
+							.or_else(|| {
+								self.voices.iter().position(|voice| voice.note != NOTE_NONE)
+							});
+
+						if let Some(position) = steal {
+							self.voices[position].fade = FADE_FRAMES;
+							self.voices[position].note = NOTE_NONE;
+						}
 					}
 
 					// A retired engine is built into again: its buffers are kept,
@@ -594,6 +633,7 @@ impl Poly {
 							silent: 0,
 							released: false,
 							release_age: 0,
+							fade: 0,
 						});
 					}
 				}
@@ -643,10 +683,16 @@ impl Poly {
 			voice.pending.clear();
 			voice.age += 1;
 
+			let fade = voice.fade;
+
 			for (frame, sample) in buffer.iter().take(frames).enumerate() {
-				mix.channels[0][frame] += sample[0];
-				mix.channels[1][frame] += sample[1];
+				let gain = fade_gain(fade, frame);
+
+				mix.channels[0][frame] += sample[0] * gain;
+				mix.channels[1][frame] += sample[1] * gain;
 			}
+
+			voice.fade = fade.saturating_sub(frames as u32);
 
 			// A released voice is retired once it has been quiet for a while, or
 			// when its release window runs out.
@@ -671,13 +717,18 @@ impl Poly {
 		while index < self.voices.len() {
 			let voice = &self.voices[index];
 
-			if expired(
-				voice.age,
-				voice.silent,
-				voice.released,
-				voice.release_age,
-				release_window,
-			) {
+			// A replaced voice is gone once its ramp reaches zero, whether or not
+			// the graph it ran ever went quiet.
+			let faded = voice.fade == 0 && voice.note == NOTE_NONE;
+
+			if faded
+				|| expired(
+					voice.age,
+					voice.silent,
+					voice.released,
+					voice.release_age,
+					release_window,
+				) {
 				let voice = self.voices.remove(index);
 
 				if self.spare.len() < POLYPHONY {
