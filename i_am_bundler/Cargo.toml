@@ -1,6 +1,6 @@
 [package]
 name = "i_am_bundler"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 description = "Turns a built i_am_plugin cdylib into the .vst3 / .clap layouts audio hosts expect."
 readme = "README.md"

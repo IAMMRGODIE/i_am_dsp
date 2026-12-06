@@ -1,6 +1,6 @@
 [package]
 name = "i_am_synths"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 
 # The synthesizer products: instruments, not effects. A product is the DSP, the

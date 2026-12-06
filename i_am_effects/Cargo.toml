@@ -1,6 +1,6 @@
 [package]
 name = "i_am_effects"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 
 # The web-faceplate effects: DSP, the parameter plumbing and one `web_plugin!`

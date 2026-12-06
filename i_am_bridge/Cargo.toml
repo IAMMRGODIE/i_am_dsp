@@ -1,6 +1,6 @@
 [package]
 name = "i_am_bridge"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 
 # The relay between an agent and the patcher instances inside a host: a broker

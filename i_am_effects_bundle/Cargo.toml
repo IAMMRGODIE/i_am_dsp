@@ -1,6 +1,6 @@
 [package]
 name = "i_am_effects_bundle"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 
 # Only the entry point: every product type, its DSP, its faceplate and the list

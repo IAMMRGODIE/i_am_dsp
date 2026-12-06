@@ -1,6 +1,6 @@
 [package]
 name = "i_am_synths_bundle"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 
 # Only the entry points: every product type, its DSP and its faceplate live in

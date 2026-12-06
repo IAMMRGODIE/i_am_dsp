@@ -1,6 +1,6 @@
 [package]
 name = "i_am_web_gui"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 
 # A faceplate for i_am_plugin drawn by a web view: parameters become JSON, the
