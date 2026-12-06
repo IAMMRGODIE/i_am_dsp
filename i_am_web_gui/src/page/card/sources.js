@@ -36,6 +36,48 @@
     return (Math.exp(t * factor) - 1) / (Math.exp(factor) - 1);
   }
 
+  /// A curve's value at one time, by the engine's rule: straight between the
+  /// points, bent by the from-point's bend, clamped to the first and last.
+  function curveValue(points, time) {
+    var x = Math.max(0, Math.min(1, time));
+
+    if (!points.length) return x;
+    if (points.length === 1 || x <= points[0].time) return points[0].value;
+
+    for (var index = 0; index < points.length - 1; index++) {
+      var from = points[index];
+      var to = points[index + 1];
+
+      if (x > to.time) continue;
+
+      var span = to.time - from.time;
+      if (span <= 1e-6) return to.value;
+
+      return from.value + (to.value - from.value) * bend((x - from.time) / span, from.bend || 0);
+    }
+
+    return points[points.length - 1].value;
+  }
+
+  /// The same shape as a fixed number of equal segments: sixteen steps are one
+  /// call rather than sixteen drags. The new points are read off the old curve,
+  /// so a corner keeps its place instead of being rounded into a ramp.
+  function divideCurve(points, count) {
+    var sorted = (points || []).slice().sort(function (a, b) { return a.time - b.time; });
+    var steps = Math.max(1, Math.round(count));
+
+    if (!sorted.length) return sorted;
+
+    var next = [];
+
+    for (var index = 0; index <= steps; index++) {
+      var time = index / steps;
+      next.push({ time: time, value: curveValue(sorted, time), bend: 0 });
+    }
+
+    return next;
+  }
+
 // A polyline that follows whatever curve it is given, putting points where they
   // are needed.
   //
@@ -566,6 +608,27 @@
       return points;
     }
 
+    /// Rounds a placed point to the caller's grid.
+    ///
+    /// The grid belongs to the curve: a LFO wants sixteenths, a MIDI map a note
+    /// per step. Alt is the same "place it freely" key the canvas uses to drop a
+    /// card off the grid.
+    function snapPosition(point, event) {
+      var grid = options.grid;
+
+      if (!grid || (event && event.altKey)) return point;
+
+      if (typeof grid.time === "number" && grid.time > 0) {
+        point.time = Math.max(0, Math.min(1, Math.round(point.time / grid.time) * grid.time));
+      }
+
+      if (typeof grid.value === "number" && grid.value > 0) {
+        point.value = Math.max(0, Math.min(1, Math.round(point.value / grid.value) * grid.value));
+      }
+
+      return point;
+    }
+
     function eventPoint(event) {
       var x;
       var y;
@@ -689,7 +752,7 @@
     function onMove(event) {
       if (!drag) return;
 
-      var position = eventPoint(event);
+      var position = snapPosition(eventPoint(event), event);
 
       if (drag.kind === "point") {
         if (options.movePoint) options.movePoint(drag.point, position);
@@ -722,7 +785,7 @@
     svg.ondblclick = function (event) {
       if (pointAt(event)) return;
 
-      var position = eventPoint(event);
+      var position = snapPosition(eventPoint(event), event);
       if (position.x < left || position.x > right || position.y < top || position.y > base) return;
 
       if (options.addPoint) options.addPoint(position, holder.points);
@@ -763,6 +826,8 @@
     curvePath: curvePath,
     adaptiveLine: adaptiveLine,
     drawPreview: drawPreview,
+    curveValue: curveValue,
+    divideCurve: divideCurve,
     drawMapping: drawMapping,
     drawMappingLive: drawMappingLive,
     editLfo: editLfo,

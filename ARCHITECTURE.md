@@ -473,6 +473,10 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   （`menus.js::insertMapIntoModulation`）。新 map 的曲线是空的，而空曲线就是恒等，所以插进去**声音不变**，直到画了曲线。
   一个前提：map 的输入会被折进 0..1，所以 from-base（默认）下插前插后完全等价；而 centered 下原本的 ±1 会变成 0..1，
   等于变成单极——要保留双向摆动就别改道。
+- **曲线编辑器按各自的网格吸附**（`attachCurveEditor` 的 `options.grid`）：LFO 十六分之一拍 ×0.1、MIDI 映射 1/127×1/127
+  （一步一个音号）、map 0.1×0.1；按住 **Alt** 自由放置，和画布拖动卡片时同一个键。网格属于曲线本身，所以由调用方给。
+- **右键卡片可以「Divide into 4/8/16 steps」**：`IAmCard.sources.divideCurve` 按时间等分重采样原曲线，一次得到阶梯形状。
+  注意它是重采样：落在两个等分点之间的折角会被采样点抹平，所以它适合「把形状切成 N 段」，不适合保留任意折角。
 - **map 卡片画出「输入落在曲线哪里」**：`/scopes` 的 `input` 对 map 节点发的是它这一块读到的控制值（`BlockNode::map_input`，
   从 `Poly::map_input` 取），输出取该节点 blocks 的最后一个值，所以卡片右上角是一个实时点 + `输入 · 输出` 的读数。
   曲线定义域是 0..1，而 LFO/随机/表摆幅在 ±1：**编译时**看这条控制线的上游 kind 决定要不要先折进 0..1

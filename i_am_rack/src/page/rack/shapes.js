@@ -142,6 +142,8 @@
 
   function drawLfo(svg, lfo, id) {
     IAmCard.sources.editLfo(svg, lfo, {
+      // Sixteenths of the cycle, the grid an LFO's steps live on; Alt frees the hand.
+      grid: { time: 1 / 16, value: 0.1 },
       commit: function (points) {
         sendNow("source." + id + ".points", serializeLfo(points)).then(load);
       }

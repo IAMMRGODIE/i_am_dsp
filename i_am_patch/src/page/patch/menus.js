@@ -175,6 +175,34 @@
       }));
     }
 
+    // A curve that steps cannot be dragged into sixteen equal parts by hand, so the
+    // menu does it in one go. Only the kinds whose curve is the node's points.
+    const curved = nodeOf(nodeId);
+    const curveKind = curved && (curved.kind === "lfo" || curved.kind === "map")
+      ? curved.kind
+      : "";
+
+    if (curveKind) {
+      const shown = (curved.points || []).length >= 2
+        ? curved.points
+        : curveKind === "map"
+          ? [{ time: 0, value: 0, bend: 0 }, { time: 1, value: 1, bend: 0 }]
+          : IAmCard.sources.preset(Math.round((curved.params && curved.params.shape) || 0));
+
+      for (const steps of [4, 8, 16]) {
+        menu.appendChild(menuButton("Divide into " + steps + " steps", () => {
+          closeMenu();
+          const next = IAmCard.sources.divideCurve(shown, steps);
+
+          op({
+            op: "set_points",
+            id: nodeId,
+            points: next.map((point) => [point.time, point.value, point.bend || 0]),
+          });
+        }));
+      }
+    }
+
     menu.appendChild(menuButton("Delete", () => {
       op({ op: "remove", id: nodeId });
       delete cards[nodeId];

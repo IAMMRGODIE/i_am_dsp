@@ -47,10 +47,15 @@
     svg.textContent = "";
     drawSourceStatic(svg, entry.node, entry.kind.id, dots, params, points);
 
+    // The grid belongs to the curve. A sixteenth of the cycle is where an LFO's
+    // steps live; a map's points are read as control values, so a tenth of the
+    // range is what a hand aims at. Alt places a point freely, the same key the
+    // canvas uses to drop a card off its grid.
     if (entry.kind.id === "lfo") {
       IAmCard.sources.editLfo(svg, { points: points.slice() }, {
         shape: params.shape,
         dots,
+        grid: { time: 1 / 16, value: 0.1 },
         commit: (next) => {
           op({
             op: "set_points",
@@ -67,6 +72,9 @@
       // modes keep separate point lists; the bend edits the segment after it.
       IAmCard.sources.editLfo(svg, { points: points.slice() }, {
         dots,
+        // One step is one note: the mapping is read as note/127, so a point per
+        // note lands exactly instead of wherever the hand stopped.
+        grid: { time: 1 / 127, value: 1 / 127 },
         paint: (next) => {
           svg.textContent = "";
           drawSourceStatic(svg, entry.node, "midi", dots, params, next);
@@ -90,6 +98,7 @@
       // written: the engine reads the same points when it next builds.
       IAmCard.sources.editLfo(svg, { points: points.slice() }, {
         dots,
+        grid: { time: 0.1, value: 0.1 },
         paint: (next) => {
           svg.textContent = "";
           drawSourceStatic(svg, entry.node, "map", dots, params, next);
