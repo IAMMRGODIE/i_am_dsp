@@ -105,6 +105,9 @@ pub struct Poly {
 	/// The voice graph's compiled plan, made once: a note builds an engine, not
 	/// a plan.
 	voice_plan: crate::compile::Plan,
+	/// The notes this block already started, so a duplicate note-on in one
+	/// event list makes one voice instead of two.
+	started: Vec<usize>,
 	/// Engines from retired voices, kept for the next note to build into.
 	spare: Vec<Engine>,
 	/// The last note each channel played, so the next one can glide from it.
@@ -290,6 +293,7 @@ impl Poly {
 			position: None,
 			limit: voices_of(graph),
 			voices: Vec::new(),
+			started: Vec::new(),
 			voice_plan,
 			spare: Vec::new(),
 			last_note: [None; 16],
@@ -449,6 +453,26 @@ impl Poly {
 		}
 	}
 
+	/// Releases the newest voice still holding `note`.
+	///
+	/// An off belongs to a note that is still down: with the same pitch stacked
+	/// (a re-struck note keeps its tail), the voice an earlier off already
+	/// released must not be the one this one takes.
+	fn release(&mut self, event: &NoteEvent, note: usize) {
+		let index = self
+			.voices
+			.iter()
+			.rposition(|voice| voice.note == note && !voice.released)
+			.or_else(|| self.voices.iter().rposition(|voice| voice.note == note));
+
+		if let Some(index) = index {
+			let voice = &mut self.voices[index];
+			voice.pending.push(event.clone());
+			voice.released = true;
+			voice.release_age = 0;
+		}
+	}
+
 	/// One node's last input as a block, for a card that draws both sides.
 	pub fn input_block(&self, step: usize) -> Option<crate::block::AudioBlock> {
 		self.outer.input_block(step)
@@ -551,33 +575,28 @@ impl Poly {
 	) {
 		let frames = input.len().min(BLOCK).min(out.len());
 
+		self.started.clear();
+
 		for event in events {
 			match event {
 				// A note-on with no velocity is the MIDI convention for a
 				// note-off; treating it as a new note would hold a voice forever.
 				NoteEvent::NoteOn { note, velocity, .. } if *velocity <= 0.0 => {
-					if let Some(voice) = self
-						.voices
-						.iter_mut()
-						.rev()
-						.find(|voice| voice.note == *note)
-					{
-						voice.pending.push(event.clone());
-						voice.released = true;
-						voice.release_age = 0;
-					}
+					self.release(event, *note);
 				}
 				NoteEvent::NoteOn { channel, note, .. } => {
-					// A repeated note-on retriggers its own voice: some hosts send
-					// duplicates, and every extra voice runs the whole group. The voice
-					// it replaces ramps out over a few milliseconds instead of stopping:
-					// a waveform cut mid-cycle is a click.
-					if let Some(position) = self.voices.iter().position(|voice| voice.note == *note)
-					{
-						self.voices[position].fade = FADE_FRAMES;
-						self.voices[position].note = NOTE_NONE;
+					// A duplicate in one event list is one note, not two voices: a host that
+					// sends the same note-on twice means it once.
+					if self.started.contains(note) {
+						continue;
 					}
 
+					self.started.push(*note);
+
+					// Otherwise the note starts a voice of its own: the one already playing
+					// keeps its tail, which is what re-striking a pluck should sound like.
+					// The voice limit is the only thing that takes a voice away, and it
+					// fades the one it takes instead of cutting it off.
 					let live = self
 						.voices
 						.iter()
@@ -653,18 +672,7 @@ impl Poly {
 					}
 				}
 				NoteEvent::NoteOff { note, .. } => {
-					// The newest voice of that note is the one this off belongs to;
-					// an older one with the same note was released by its own off.
-					if let Some(voice) = self
-						.voices
-						.iter_mut()
-						.rev()
-						.find(|voice| voice.note == *note)
-					{
-						voice.pending.push(event.clone());
-						voice.released = true;
-						voice.release_age = 0;
-					}
+					self.release(event, *note);
 				}
 				_ => {}
 			}

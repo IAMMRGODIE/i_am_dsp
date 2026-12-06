@@ -56,11 +56,19 @@ fn a_new_voice_takes_the_parameter_the_hand_moved() {
 	);
 }
 
-/// A repeated note-on replaces the voice playing that note, and the voice it
-/// replaces ramps out instead of being dropped mid-cycle: a waveform cut where
-/// it stands is a click.
+fn off(note: usize) -> NoteEvent {
+	NoteEvent::NoteOff {
+		channel: 0,
+		note,
+		velocity: 0.0,
+	}
+}
+
+/// A repeated note-on starts a voice of its own: the one already playing
+/// keeps its tail, which is what re-striking a pluck should sound like. The
+/// voice limit is the only thing that takes a voice away.
 #[test]
-fn a_repeated_note_fades_the_voice_it_replaces() {
+fn a_repeated_note_starts_another_voice() {
 	let graph = crate::voice_patch();
 	let mut poly = super::Poly::new_with(&graph, 48_000, &crate::Slots::default()).expect("plays");
 
@@ -75,20 +83,28 @@ fn a_repeated_note_fades_the_voice_it_replaces() {
 	assert_eq!(
 		poly.voices.len(),
 		2,
-		"the replaced voice was dropped instead of faded"
+		"the second note-on did not start a voice"
 	);
+	assert!(
+		poly.voices.iter().all(|voice| voice.fade == 0),
+		"a note that was not stolen was faded out"
+	);
+
+	// Each off ends the newest voice still holding that note, so a pair of
+	// ons and a pair of offs come back to the same place.
+	poly.process(&input, &[off(60)], &mut output);
 	assert_eq!(
-		poly.voices.iter().filter(|voice| voice.fade > 0).count(),
+		poly.voices.iter().filter(|voice| voice.released).count(),
 		1,
-		"the replaced voice is not fading"
+		"the first off released more than one voice"
 	);
 
-	// Two blocks are enough for a two-millisecond ramp to reach zero.
-	for _ in 0..3 {
-		poly.process(&input, &[], &mut output);
-	}
-
-	assert_eq!(poly.voices.len(), 1, "the faded voice never retired");
+	poly.process(&input, &[off(60)], &mut output);
+	assert_eq!(
+		poly.voices.iter().filter(|voice| voice.released).count(),
+		2,
+		"the second off left a voice holding"
+	);
 }
 
 /// The voice limit steals the same way: the voice it takes fades out instead
@@ -354,8 +370,11 @@ fn a_voice_glides_from_the_note_before_it() {
 	}
 }
 
+/// Every note-on that arrives in a block of its own is its own voice: a
+/// re-struck note keeps the tail of the one before it. The voice limit is what
+/// bounds the stack.
 #[test]
-fn a_repeated_note_on_reuses_its_voice() {
+fn a_repeated_note_stacks_a_voice() {
 	let graph = voice_patch();
 	let mut poly = Poly::new(&graph, 48_000).expect("poly builds");
 
@@ -367,8 +386,25 @@ fn a_repeated_note_on_reuses_its_voice() {
 
 	assert_eq!(
 		poly.voices.len(),
+		4,
+		"a repeated note-on made {} voices",
+		poly.voices.len()
+	);
+}
+
+/// Two note-ons of one pitch in the same event list are one note: a host that
+/// sends duplicates must not double the sound or eat a voice.
+#[test]
+fn a_duplicate_in_one_block_is_one_voice() {
+	let graph = voice_patch();
+	let mut poly = Poly::new(&graph, 48_000).expect("poly builds");
+
+	let _ = render(&mut poly, 4, &[(0, note(60)), (0, note(60))]);
+
+	assert_eq!(
+		poly.voices.len(),
 		1,
-		"a repeated note-on stacked {} voices",
+		"a duplicated note-on made {} voices",
 		poly.voices.len()
 	);
 }
