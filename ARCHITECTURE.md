@@ -604,7 +604,14 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
 2. 检查库是否真的导出了 VST3 入口（有 `vst3` feature 才有），没有就拒绝写 `.vst3`；
 3. 写 `<name>.clap`（Windows/Linux 单文件）与 `<name>.vst3`（目录，或 `--single-file`）。
 
-发一个版本要打的东西是**三个库 + 一个工具**。一个可加载库只有一个 `clap_entry`，所以产品再多也是每个库一个包。
+发一个版本要打的东西是**三个插件库 + 一个可选的 broker**：
+
+- 三个库出 **7 个插件文件**：effects 2（`.clap` + `.vst3`）、synths 2、patch 3（`.clap` 带两个产品，
+  `I Am Patch.vst3` 只有 generator，`I Am Patch Fx.vst3` 只有 effect）；
+- **`i_am_broker.exe`** 是 agent 桥接用的普通可执行文件，不是插件，`cargo bundle` 不碰它；用户不用 agent
+  就可以不装。
+
+一个可加载库只有一个 `clap_entry`，所以产品再多也是每个库一个包。
 
 patcher 是唯一需要分开打的一类：CLAP 支持一个库同时声明 effect 和 generator（宿主按 id 列出来），但
 clap-wrapper 的 VST3 会把库里**每一个** CLAP 插件都注册成 `kVstAudioEffectClass`（`wrapasvst3_entry.cpp` 写死的），
@@ -626,7 +633,8 @@ clap-wrapper 的 VST3 会把库里**每一个** CLAP 插件都注册成 `kVstAud
 | `cargo build --release -p i_am_bridge --bin i_am_broker` | `i_am_broker.exe`（约 1.1 MB，只有 `serde_json`/`clap`/`getrandom`/`subtle`） |
 
 `cargo bundle` 自己会 `cargo build --release`，产物落在 `target/release/`；`--features vst3` 才写 `.vst3`（要 C++ 工具链），
-不加就只出 `.clap`。broker 不是插件，bundler 不碰它：它是个普通可执行文件，agent 靠它和它的卡片找到实例。
+不加就只出 `.clap`。broker 走普通的 `cargo build --release`，不在 bundler 的流水线里：agent 靠它和它的卡片
+（`~/.i_am_patch/bridge.json`）找到实例，插件则主动连它，所以不用对 DAW 打洞。
 无头调试与 agent 用 `cargo build --release -p i_am_patch_product --bin i_am_patch_serve` 打同一个服务器。
 
 **`smoothing` 是按产品点名的开关**（`Plugin::SMOOTHED_PARAMETERS`，`SmoothedParameter::new("gain", 5.0)`）：
