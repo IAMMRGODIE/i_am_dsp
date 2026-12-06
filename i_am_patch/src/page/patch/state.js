@@ -154,6 +154,25 @@
     if (keep) savePrefs({ canvas_drag: dragMode });
   }
 
+  /// How finely a curve's editor divides its axis: steps per unit, or 0 for a free
+  /// hand. The points snap to it and the card draws it.
+  let curveGrid = 16;
+
+  /// Sets that, and keeps it.
+  ///
+  /// Only the ladder the server keeps is taken: a page that applied a number the
+  /// file refuses would draw a grid the next window does not have.
+  function setCurveGrid(divisions, keep = true) {
+    const next = [0, 4, 8, 16, 32, 64].includes(divisions) ? divisions : 16;
+
+    curveGrid = next;
+
+    const select = document.getElementById("curve-grid");
+    if (select) select.value = String(next);
+
+    if (keep) savePrefs({ curve_grid: next });
+  }
+
   /// Writes one setting to the machine's file.
   ///
   /// The page applies it either way: a setting that could not be kept is one that
@@ -194,11 +213,13 @@
     setDragMode(kept.canvas_drag, false);
 
     if (kept.stored === false) {
-      savePrefs({ canvas_drag: dragMode, snap: snapToGrid });
+      savePrefs({ canvas_drag: dragMode, snap: snapToGrid, curve_grid: curveGrid });
       return;
     }
 
     setSnap(kept.snap, false);
+
+    if (typeof kept.curve_grid === "number") setCurveGrid(kept.curve_grid, false);
   }
 
   /// One coordinate on the grid, or only whole units when the snap is off or

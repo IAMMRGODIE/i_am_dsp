@@ -47,6 +47,10 @@ pub struct Prefs {
 	pub canvas_drag: DragMode,
 	/// Whether a card dropped on the canvas lands on the grid.
 	pub snap: bool,
+	/// How finely a curve's editor divides its axis: the number of steps, or 0
+	/// for a free hand. Only the ladder below is kept, because a grid nobody can
+	/// see is a setting that looks broken.
+	pub curve_grid: u32,
 }
 
 impl Default for Prefs {
@@ -54,6 +58,7 @@ impl Default for Prefs {
 		Self {
 			canvas_drag: DragMode::Box,
 			snap: true,
+			curve_grid: 16,
 		}
 	}
 }
@@ -107,6 +112,15 @@ impl Prefs {
 			self.snap = snap;
 		}
 
+		if let Some(grid) = value
+			.get("curve_grid")
+			.and_then(serde_json::Value::as_u64)
+			.and_then(|grid| u32::try_from(grid).ok())
+			.filter(|grid| is_curve_grid(*grid))
+		{
+			self.curve_grid = grid;
+		}
+
 		self
 	}
 
@@ -141,12 +155,31 @@ impl Prefs {
 			}
 		}
 
+		if let Some(grid) = value.get("curve_grid") {
+			let Some(number) = grid.as_u64().and_then(|grid| u32::try_from(grid).ok()) else {
+				return Err("curve_grid is a whole number".to_string());
+			};
+
+			if is_curve_grid(number) {
+				self.curve_grid = number;
+				applied = true;
+			} else {
+				return Err(format!(
+					"{number} is not a curve grid: 4, 8, 16, 32, 64, or 0 for none"
+				));
+			}
+		}
+
 		Ok(applied)
 	}
 
 	/// These settings as the page reads them back.
 	pub fn json(&self) -> serde_json::Value {
-		serde_json::json!({ "canvas_drag": self.canvas_drag.name(), "snap": self.snap })
+		serde_json::json!({
+			"canvas_drag": self.canvas_drag.name(),
+			"snap": self.snap,
+			"curve_grid": self.curve_grid
+		})
 	}
 
 	/// Writes the settings, through a temporary file so a crash in the middle
@@ -173,6 +206,14 @@ impl Prefs {
 	}
 }
 
+/// Whether a number is a division a curve's grid may take: 0 is a free hand.
+///
+/// A ladder rather than a range: these are the counts a person divides by, and a
+/// grid of 7 has no name.
+fn is_curve_grid(divisions: u32) -> bool {
+	matches!(divisions, 0 | 4 | 8 | 16 | 32 | 64)
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -191,6 +232,7 @@ mod tests {
 
 		assert_eq!(prefs.canvas_drag, DragMode::Box);
 		assert!(prefs.snap);
+		assert_eq!(prefs.curve_grid, 16);
 	}
 
 	#[test]
@@ -204,6 +246,7 @@ mod tests {
 		let prefs = Prefs {
 			canvas_drag: DragMode::Pan,
 			snap: false,
+			curve_grid: 8,
 		};
 
 		prefs.write(&path).expect("a write");
@@ -213,12 +256,36 @@ mod tests {
 		let other = Prefs {
 			canvas_drag: DragMode::Box,
 			snap: true,
+			curve_grid: 0,
 		};
 
 		other.write(&path).expect("a second write");
 		assert_eq!(Prefs::read(&path), other);
 
 		let _ = std::fs::remove_file(&path);
+	}
+
+	#[test]
+	fn a_curve_grid_is_one_of_the_counts_people_divide_by() {
+		let mut prefs = Prefs::default();
+
+		assert!(
+			prefs
+				.set(&serde_json::json!({ "curve_grid": 8 }))
+				.expect("a grid")
+		);
+		assert_eq!(prefs.curve_grid, 8);
+
+		assert!(
+			prefs
+				.set(&serde_json::json!({ "curve_grid": 0 }))
+				.expect("off")
+		);
+		assert_eq!(prefs.curve_grid, 0);
+
+		// A count nobody can see as a grid is refused rather than kept.
+		assert!(prefs.set(&serde_json::json!({ "curve_grid": 7 })).is_err());
+		assert_eq!(prefs.curve_grid, 0);
 	}
 
 	#[test]

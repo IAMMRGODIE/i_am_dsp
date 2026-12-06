@@ -46,6 +46,19 @@ header .spacer{flex:1}
   color:var(--text2); background:var(--raised); border:1px solid #454545;
   border-radius:5px; cursor:pointer;
 }
+/* A setting beside the buttons: the label and the select share one box, so the
+   row still reads as a row of controls. */
+.tb-select{
+  display:inline-flex; align-items:center; gap:6px; height:24px; padding:0 8px;
+  font-size:11px; color:var(--text2); background:var(--raised);
+  border:1px solid #454545; border-radius:5px; flex:0 0 auto;
+}
+.tb-select:hover{border-color:var(--accent); color:var(--text1)}
+.tb-select select{
+  font:inherit; color:inherit; background:transparent; border:0; outline:none;
+  cursor:pointer; padding:0 2px;
+}
+.tb-select select option{background:var(--raised); color:var(--text1)}
 .tb:hover{border-color:var(--accent); color:var(--text1)}
 .tb.on{border-color:var(--accent); color:var(--text1); background:rgba(255,255,255,.07)}
 #stage{position:absolute;inset:40px 0 0 0;overflow:hidden}

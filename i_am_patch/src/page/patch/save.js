@@ -38,6 +38,14 @@
 
   snapButton.onclick = () => setSnap(!snapToGrid);
 
+  // The curve grid: one number for every curve the page edits.
+  const curveGridSelect = document.getElementById("curve-grid");
+
+  if (curveGridSelect) {
+    curveGridSelect.value = String(curveGrid);
+    curveGridSelect.onchange = () => setCurveGrid(Number(curveGridSelect.value));
+  }
+
   paintSnap();
 
   // How a plain drag on the empty canvas answers. The two conventions are one

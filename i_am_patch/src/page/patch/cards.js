@@ -47,15 +47,16 @@
     svg.textContent = "";
     drawSourceStatic(svg, entry.node, entry.kind.id, dots, params, points);
 
-    // The grid belongs to the curve. A sixteenth of the cycle is where an LFO's
-    // steps live; a map's points are read as control values, so a tenth of the
-    // range is what a hand aims at. Alt places a point freely, the same key the
-    // canvas uses to drop a card off its grid.
+    // The grid belongs to the curve, and the page keeps one answer for all of
+    // them: the toolbar's Grid setting. Both axes take the same division, so the
+    // cells are square and the picture is a grid rather than one set of lines.
+    // Alt places a point freely, the same key the canvas uses for a card.
+    const curveStep = curveGrid >= 2 ? { time: 1 / curveGrid, value: 1 / curveGrid } : null;
     if (entry.kind.id === "lfo") {
       IAmCard.sources.editLfo(svg, { points: points.slice() }, {
         shape: params.shape,
         dots,
-        grid: { time: 1 / 16, value: 0.1 },
+        grid: curveStep,
         commit: (next) => {
           op({
             op: "set_points",
@@ -98,7 +99,7 @@
       // written: the engine reads the same points when it next builds.
       IAmCard.sources.editLfo(svg, { points: points.slice() }, {
         dots,
-        grid: { time: 0.1, value: 0.1 },
+        grid: curveStep,
         paint: (next) => {
           svg.textContent = "";
           drawSourceStatic(svg, entry.node, "map", dots, params, next);

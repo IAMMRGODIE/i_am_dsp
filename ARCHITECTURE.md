@@ -473,8 +473,9 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   （`menus.js::insertMapIntoModulation`）。新 map 的曲线是空的，而空曲线就是恒等，所以插进去**声音不变**，直到画了曲线。
   一个前提：map 的输入会被折进 0..1，所以 from-base（默认）下插前插后完全等价；而 centered 下原本的 ±1 会变成 0..1，
   等于变成单极——要保留双向摆动就别改道。
-- **曲线编辑器按各自的网格吸附**（`attachCurveEditor` 的 `options.grid`）：LFO 十六分之一拍 ×0.1、MIDI 映射 1/127×1/127
-  （一步一个音号）、map 0.1×0.1；按住 **Alt** 自由放置，和画布拖动卡片时同一个键。网格属于曲线本身，所以由调用方给。
+- **曲线编辑器按各自的网格吸附**（`attachCurveEditor` 的 `options.grid`）：LFO 与 map 用页面的 **Grid** 设置（工具栏，4/8/16/32/64/off，
+  两条轴同一分度，存在 `prefs.json` 的 `curve_grid`，默认 16）；MIDI 映射固定 1/127×1/127（一步一个音号）；按住 **Alt** 自由放置，
+  和画布拖动卡片时同一个键。网格属于曲线本身，所以由调用方给——rack 页的 LFO 编辑器没有 prefs 通道，写死 1/16。
   网格会画在曲线下面（`<g class="curve-grid">`，白色 7% 的线，作为 svg 的第一个子节点），但**太密的轴不画**：
   一列小于 8 px 就省掉——LFO 有 17 条竖线、map 11 条，MIDI 一步一个音号的 128 列在这个尺寸下只会糊成一片，所以它没有线。
 - **右键卡片可以「Divide into 4/8/16 steps」**：`IAmCard.sources.divideCurve` 按时间等分重采样原曲线，一次得到阶梯形状。

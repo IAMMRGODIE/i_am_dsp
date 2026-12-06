@@ -14,6 +14,17 @@
   <span id="hint" class="hint">drag a card to move (Alt places it freely), a port to connect, the corner to scale it (Shift stretches one axis); the map in the corner jumps the window; the middle button pans; right-click to add a node; Delete removes</span>
   <span class="spacer"></span>
   <button id="snap" class="tb on" title="Snap cards to the grid (hold Alt to place one freely)" aria-pressed="true">Snap</button>
+  <label class="tb-select" title="The curve editor's grid: how finely a point snaps (hold Alt to place one freely)">
+    <span>Grid</span>
+    <select id="curve-grid">
+      <option value="4">4</option>
+      <option value="8">8</option>
+      <option value="16">16</option>
+      <option value="32">32</option>
+      <option value="64">64</option>
+      <option value="0">off</option>
+    </select>
+  </label>
   <button id="tidy" class="tb" title="Arrange the selection by signal flow, or the whole graph when nothing is selected">Tidy</button>
   <button id="zoom-out" class="tb" title="Zoom out">&minus;</button>
   <button id="zoom-in" class="tb" title="Zoom in">+</button>
