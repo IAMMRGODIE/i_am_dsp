@@ -10,6 +10,10 @@ vst3 = ["i_am_plugin/vst3"]
 # products cannot be sorted into a host's effect list. The .clap file is built
 # without this and carries both.
 effect-only = []
+# The other half: the generator alone, for the second .vst3. One feature per
+# product keeps the packaging in one crate; the .clap build uses neither and
+# declares the pair.
+generator-only = []
 # See the other bundles: the wrapper ramps what a product names, and this is the
 # switch that turns it on for a build.
 smoothing = ["i_am_plugin/smoothing"]
