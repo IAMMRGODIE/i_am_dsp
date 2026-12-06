@@ -9,7 +9,6 @@ members = [
 	"i_am_effects",
 	"i_am_effects_bundle",
 	"i_am_web_gui",
-	"i_am_rack",
 	"i_am_patch",
 	"i_am_patch_product",
 	"i_am_patch_bundle",

@@ -49,7 +49,6 @@ npm run lint                   # 页面脚本按各 crate 的 concat! 拼好再�
 | `i_am_web_gui/src/` | `Faceplate`、路由、IPC、`Scope`、`web_plugin!` |
 | `i_am_effects/`、`i_am_synths/` | 产品注册与面板选项 |
 | `i_am_patch/`、`i_am_patch_product/` | 图模型、编译、块引擎、patcher 页面 |
-| `i_am_rack/` | Multipass：分频、模块、调制矩阵、页面 |
 | `i_am_string/` | 物理建模弦（只依赖 `wide`，不依赖 `i_am_dsp`） |
 | `i_am_bridge/` | broker、出站桥、agent 协议 |
 | `*_bundle/` | 只放 `export_plugin!`，不放实现 |
@@ -75,7 +74,7 @@ npm run lint                   # 页面脚本按各 crate 的 concat! 拼好再�
 
 - 单元测试与实现同文件；拆成目录的模块放同目录的 `tests.rs`（`effects/delay/tests.rs`）；
   跨模块测试放 `src/tests.rs` 或 `src/tests/`；集成测试放各 crate 的 `tests/`。
-- 页面路由测试在 `i_am_rack/src/tests/` 与 `i_am_web_gui`：新增路由照抄它们的请求/响应辅助函数。
+- 页面路由测试在 `i_am_patch_product` 与 `i_am_web_gui`：新增路由照抄它们的请求/响应辅助函数。
 - 音频断言用确定性输入，有阈值的测试写明为什么是这个阈值。
 
 ## 硬性约束（违反会静默坏掉宿主里的工程）
@@ -89,7 +88,7 @@ npm run lint                   # 页面脚本按各 crate 的 concat! 拼好再�
 5. **界面改参数直接写 `ParamMap` 原子**，不走消息通道；消息只承载动作。
 6. **一个可加载库一个 `clap_entry`**：实现放普通 crate，入口放 `*_bundle`。
 7. **构造时不知道采样率**（占位 44.1 kHz）；依赖采样率的系数在 `on_activate` 重建。
-8. **`Value::Serialized` 是存档通道**（`rack_state`、`patch`），不是可编辑参数。
+8. **`Value::Serialized` 是存档通道**（`patch`），不是可编辑参数。
 
 ## 验证前端
 
@@ -98,7 +97,6 @@ npm run lint                   # 页面脚本按各 crate 的 concat! 拼好再�
 ```bash
 node tools/preview/preview.mjs cards          # 卡片/英雄区画廊（默认）
 node tools/preview/preview.mjs product gain   # 单个产品的真实面板
-node tools/preview/preview.mjs rack           # I Am Multipass 页面
 node tools/preview/preview.mjs patch          # patcher 的实时编辑器
 ```
 
@@ -112,11 +110,11 @@ node tools/preview/preview.mjs patch          # patcher 的实时编辑器
 ```bash
 npm install                    # 一次，装 eslint
 npm run lint                   # 全部 bundle
-node tools/lint/pages.mjs rack # 只查 crate 或名字匹配的那些
+node tools/lint/pages.mjs patch # 只查 crate 或名字匹配的那些
 ```
 
 `tools/lint/pages.mjs` 从各 crate 的 `concat!(include_str!(…))` 读出顺序（`i_am_web_gui` 的 `SCRIPT`/`CARD_SCRIPT`、
-`i_am_patch::PAGE_JS`、`i_am_rack::PAGE_JS`），按那个顺序拼成 bundle 交给 eslint，再把位置折回**原来的文件和行号**。
+`i_am_patch::PAGE_JS`），按那个顺序拼成 bundle 交给 eslint，再把位置折回**原来的文件和行号**。
 规则只查正确性：未定义的名字、被后来的同名函数顶掉的函数（`page/no-duplicate-function`）、没人读的变量；
 决定吞掉的异常必须叫 `ignore`——名字就是那句注释，`catch (error) {}` 会被告知改名。
 格式化不查——JavaScript 和 Rust 一样由人排。有 error 时退出码 1，只有 warning 时算过。加页面文件之后跑一次。
@@ -137,11 +135,6 @@ node tools/lint/pages.mjs rack # 只查 crate 或名字匹配的那些
 注册到 `i_am_synths_bundle`。转发用 `synth_product!`；`set_parameter` 有自定义逻辑时（鼓机写 kit 旋钮）用
 `synth_processor!`。预设类参数在编辑器的 command 钩子里处理，不要混进通用 `id=value` 解析。
 
-### 加一个 rack 模块
-
-`i_am_rack/src/module.rs` 的 `ModuleKind` 加变体 + 实现；卡片在 `i_am_rack/src/page/`；
-在 `i_am_rack/src/tests/modules.rs` 补一条「加到信号链后输出符合预期」。
-
 ### 加一个 patcher 节点
 
 `i_am_patch/src/nodes/`（按族分模块，`mod.rs` 的 `make_with` 是唯一分发点）用稳定字符串 id 注册
@@ -150,7 +143,7 @@ node tools/lint/pages.mjs rack # 只查 crate 或名字匹配的那些
 ### 动页面
 
 页面 JS 是**按固定顺序拼接**的一个 IIFE：新增文件必须同时改 `i_am_web_gui/src/lib.rs` 的 `SCRIPT`
-（或产品的 `PAGE_JS`：`i_am_rack::PAGE_JS`、`i_am_patch::PAGE_JS`）里的 `concat!` 顺序。
+（或产品的 `PAGE_JS`：`i_am_patch::PAGE_JS`）里的 `concat!` 顺序。
 `card.css` / `card.js` 是共享资产，改之前确认所有产品都还能看。
 
 ## 容易踩的坑
@@ -173,7 +166,6 @@ node tools/lint/pages.mjs rack # 只查 crate 或名字匹配的那些
 - **别的平台**：Windows/Linux 跑过（Linux 是 WSL2 + WSLg 的 Kali，要 `GDK_BACKEND=x11`），macOS 只是代码齐全。
   Linux 的页面事件循环靠宿主的 `clap_plugin_timer`，没有 timer 的宿主只画一帧。WebView2 需要可写 profile
   （默认 `%LOCALAPPDATA%\i_am_plugin_wry\WebView2-v2`，打不开看 `%TEMP%\i_am_plugin_wry\last-error.log`）。
-- **`I Am Multipass` 直接 `export_plugin!(Rack)`** 且是 cdylib；改 `i_am_effects` 时它会一起链接，别把 `clap_entry` 带进来。
   别同步上游覆盖 `vendor/wry`（那是绕窗口类全局注册的补丁）。
 
 ## 交付前检查

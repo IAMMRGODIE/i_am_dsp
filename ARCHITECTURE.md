@@ -1,8 +1,7 @@
 # i_am_dsp — 架构文档
 
-> 状态：15 个 crate；CLAP 与 VST3（经 `clap-wrapper`）；界面是网页面板（Windows 走 WebView2、Linux 走
-> WebKitGTK、macOS 走 WKWebView）。可加载产品：`I Am Effects Web`、`I Am Synths`、`I Am Patch`；
-> `I Am Multipass`（`i_am_rack`）自己就带 `export_plugin!`，可单独打包。
+> 状态：14 个 crate；CLAP 与 VST3（经 `clap-wrapper`）；界面是网页面板（Windows 走 WebView2、Linux 走
+> WebKitGTK、macOS 走 WKWebView）。可加载产品：`I Am Effects Web`、`I Am Synths`、`I Am Patch`。
 >
 > 本文描述代码**现在是什么样**（不写行数/测试数——它们每次提交都在变）。要做什么见根目录的
 > `patcher-design.md`、`multipass-rack-design.md`、`bundle-ui-ux-design.md`、`bpm-sync-research.md`、
@@ -18,7 +17,7 @@
 | 3 | 核心模型：处理形态、参数五层、稳定 id、时间、平滑 |
 | 4 | 宿主层 `i_am_plugin`：`Plugin` trait、线程、Editor 接缝、导出 |
 | 5 | 界面层 `i_am_web_gui`：元数据即布局、路由与 IPC、`web_plugin!` |
-| 6 | 产品层：effects、synths、patch、rack、string、打包 |
+| 6 | 产品层：effects、synths、patch、string、打包 |
 | 7 | DSP 清单 |
 | 8 | 构建、测试与调试（命令见 `AGENTS.md`） |
 | 9 | 不变量（改代码前先读） |
@@ -27,7 +26,7 @@
 ## 0. 一句话
 
 一套自研的 Rust 音频 DSP 库 + CLAP/VST3 插件包装 + 「参数元数据即界面」的网页面板；
-同一套积木拼出 49 个产品：38 个效果器、9 个合成器、2 个 patcher，外加 1 个 rack 宿主。
+同一套积木拼出 49 个产品：38 个效果器、9 个合成器、2 个 patcher。
 
 分层只有一条主线：
 
@@ -40,7 +39,7 @@ DSP 对象（Effect / Generator）
       ↑ 窗口与页面
 界面（i_am_web_gui：元数据→JSON→网页）
       ↑ 产品配方（web_plugin! / 自定义 page）
-产品（i_am_effects / i_am_synths / i_am_patch / i_am_rack）
+产品（i_am_effects / i_am_synths / i_am_patch）
 ```
 
 ## 1. 目标与非目标
@@ -49,7 +48,7 @@ DSP 对象（Effect / Generator）
 
 - 在 Rust 里写插件像写普通库：实现 `Effect`/`Generator` + `#[derive(Parameters)]`，其余（CLAP、状态、
   参数表、界面布局、打包）由框架承担。
-- 同一个 DSP 对象既能被插件包装，也能被 standalone demo、被测试、被别的产品（rack、patcher）复用。
+- 同一个 DSP 对象既能被插件包装，也能被 standalone demo、被测试、被别的产品（patcher）复用。
 - 参数元数据是界面的唯一来源：改一个参数的 `#[layout]`，网页上的位置、控件、单位随之改变，不写第二份布局。
 
 **非目标（当前）**
@@ -73,7 +72,6 @@ DSP 对象（Effect / Generator）
 | `i_am_patch` | DAG 图模型、编译、块引擎、复音、调制源、行文本格式 | `i_am_patch/src/lib.rs` |
 | `i_am_patch_product` | patcher 的两个产品（effect + generator）与页面路由 | `i_am_patch_product/src/patcher.rs` |
 | `i_am_bridge` | broker、出站桥、agent 协议 | `i_am_bridge/src/lib.rs` |
-| `i_am_rack` | `I Am Multipass`：四通道 rack、模块、调制矩阵、RackState | `i_am_rack/src/lib.rs` |
 | `*_bundle` | 3 个 `clap_entry` 入口，只做导出 | 同名 `lib.rs` |
 | `i_am_bundler` | `cargo bundle`：把 dylib 变成 `.clap` / `.vst3` | `i_am_bundler/src/main.rs` |
 
@@ -102,7 +100,7 @@ DSP 对象（Effect / Generator）
                   │              │                │  (节点里嵌入 effects + synths)
                   └──────┬───────┘                │
                          ▼                        ▼
-                   i_am_patch_product ◄────── i_am_rack
+                   i_am_patch_product
                          │  (也直接复用 effects)
                          ▼
               *_bundle（只有 export_plugin! 与 clap_entry）
@@ -111,14 +109,13 @@ DSP 对象（Effect / Generator）
 ### 2.3 为什么有 `*_bundle`
 
 `clap_entry` 是**全局符号**，一个库里只能有一个，否则两个插件链接到一起就冲突。所以产品本体放在
-`i_am_effects` / `i_am_synths` / `i_am_patch_product`（rack 之类的插件能复用同一份实现），可加载入口单独放
+`i_am_effects` / `i_am_synths` / `i_am_patch_product`（patcher 之类的插件能复用同一份实现），可加载入口单独放
 一个 `crate-type = ["cdylib"]` 的 bundle crate：它只有一行 `i_am_effects::export_all!()`，插件清单住在产品
 crate 里（加一个产品只改一处），由 `i_am_bundler` 按 `[package.metadata.i_am_dsp]`（name / vendor / id）打包。
 
   为什么清单不能直接放进产品 crate 再靠 `--features export` 打开：`vst3` 是**依赖特性**，`cargo build -p
-  i_am_rack --features vst3` 会让整张图里的 `i_am_plugin` 都带 `vst3`，而 clap-wrapper 的 `fsutil.o` 无条件
-  引用 `clap_entry`——产品 crate 一旦有 cdylib 目标，它也必须导出，否则链接就断；而真导出又会在 rack 的库里
-  撞上第二个 `clap_entry`。crate-type 不能按 feature 切换，所以那道边界只能是一个单独的 crate。
+  某个产品 --features vst3` 会让整张图里的 `i_am_plugin` 都带 `vst3`，而 clap-wrapper 的 `fsutil.o` 无条件
+  引用 `clap_entry`——产品 crate 一旦有 cdylib 目标，它也必须导出，否则链接就断；而真导出又会和 bundle 里的 `clap_entry` 撞车。crate-type 不能按 feature 切换，所以那道边界只能是一个单独的 crate。
 
 ## 3. 核心模型（`i_am_dsp`）
 
@@ -126,7 +123,7 @@ crate 里（加一个产品只改一处），由 `i_am_bundler` 按 `[package.me
 
 | trait | 方向 | 用在 |
 | --- | --- | --- |
-| `Effect<CHANNELS>` | 原地改写输入缓冲（`other` 是侧链） | 效果器、rack 模块、patcher 节点 |
+| `Effect<CHANNELS>` | 原地改写输入缓冲（`other` 是侧链） | 效果器、patcher 节点 |
 | `Generator<CHANNELS>` | 每样本产出一个 frame | 合成器、采样器、鼓机 |
 | `Processor` | **固定立体声** `[f32; 2]` 的宿主边界 | 插件产品 |
 
@@ -161,7 +158,7 @@ Paramed { value: T, params: ParamMap }              ← 「DSP 对象 + 它的�
   绕过表直接写原子不会通告，最迟在下一个块首被读到——界面上的开关晚一个块（10 ms）看不见，这是有意的。
 - 标识符是唯一真相：字段名（或元组位置）→ 可选 `#[id(prefix/name)]` → 嵌套用点号（`sub.a`）。
 - `Value` 五种：`Float` / `Int` / `Bool` / `Serialized` / `Nothing`。**`Serialized` 是保留通道**（宿主当不可编辑 blob
-  存档，rack 的 `rack_state`、patcher 的 `patch` 都靠它）。字节在存档里是**一个 CBOR 字节串**，不是「一字节一整数」
+  存档，patcher 的 `patch` 靠它）。字节在存档里是**一个 CBOR 字节串**，不是「一字节一整数」
   （派生 serde 的 `Vec<u8>` 是序列：28 MB 的音频会长成 55 MB）；字节是**共享**的 `Arc`，保存只拷指针
   （30 秒音频 11.4 ms → 5.6 ms）。旧工程那种逐字节形状仍读得进，写出去只有字节串。
 - 元数据 `ParameterMeta`：默认值、`Unit`（ms/Hz/beats/s/dB/% …，`format` 会把 0.5 渲染成 `1/8` 也能反解）、
@@ -300,13 +297,13 @@ Windows 与 Linux 都在真机上跑过（Linux 是 WSL2 + WSLg 的 Kali）；ma
 
 自定义协议：`GET /face`（控件/布局/模式/身份）、`/state`（值 + bypass）、`/scope` `/stereo`（无锁环形缓冲的 f32 二进制）、
 `/note` `/allowed` `/meter`、以及页面资产 `/kit.css` `/kit.js` `/card.css` `/card.js`；产品另有 `/clear` `/script`
-`/rack` `/patch` `/catalog` 之类。写回走 `window.ipc.postMessage`：`"cutoff=800"` 按 Value 类型解析后写进同一个
+`/patch` `/catalog` 之类。写回走 `window.ipc.postMessage`：`"cutoff=800"` 按 Value 类型解析后写进同一个
 `ParamMap` 原子；`"__bypass=1"` 写插件状态；其余给产品的 command 钩子，再不行变成 `Message`。
 
 ### 5.3 Scope（遥测）
 
 音频线程写、页面读，全程无锁：8192 帧容量、页面读 4096；写索引 Release 发布、Acquire 读，所以看到新索引就一定能看到
-之前的样本。`Channels::None/Mono/Stereo` 决定分配哪些环——几十个模块的 rack 里，没人看的模块不分配。
+之前的样本。`Channels::None/Mono/Stereo` 决定分配哪些环——几十个节点的 patch 里，没人看的不分配。
 
 ### 5.4 `web_plugin!`：产品配方
 
@@ -318,7 +315,7 @@ web_plugin!(GainWeb, GainDsp, |_| GainDsp::new(1.0),
 宏生成 `EffectProcessor` + bypass 原子 + `Scope` + `clear` 标志、`Parameters` 转发、`Processor`（旁通=干声、scope 记录
 输入/输出/侧链、处理音符）与 `Plugin`（`DESCRIPTOR`、`window_options`、`param_map`、`on_activate`、`editor`）。可选参数
 `mode`/`visible`/`header`/`switches`/`pages`/`hidden`/`ports`/`midi`/`tags`/`telemetry`/`clear`。`window_options(size, title)`
-给出 0.85 缩放、两轴可缩放的窗口（15 个产品共用；rack 与 patcher 版面不同，自己给尺寸）。
+给出 0.85 缩放、两轴可缩放的窗口（15 个产品共用；patcher 版面不同，自己给尺寸）。
 
 ### 5.5 一份描述，两个页面壳
 
@@ -338,7 +335,7 @@ patch 的产品卡就是它加节点 chrome。
 - **频谱画的是斜的**：`bandsPath` 给每段加 `3 dB × log2(f / 1 kHz)`（20 Hz −17 dB、1 kHz 0、20 kHz +13 dB）。数值仍是
   原始 dBFS，只有画法倾斜——音乐本身约 1/f，不倾斜则一屏高度大半花在低频上；+3 dB/oct 让粉噪显示成平线。
 - **边界**：产品页的 `.face` 壳与页面级交互（sampler 拖放/切片、IR 淡入淡出、wavetable、kick/snare 编辑器、脚本面板）
-  留在 kit 里——patch/rack 没有这些节点。要共享的是「描述 + 控件 + hero + 卡片布局语义」，不是「所有 DOM」。
+  留在 kit 里——patch 没有这些节点。要共享的是「描述 + 控件 + hero + 卡片布局语义」，不是「所有 DOM」。
 
 ## 6. 产品层
 
@@ -446,14 +443,12 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
 - **调制深度是「整段范围的百分比」**，归一化必须和**旋钮画的是同一条曲线**：log 参数用对数；**log 但 min ≤ 0** 的
   （gain 0..4、pan −1..1）用对称对数，比例尺是较大端点的 1%（`ParamDesc::symlog_scale`、JS `symlogScale`）。引擎把
   基值归一化、加 `depth × unit(源)` 再反归一化，所以 cutoff 的 11 个八度上 `depth=0.33` 约 3.6 个八度；环画在同一条
-  轴上，「环走多少」和「声音走多少」是一回事。patch 与 rack 各有一份映射（`graph/mod.rs`、`i_am_rack/src/engine/
-  render.rs`），都必须与页面的 `IAmCard.norm/at` 一致；rack 的实时调制预览复算的就是引擎那套算术，所以也要拿到
-  `unipolar` 标记。极性：envelope/env:note/pitch/midi 本就在 0..1，`centered` 与 `frombase` 结果相同；LFO/random/table 双极。
+  轴上，「环走多少」和「声音走多少」是一回事。patch 的映射（`graph/mod.rs`）必须与页面的 `IAmCard.norm/at` 一致，所以页面也要拿到 `unipolar` 标记。极性：envelope/env:note/pitch/midi 本就在 0..1，`centered` 与 `frombase` 结果相同；LFO/random/table 双极。
   默认 `FromBase`；控制率每 64 样本取一次。**深度面板（alt + 右键）的每一行都是一条链接**：`patch.mods` 的下标删除后
   会前移，编辑时按「源节点 + 目标参数」找回当前下标（`liveModSlot`）；没开面板时 alt + 拖旋钮改的是最后碰到的那一行。
 - `map` 是唯一**吃 control 吐 control** 的节点（一个控制入口、一个出口、没有参数，曲线就是全部内容）：调制是把控制
   加到参数的现有值上，map 是把一个控制按曲线变成另一个控制。拆分与合并成对、端口同名对得上：`split:ms`/`mix:ms`、
-  `split:lr`/`mix:lr`、`split:bands`/`mix:bands`（复用 rack 的 LR4 `crossover.rs`）。
+  `split:lr`/`mix:lr`、`split:bands`/`mix:bands`（复用 `crossover.rs` 的 LR4 分频）。
 - **`env:note` 是音符触发的 ADSR，作为一个控制源**（`nodes/note_env.rs`）：音频 `adsr` 是声部、`envelope` 是跟随器，
   两者都给不了参数一条每音符的轮廓。它没有输入、输出一根 control，靠 `BlockContext::events` 走 D/A/H/D/S/R；放进 VOICE 组
   就是每音符一份（组会因为这个调制链接把它吸进去），组外退化成「最后一个音」。控制率、块级，够给 cutoff/FM 深度用。
@@ -475,7 +470,7 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   等于变成单极——要保留双向摆动就别改道。
 - **曲线编辑器按各自的网格吸附**（`attachCurveEditor` 的 `options.grid`）：LFO 与 map 用页面的 **Grid** 设置（工具栏，4/8/16/32/64/off，
   两条轴同一分度，存在 `prefs.json` 的 `curve_grid`，默认 16）；MIDI 映射固定 1/127×1/127（一步一个音号）；按住 **Alt** 自由放置，
-  和画布拖动卡片时同一个键。网格属于曲线本身，所以由调用方给——rack 页的 LFO 编辑器没有 prefs 通道，写死 1/16。
+  和画布拖动卡片时同一个键。网格属于曲线本身，所以由调用方给。
   网格会画在曲线下面（`<g class="curve-grid">`，白色 7% 的线，作为 svg 的第一个子节点），但**太密的轴不画**：
   一列小于 8 px 就省掉——LFO 有 17 条竖线、map 11 条，MIDI 一步一个音号的 128 列在这个尺寸下只会糊成一片，所以它没有线。
 - **右键卡片可以「Divide into 4/8/16 steps」**：`IAmCard.sources.divideCurve` 按时间等分重采样原曲线，一次得到阶梯形状。
@@ -555,7 +550,7 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
   再接一根就是再叠一个声源；重复的同一根线由 `/op` 挡掉（否则只是变响）。**波表/振荡器输入也一样能接多根**，但它不是缓冲区，
   没有现成的东西可加：构造函数在装配时把每条边的表/振荡器建出来，包进 `SumTable`/`SumOsc`，**按条数归一化**（两张满幅表
   1:1 相加只会更响，那是音量变化而不是音色变化）。`midi`/`control` 输入仍只接一根。
-- 源图形（LFO/包络/随机/表）与 rack 共用 `i_am_web_gui/page/card/sources.js`，点编辑也在同一份实现里。
+- 源图形（LFO/包络/随机/表）与产品页共用 `i_am_web_gui/page/card/sources.js`，点编辑也在同一份实现里。
 #### Voice 状态：参数、槽、feed
 
 一个音符会新建一份完整 `Engine`，所以“页面改了，voice 跟不跟”要分三类看：
@@ -578,26 +573,7 @@ String / Fitted / Shapes / Additive / Spectrum / Script / Canvas / Drummer / Sam
 真正要保证的是上面两条 voice 契约。每个 slot/feed 产品都应有两条测试：**改完，held voice 跟不跟**，
 以及**改完，新 voice 从新状态出生吗**。
 
-### 6.4 `i_am_rack`（I Am Multipass）
-
-```
-input ─► LR4 分频 ─┬─ Low  ─► [串行模块…] ─► gain/pan/mute/solo ─┐
-                   ├─ Mid  ─► [串行模块…] ─► …                 ├─► sum ─► output
-                   ├─ High ─► [串行模块…] ─► …                 │
-                   └─ Full ─► [串行模块…] ─► …                 ┘
-                          ▲
-                 调制矩阵：LFO/包络/随机/表/音高/MIDI → 模块参数与 lane 控制
-```
-
-- 模块目录 38 种，几乎一个效果产品对应一种（Filter/Distortion/Compressor/Delay/Chorus/Reverb/Eq/…），
-  实现直接复用 `i_am_effects`。
-- 宿主只自动化 **8 个 macro + 32 个自动化槽**；其余全部住在序列化的 `RackState`（参数 `"rack_state"`）里，
-  所以工程存档、预设、A/B 比较都不需要新增宿主参数。
-- 页面：`/rack`、`/state`、`/modulation`、`POST /rack-command`、模块级 `/module-scope`、
-  `/module-bands`、`/module-ir` 等。撤销/重做与预设导入放在状态旁边的共享内存里。
-- 音频线程只在 dirty 时拿锁；稳态是一次原子交换，没有锁。
-
-### 6.5 `i_am_string`（物理建模）
+### 6.4 `i_am_string`（物理建模）
 
 拨、击、弓的差别只在激励点的接触律（单边位移约束 / 非线性毡力 / 速度摩擦），其余（色散损耗弦、
 端点、琴体）共享。弦本身有两种模型，`core::Core` 在两者间切换：
@@ -615,7 +591,7 @@ input ─► LR4 分频 ─┬─ Low  ─► [串行模块…] ─► gain/pan/
 模态组 1200 cent（重调就是给每个分音重算频率，滑过 Nyquist 的分音直接丢弃而不是折回成别名）；超出当新音。
 滑音等 cent 速率，音程越大滑得越急。
 
-### 6.6 打包：`i_am_bundler`
+### 6.5 打包：`i_am_bundler`
 
 `cargo bundle -p <bundle-crate> [--features vst3] [--no-vst3]`（`.cargo/config.toml` 里的 alias）：
 
@@ -635,7 +611,6 @@ input ─► LR4 分频 ─┬─ Low  ─► [串行模块…] ─► gain/pan/
 `cargo bundle` 自己会 `cargo build --release`，产物落在 `target/release/`；`--features vst3` 才写 `.vst3`（要 C++ 工具链），
 不加就只出 `.clap`。broker 不是插件，bundler 不碰它：它是个普通可执行文件，agent 靠它和它的卡片找到实例。
 无头调试与 agent 用 `cargo build --release -p i_am_patch_product --bin i_am_patch_serve` 打同一个服务器。
-Multipass 不在发布清单里；要发时它自己是 cdylib、没有 `*_bundle`，命令是 `cargo bundle -p i_am_rack --features vst3`。
 
 **`smoothing` 是按产品点名的开关**（`Plugin::SMOOTHED_PARAMETERS`，`SmoothedParameter::new("gain", 5.0)`）：
 三个 bundle 现在都转发它（`--features vst3,smoothing`），但**今天没有任何产品点名**，所以开了也不改变什么——

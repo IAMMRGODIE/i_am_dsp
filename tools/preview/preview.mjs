@@ -9,7 +9,6 @@
 //   node tools/preview/preview.mjs card gain        the same face as a patch card
 //   node tools/preview/preview.mjs compare gain     product page and card side by side
 //   node tools/preview/preview.mjs compare-all      every product, one picker page
-//   node tools/preview/preview.mjs rack             the Multipass page
 //   node tools/preview/preview.mjs patch            the patcher's live editor
 //
 // Flags:
@@ -21,7 +20,7 @@
 //   --shot DIR   write a png of each compare page with headless Chrome (compare <name>,
 //                compare-all); both "--shot DIR" and "--shot=DIR" work
 //
-// The product and rack pages are static: the page fetches the same JSON the
+// The product pages are static: the page fetches the same JSON the
 // plug-in serves over its custom protocol, and this server hands it the files
 // the dump examples wrote. The patcher is not: its page edits a live graph, so
 // this mode starts i_am_patch's own editor server and prints its URL.
@@ -97,8 +96,8 @@ function concatAsset(crateDirectory, name) {
 
 // Writes the shared page assets into dir.
 //
-// kind picks the kit: a faceplate page loads the metadata-driven kit, a rack
-// page loads the rack's own page script and styles.
+// kind picks the kit: a faceplate page loads the metadata-driven kit, the card
+// gallery loads the card kit.
 function refreshAssets(dir, kind) {
 	mkdirSync(dir, { recursive: true });
 	const files = {
@@ -106,17 +105,8 @@ function refreshAssets(dir, kind) {
 		"card.js": concatAsset("i_am_web_gui/src", "CARD_SCRIPT"),
 	};
 
-	if (kind === "rack") {
-		files["kit.css"] = readFileSync(path.join(REPO, "i_am_rack/src/page/rack.css"), "utf8");
-		files["kit.js"] = concatAsset("i_am_rack/src", "PAGE_JS");
-	} else {
-		files["kit.css"] = includeAsset("i_am_web_gui/src", "STYLE");
-		files["kit.js"] = concatAsset("i_am_web_gui/src", "SCRIPT");
-		// The card gallery also lays out a rack card, and that sheet is shared.
-		if (kind === "gallery") {
-			files["rack.css"] = readFileSync(path.join(REPO, "i_am_rack/src/page/rack.css"), "utf8");
-		}
-	}
+	files["kit.css"] = includeAsset("i_am_web_gui/src", "STYLE");
+	files["kit.js"] = concatAsset("i_am_web_gui/src", "SCRIPT");
 
 	for (const [name, body] of Object.entries(files)) {
 		writeFileSync(path.join(dir, name), body);
@@ -1257,9 +1247,9 @@ function main() {
 		return;
 	}
 
-	if (mode === "product" || mode === "rack") {
-		const name = mode === "product" ? args[args.indexOf("product") + 1] : null;
-		if (mode === "product" && (!name || name.startsWith("--"))) {
+	if (mode === "product") {
+		const name = args[args.indexOf("product") + 1];
+		if (!name || name.startsWith("--")) {
 			console.error("product needs a name, for example: preview.mjs product gain");
 			process.exit(2);
 		}
@@ -1267,18 +1257,13 @@ function main() {
 		const out = name ? path.join(dir, name) : dir;
 		if (!noBuild) {
 			mkdirSync(out, { recursive: true });
-			if (mode === "product") {
-				if (args.includes("--synth")) {
-					cargo(["run", "-q", "-p", "i_am_synths", "--example", "dump_synths", "--", out, name]);
-				} else {
-					cargo(["run", "-q", "-p", "i_am_effects", "--example", "dump_face", "--", out, name]);
-				}
-				copyFileSync(path.join(REPO, "i_am_web_gui/src/page/index.html"), path.join(out, "index.html"));
-				refreshAssets(out, "faceplate");
+			if (args.includes("--synth")) {
+				cargo(["run", "-q", "-p", "i_am_synths", "--example", "dump_synths", "--", out, name]);
 			} else {
-				cargo(["run", "-q", "-p", "i_am_rack", "--example", "dump_rack", "--", out]);
-				refreshAssets(out, "rack");
+				cargo(["run", "-q", "-p", "i_am_effects", "--example", "dump_face", "--", out, name]);
 			}
+			copyFileSync(path.join(REPO, "i_am_web_gui/src/page/index.html"), path.join(out, "index.html"));
+			refreshAssets(out, "faceplate");
 			console.log("built " + out);
 		}
 
@@ -1347,7 +1332,7 @@ function main() {
 	}
 
 	console.error("unknown mode: " + mode);
-	console.error("usage: preview.mjs [cards|product <name>|card <name>|compare <name>|compare-all|rack|patch] [--port N] [--dir DIR] [--no-build] [--synth] [--limit N]");
+	console.error("usage: preview.mjs [cards|product <name>|card <name>|compare <name>|compare-all|patch] [--port N] [--dir DIR] [--no-build] [--synth] [--limit N]");
 	process.exit(2);
 }
 
