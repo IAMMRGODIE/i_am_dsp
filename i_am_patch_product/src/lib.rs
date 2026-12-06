@@ -13,6 +13,15 @@ pub mod web;
 
 pub use patcher::{PatcherEffect, PatcherGenerator, SIZE};
 
+/// Both products, for the .clap file: CLAP lets one library declare an effect and
+/// a generator side by side, and a host lists them by their own ids.
+#[macro_export]
+macro_rules! export_all {
+	() => {
+		i_am_plugin::export_plugin!($crate::PatcherEffect, $crate::PatcherGenerator);
+	};
+}
+
 /// The effect, for the bundle that holds `clap_entry` by itself.
 ///
 /// One product per library: a VST3 bundle carries the classes of the library it

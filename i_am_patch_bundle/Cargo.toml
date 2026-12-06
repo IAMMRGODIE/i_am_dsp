@@ -5,6 +5,11 @@ edition = "2024"
 
 [features]
 vst3 = ["i_am_plugin/vst3"]
+# The library exports the effect alone, for the .vst3 half of the patcher: the VST3
+# entry registers every CLAP plugin in the library as one class, so a file with both
+# products cannot be sorted into a host's effect list. The .clap file is built
+# without this and carries both.
+effect-only = []
 # See the other bundles: the wrapper ramps what a product names, and this is the
 # switch that turns it on for a build.
 smoothing = ["i_am_plugin/smoothing"]
