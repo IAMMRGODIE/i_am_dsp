@@ -176,4 +176,6 @@ node tools/lint/pages.mjs patch # 只查 crate 或名字匹配的那些
 - [ ] 音频路径没有新增分配、锁、I/O、日志
 - [ ] 页面脚本改了：`npm run lint` 零 error
 - [ ] 产品有增减时产品 crate 的 `export_all!` 已同步，`cargo bundle` 仍能打包
+- [ ] 改了 `skills/patch-bridge/SKILL.md`：它只是**源**，DSH 加载的是副本
+  `~/.dsh/skills/patch-bridge/SKILL.md`（工作区之外，要提权或手动 `/prefs` 之外的一行 `cp` 才能同步）
 - [ ] 结构变了就同步 [ARCHITECTURE.md](ARCHITECTURE.md)
