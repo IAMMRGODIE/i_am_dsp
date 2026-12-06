@@ -386,6 +386,16 @@ pub trait ProcessContext: Any {
 	/// Clear all note events in the process.
 	fn clear_events(&mut self);
 
+	/// Starts the block's events over for the node about to run.
+	///
+	/// One note can have more than one listener in a patch: a generator plays it,
+	/// and an effect after it follows the same note to hold something in tune. A
+	/// context hands its events to one node at a time, so a consumer that has
+	/// already read them would leave the next one with silence. The engine calls
+	/// this before each node; a context that reads from a cursor starts it over.
+	/// The default does nothing, which is right for a context with one reader.
+	fn rewind_events(&mut self) {}
+
 	/// Tells the context which sample of the current block is about to be rendered.
 	///
 	/// The process loop calls this once per sample, before handing the context to an
@@ -449,6 +459,10 @@ impl<T: ProcessContext> ProcessContext for Box<T> {
 
 	fn clear_events(&mut self) {
 		self.as_mut().clear_events()
+	}
+
+	fn rewind_events(&mut self) {
+		self.as_mut().rewind_events()
 	}
 
 	fn events(&self) -> &[NoteEvent] {

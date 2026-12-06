@@ -68,6 +68,53 @@ fn a_note_beside_the_graph_changes_nothing_it_plays() {
 	}
 }
 
+/// A note belongs to the block, not to the first node that reads it: a drum
+/// machine takes the events it has played, and the synth beside it still has to
+/// hear the same note. Reading them used to be a take, so whichever node the
+/// plan ran first left every listener after it deaf.
+#[test]
+fn a_generator_that_reads_its_notes_leaves_them_for_the_next_one() {
+	let mut graph = Graph::new();
+	let midi = graph.add_node("input:midi", (0.0, 0.0)).expect("midi");
+	let drum = graph.add_node("synth:drummer", (100.0, 0.0)).expect("drum");
+	let synth = graph
+		.add_node("synth:additive", (100.0, 100.0))
+		.expect("synth");
+	let out = graph.add_node("out:audio", (200.0, 0.0)).expect("out");
+
+	graph.connect((midi, 0), (drum, 0));
+	graph.connect((midi, 0), (synth, 0));
+	graph.connect((drum, 0), (out, 0));
+	graph.connect((synth, 0), (out, 0));
+
+	let mut engine = Engine::new(&graph, 48_000).expect("the graph builds");
+	let input = vec![[0.0f32; 2]; BLOCK];
+
+	for block in 0..4 {
+		let events = if block == 0 {
+			vec![note_event(60)]
+		} else {
+			Vec::new()
+		};
+		let mut frame = vec![[0.0f32; 2]; BLOCK];
+
+		engine.process(&input, &events, &mut frame);
+	}
+
+	let step = engine.step_of(synth).expect("the synth ran");
+	let block = engine.tap_block(step).expect("the synth produced a block");
+	let peak = block
+		.channels
+		.iter()
+		.flat_map(|channel| channel.iter())
+		.fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+
+	assert!(
+		peak > 1e-3,
+		"the synth after the drum machine never heard the note: {peak}"
+	);
+}
+
 fn render_blocks(graph: &Graph, blocks: usize, notes: &[(u64, NoteEvent)]) -> Vec<[f32; 2]> {
 	let mut engine = Engine::new(graph, 48_000).expect("the graph builds");
 	let mut out = Vec::new();

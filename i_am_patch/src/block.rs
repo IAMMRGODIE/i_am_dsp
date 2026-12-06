@@ -120,6 +120,12 @@ pub struct BlockContext {
 pub struct PatchContext {
 	infos: ProcessInfos,
 	events: Vec<NoteEvent>,
+	/// How many of the block's events the node being processed has read.
+	///
+	/// A read is a cursor, not a take: a generator and the effect after it both
+	/// listen to the same note, so the engine starts the cursor over per node
+	/// instead of the first consumer eating the event for everyone.
+	taken: usize,
 	/// Which frame of the block is being processed.
 	///
 	/// A note belongs to the frame it arrives on, the way a host hands its events
@@ -140,6 +146,7 @@ impl PatchContext {
 		Self {
 			infos,
 			events: Vec::new(),
+			taken: 0,
 			sample: 0,
 		}
 	}
@@ -161,7 +168,9 @@ impl ProcessContext for PatchContext {
 			return None;
 		}
 
-		self.events.pop()
+		let event = self.events.get(self.taken)?.clone();
+		self.taken += 1;
+		Some(event)
 	}
 
 	fn send_event(&mut self, event: NoteEvent) {
@@ -169,14 +178,83 @@ impl ProcessContext for PatchContext {
 	}
 
 	fn events(&self) -> &[NoteEvent] {
-		if self.sample == 0 { &self.events } else { &[] }
+		if self.sample == 0 {
+			&self.events[self.taken.min(self.events.len())..]
+		} else {
+			&[]
+		}
 	}
 
 	fn clear_events(&mut self) {
-		self.events.clear();
+		self.taken = self.events.len();
+	}
+
+	fn rewind_events(&mut self) {
+		self.taken = 0;
+		self.sample = 0;
 	}
 
 	fn set_sample_offset(&mut self, sample: usize) {
 		self.sample = sample;
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn a_note() -> NoteEvent {
+		NoteEvent::NoteOn {
+			channel: 0,
+			note: 60,
+			velocity: 1.0,
+		}
+	}
+
+	/// Two listeners in one block both hear the note: a read is a cursor, so the
+	/// first one reading it does not take it away from the second.
+	#[test]
+	fn a_note_is_read_once_per_listener() {
+		let mut context = PatchContext::new(48_000);
+		context.send_event(a_note());
+
+		context.rewind_events();
+		assert_eq!(context.events().len(), 1);
+		assert!(context.next_event().is_some());
+		assert!(context.events().is_empty());
+
+		// The next node starts over.
+		context.rewind_events();
+		assert_eq!(context.events().len(), 1);
+	}
+
+	/// A node that clears the events says "I am done with them", not "there were
+	/// none": the block still has them for the node after it.
+	#[test]
+	fn clearing_the_events_leaves_them_for_the_next_listener() {
+		let mut context = PatchContext::new(48_000);
+		context.send_event(a_note());
+
+		context.rewind_events();
+		context.clear_events();
+		assert!(context.events().is_empty());
+
+		context.rewind_events();
+		assert_eq!(context.events().len(), 1);
+	}
+
+	/// A note belongs to the frame it arrives on: a node that walks the block
+	/// frame by frame sees it at the top and not again.
+	#[test]
+	fn a_note_belongs_to_the_top_of_the_block() {
+		let mut context = PatchContext::new(48_000);
+		context.send_event(a_note());
+
+		context.rewind_events();
+		assert_eq!(context.events().len(), 1);
+
+		context.set_sample_offset(1);
+		assert!(context.events().is_empty());
+		assert!(context.next_event().is_none());
 	}
 }

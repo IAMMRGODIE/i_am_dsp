@@ -796,6 +796,7 @@ impl Engine {
 			let inputs = &self.inputs[step];
 			let outputs = &mut self.outputs[step];
 
+			context.context.rewind_events();
 			node.process(&mut context, inputs, outputs);
 
 			for (port, buffer) in self.outputs[step].iter().enumerate() {
@@ -930,6 +931,7 @@ impl Engine {
 			let inputs = &self.inputs[step];
 			let outputs = &mut self.outputs[step];
 
+			context.context.rewind_events();
 			node.process(&mut context, inputs, outputs);
 
 			for (port, buffer) in self.outputs[step].iter().enumerate() {
