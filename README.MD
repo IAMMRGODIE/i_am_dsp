@@ -79,7 +79,7 @@ cargo bundle -p i_am_effects_bundle --features vst3,smoothing
 - **保存偏慢**：工程保存要把 patch 的文本连同负载一起写，负载大的工程（`presets/` 里那几个几 MB 的）更明显。
 - **缓冲区占用高于成熟商业合成器，常驻内存反而更小**：大概是缓存策略的取舍——不预分配大缓冲，代价是运行时的块开销更高。
 - **VST3 没有充分测试**：目前完整做完的 demo 曲全部用 CLAP。参数平滑的标记（`Plugin::SMOOTHED_PARAMETERS`）还没落到具体产品上，所以 VST3 的 automation 是每块跳变、没有逐样本摊平——Live 这类依赖平滑自动化的宿主，体验会明显不如 CLAP 版本。
-- **内容不足**：preset 只有 `presets/` 里的 30 个 `.iamp`（偏 brostep、个人风格明显），波表与采样素材也缺；alpha 阶段请自备素材。
+- **内容不足**：preset 只有 30 个 `.iamp`，波表与采样素材也缺；alpha 阶段请自备素材。
 
 ## 贡献
 
