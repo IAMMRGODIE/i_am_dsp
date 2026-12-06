@@ -88,4 +88,10 @@ cargo bundle -p i_am_effects_bundle --features vst3,smoothing
 
 ## 开源协议
 
-MPL 2.0
+代码（14 个 crate）：**MPL 2.0**。
+
+随发布包提供的 preset（`presets/` 下的 `.iamp`，含里面嵌的波表 / 采样 / IR）：**CC BY-SA 4.0**。
+
+- 在曲子里用这些 preset、或用它们调出来的音色：**不需要署名**。
+- 把 `.iamp`（或里面的 `.txt` patch 文本）原样或改过之后再分发：需要署名，并同样按 CC BY-SA 4.0 发布。
+- 细则与署名模板见 `presets/README.md`，嵌入音频的清单见 `presets/PAYLOADS.md`。
