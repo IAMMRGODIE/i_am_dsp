@@ -230,6 +230,46 @@ fn rms(samples: &[f32]) -> f32 {
 	(samples.iter().map(|x| x * x).sum::<f32>() / samples.len() as f32).sqrt()
 }
 
+fn note_off(note: usize) -> crate::NoteEvent {
+	crate::NoteEvent::NoteOff {
+		channel: 0,
+		note,
+		velocity: 0.0,
+	}
+}
+
+/// A note pressed twice is two envelopes, and one off ends one of them: the
+/// pitch is still held until its own off arrives.
+#[test]
+fn an_off_ends_one_of_two_notes_on_the_same_pitch() {
+	let mut adsr = adsr();
+	adsr.attack_time = 1.0;
+	adsr.release_time = 50.0;
+
+	render(&mut adsr, 64, &[note_on(60), note_on(60)]);
+	assert_eq!(
+		adsr.note_playing[&60].len(),
+		2,
+		"the second note-on did not stack"
+	);
+
+	render(&mut adsr, 64, &[note_off(60)]);
+
+	let held = adsr.note_playing[&60]
+		.iter()
+		.filter(|playing_note| playing_note.release.is_none())
+		.count();
+	assert_eq!(held, 1, "one off ended every note of the pitch");
+
+	render(&mut adsr, 64, &[note_off(60)]);
+
+	let held = adsr.note_playing[&60]
+		.iter()
+		.filter(|playing_note| playing_note.release.is_none())
+		.count();
+	assert_eq!(held, 0, "the second off left a note holding");
+}
+
 /// A note pressed at a given velocity.
 fn note_on_with(note: usize, velocity: f32) -> crate::NoteEvent {
 	crate::NoteEvent::NoteOn {

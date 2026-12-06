@@ -731,14 +731,22 @@ impl<
 						.push(playing_note);
 				}
 				NoteEvent::NoteOff { note, .. } => {
-					if let Some(playing_notes) = self.note_playing.remove(note) {
-						for mut playing_note in playing_notes {
-							let sample = self.sample_count(playing_note.count);
+					// One off ends one press: with the same pitch stacked (a re-struck
+					// note keeps its tail), the newest one still held is the one it ends.
+					// `Stop` is the event that ends them all.
+					let newest = self.note_playing.get(note).and_then(|playing_notes| {
+						playing_notes
+							.iter()
+							.rposition(|playing_note| playing_note.release.is_none())
+					});
+
+					if let Some(index) = newest {
+						let count = self.note_playing[note][index].count;
+						let sample = self.sample_count(count);
+
+						if let Some(playing_notes) = self.note_playing.get_mut(note) {
+							let playing_note = &mut playing_notes[index];
 							playing_note.release = Some((sample, playing_note.count));
-							self.note_playing
-								.entry(*note)
-								.or_default()
-								.push(playing_note);
 						}
 					}
 				}
