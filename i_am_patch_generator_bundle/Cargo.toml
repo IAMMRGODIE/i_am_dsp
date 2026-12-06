@@ -11,9 +11,9 @@ smoothing = ["i_am_plugin/smoothing"]
 crate-type = ["cdylib"]
 
 [package.metadata.i_am_dsp]
-name = "I Am Patch Generator"
+name = "I Am Patch"
 vendor = "iamplugins"
-id = "iamdsp.patch.generator"
+id = "iamdsp.patch"
 
 [dependencies]
 i_am_patch_product = { workspace = true }

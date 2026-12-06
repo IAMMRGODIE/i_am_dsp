@@ -76,7 +76,7 @@ impl Drop for Patcher {
 /// Implements the four traits a product needs, with the boundary differences
 /// passed in: the effect takes audio, the generator does not.
 macro_rules! product {
-	($name:ident, $id:literal, $description:literal, $tags:expr, $ports:expr, $generator:expr) => {
+	($name:ident, $id:literal, $title:literal, $description:literal, $tags:expr, $ports:expr, $generator:expr) => {
 		/// See the module docs.
 		pub struct $name(Patcher);
 
@@ -208,7 +208,7 @@ macro_rules! product {
 		}
 
 		impl Plugin for $name {
-			const DESCRIPTOR: Descriptor = Descriptor::new($id, "I Am Patch")
+			const DESCRIPTOR: Descriptor = Descriptor::new($id, $title)
 				.with_vendor("iamplugins")
 				.with_version(env!("CARGO_PKG_VERSION"))
 				.with_description($description)
@@ -269,6 +269,7 @@ use i_am_dsp::prelude::{Parameters, Value};
 product!(
 	PatcherEffect,
 	"iamdsp.patch.effect",
+	"I Am Patch Fx",
 	"A patcher: an effect whose graph the page edits.",
 	&[Tag::AudioEffect],
 	&[AudioPort { name: "Main" }, AudioPort { name: "Sidechain" }],
@@ -278,6 +279,7 @@ product!(
 product!(
 	PatcherGenerator,
 	"iamdsp.patch.generator",
+	"I Am Patch",
 	"A patcher: a generator whose graph the page edits.",
 	&[Tag::Instrument, Tag::Synthesizer],
 	&[],

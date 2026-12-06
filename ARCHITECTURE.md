@@ -611,13 +611,17 @@ clap-wrapper 的 VST3 会把库里**每一个** CLAP 插件都注册成 `kVstAud
 两个类塞进一个 `.vst3` 时宿主很难按类别分开。所以 `.clap` 用默认 feature 打（两个产品），`.vst3` 用
 `effect-only` / generator 库各打一个（一个文件一个类），`--no-clap` / `--no-vst3` 决定写哪一半。
 
+名字也跟着这个分工走：**generator 叫 `I Am Patch`，effect 叫 `I Am Patch Fx`**。名字来自宿主看到的 descriptor
+（`product!` 宏现在多一个 title 参数，`Descriptor::new($id, $title)`），所以两种格式里都是这样；VST3 的**文件名**
+由打包时的 `--name` 决定，和 descriptor 的名字保持一致。
+
 | 命令 | 产物 |
 | --- | --- |
 | `cargo bundle -p i_am_effects_bundle --features vst3` | `I Am Effects Web.clap` + `.vst3/`（43 个效果器） |
 | `cargo bundle -p i_am_synths_bundle --features vst3` | `I Am Synths.clap` + `.vst3/`（9 个合成器） |
 | `cargo bundle -p i_am_patch_bundle --features vst3 --no-vst3` | `I Am Patch.clap`（effect + generator，一个文件） |
-| `cargo bundle -p i_am_patch_bundle --features vst3,effect-only --no-clap` | `I Am Patch.vst3`（只有 effect） |
-| `cargo bundle -p i_am_patch_generator_bundle --features vst3 --no-clap` | `I Am Patch Generator.vst3`（只有 generator） |
+| `cargo bundle -p i_am_patch_bundle --features vst3,effect-only --no-clap --name "I Am Patch Fx"` | `I Am Patch Fx.vst3`（只有 effect） |
+| `cargo bundle -p i_am_patch_generator_bundle --features vst3 --no-clap` | `I Am Patch.vst3`（只有 generator） |
 | `cargo build --release -p i_am_bridge --bin i_am_broker` | `i_am_broker.exe`（约 1.1 MB，只有 `serde_json`/`clap`/`getrandom`/`subtle`） |
 
 `cargo bundle` 自己会 `cargo build --release`，产物落在 `target/release/`；`--features vst3` 才写 `.vst3`（要 C++ 工具链），
