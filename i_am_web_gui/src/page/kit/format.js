@@ -1,8 +1,4 @@
 // Part two: the number formatting and the value mapping.
-  function clamp(value, low, high) {
-    return Math.min(high, Math.max(low, value));
-  }
-
   function element(tag, className) {
     var node = document.createElement(tag);
     if (className) node.className = className;

@@ -13,10 +13,6 @@
   var SWEEP = 270;
   var knobEditor = null;
 
-  function clamp(value, low, high) {
-    return Math.min(high, Math.max(low, value));
-  }
-
   /// The scale of the smooth logarithmic map used when a logarithmic range
   /// reaches zero or goes negative. It is 1% of the larger endpoint, so the
   /// middle of a bipolar knob spends more travel near zero without making the

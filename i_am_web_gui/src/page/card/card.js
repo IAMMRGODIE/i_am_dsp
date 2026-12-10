@@ -325,7 +325,7 @@
     var body = document.createElement("div");
     body.className = "mcard-body";
 
-    var bodyControls = [];
+    var bodyEntries = [];
     var liveKnobs = Object.create(null);
 
     (options.controls || []).forEach(function (spec) {
@@ -336,37 +336,13 @@
       if (el && el.__live) liveKnobs[spec.id] = el.__live;
 
       body.appendChild(el);
-      bodyControls.push({ spec: spec, el: el });
+      bodyEntries.push({ id: spec.id, el: el });
     });
 
     card.appendChild(body);
 
     function applyVisibility() {
-      if (!bodyControls) return;
-
-      // A switch trades one branch of a pair for the other: the delay's free
-      // time gives way to its beats, the chorus's hertz to its beats.
-      var hidden = Object.create(null);
-      (options.switches || []).forEach(function (row) {
-        var on = Number(values[row.control] || 0) !== 0;
-        (on ? row.off : row.on).forEach(function (id) {
-          hidden[id] = true;
-        });
-      });
-
-      var allowed = null;
-      if (options.visible) {
-        for (var i = 0; i < options.visible.length; i++) {
-          if (Number(options.visible[i][0]) === currentMode) {
-            allowed = options.visible[i][1];
-          }
-        }
-      }
-
-      bodyControls.forEach(function (entry) {
-        var show = (!allowed || allowed.indexOf(entry.spec.id) >= 0) && !hidden[entry.spec.id];
-        entry.el.style.display = show ? "" : "none";
-      });
+      cardVisibility(bodyEntries, options, values, currentMode, false);
     }
 
     applyVisibility();

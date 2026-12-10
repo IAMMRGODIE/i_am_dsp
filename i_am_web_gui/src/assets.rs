@@ -3,6 +3,7 @@ pub(crate) const PAGE: &str = include_str!("page/index.html");
 pub(crate) const STYLE: &str = include_str!("page/kit.css");
 /// The page's script, one IIFE split over the files in page/kit.
 pub(crate) const SCRIPT: &str = concat!(
+	include_str!("page/card/shared.js"),
 	include_str!("page/kit/state.js"),
 	include_str!("page/kit/format.js"),
 	include_str!("page/kit/controls.js"),
@@ -27,7 +28,9 @@ pub const CARD_STYLE: &str = include_str!("page/card.css");
 /// to the pictures it belongs to: no piece can stand alone, and the page loads
 /// the concatenation as one script.
 pub const CARD_SCRIPT: &str = concat!(
+	include_str!("page/card/shared.js"),
 	include_str!("page/card/base.js"),
+	include_str!("page/card/visibility.js"),
 	include_str!("page/card/analysis.js"),
 	include_str!("page/card/heroes-spectrum.js"),
 	include_str!("page/card/heroes-scope.js"),
