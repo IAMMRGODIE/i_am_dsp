@@ -2,6 +2,8 @@
 
 use super::*;
 
+use super::api_docs::API_ROUTES;
+
 /// Every route and op the patcher page asks for.
 ///
 /// The page is the definition of what a person can do to a patch, so it is
