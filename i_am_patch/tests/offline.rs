@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use i_am_dsp::prelude::NoteEvent;
+use i_am_dsp::test_support::peak_frames as peak;
 use i_am_patch::block::{AudioBlock, BLOCK, BlockContext, Buffer};
 use i_am_patch::engine::Engine;
 use i_am_patch::graph::Graph;
@@ -51,13 +52,6 @@ fn constant(graph: &Graph, blocks: usize) -> Vec<[f32; 2]> {
 	}
 
 	frames
-}
-
-fn peak(frames: &[[f32; 2]]) -> f32 {
-	frames
-		.iter()
-		.flat_map(|frame| frame.iter())
-		.fold(0.0f32, |peak, sample| peak.max(sample.abs()))
 }
 
 fn chain(kind: &str, params: &[(&str, f32)]) -> Graph {

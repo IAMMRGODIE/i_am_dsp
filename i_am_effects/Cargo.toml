@@ -18,6 +18,10 @@ default = []
 # absence of steps, and only some parameters want that.
 smoothing = ["i_am_plugin/smoothing"]
 
+[dev-dependencies]
+# The crate's tests compare loudness, and that helper lives with the library.
+i_am_dsp = { workspace = true, features = ["testing"] }
+
 [dependencies]
 i_am_dsp = { workspace = true }
 i_am_dsp_derive = { workspace = true }

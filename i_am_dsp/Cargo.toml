@@ -16,6 +16,9 @@ sin_table = []
 standalone = ["eframe", "real_time_demo", "cpal"]
 real_time_demo = ["egui", "anyhow", "egui_file"]
 rhai = ["dep:rhai", "dep:rhai-rand"]
+# The test helpers (`i_am_dsp::test_support`), for another crate's tests. Off by
+# default so a release build carries none of them.
+testing = []
 
 [dependencies]
 i_am_dsp_derive.workspace = true

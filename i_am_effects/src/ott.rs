@@ -331,9 +331,7 @@ impl Plugin for OttWeb {
 mod tests {
 	use super::*;
 
-	fn rms(samples: &[f32]) -> f32 {
-		(samples.iter().map(|sample| sample * sample).sum::<f32>() / samples.len() as f32).sqrt()
-	}
+	use i_am_dsp::test_support::rms;
 
 	#[test]
 	fn depth_zero_is_dry() {
