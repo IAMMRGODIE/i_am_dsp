@@ -13,7 +13,7 @@ use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use crate::{
 	Effect, ProcessContext,
 	effects::{filter::Biquad, phase_vocoder::overlap_add_gain},
-	tools::ring_buffer::RingBuffer,
+	tools::{ring_buffer::RingBuffer, smoother::time_coefficient},
 };
 
 /// The most bands the bank can hold.
@@ -254,8 +254,8 @@ impl<const CHANNELS: usize> VocoderEffect<CHANNELS> {
 
 	fn update_times(&mut self) {
 		let fs = self.sample_rate;
-		self.attack_coefficient = (-1.0 / (self.attack.max(0.1) * 0.001 * fs)).exp();
-		self.release_coefficient = (-1.0 / (self.release.max(1.0) * 0.001 * fs)).exp();
+		self.attack_coefficient = time_coefficient(self.attack.max(0.1), fs);
+		self.release_coefficient = time_coefficient(self.release.max(1.0), fs);
 		self.last_attack = self.attack;
 		self.last_release = self.release;
 	}

@@ -6,7 +6,7 @@ use crate::{
 	Effect, ProcessContext,
 	effects::prelude::{Convolver, HilbertTransform, hilbert_transform},
 	prelude::{Parameters, SyncedTime},
-	tools::ring_buffer::RingBuffer,
+	tools::{ring_buffer::RingBuffer, smoother::time_coefficient},
 };
 
 /// The main trait for envelopes
@@ -390,8 +390,8 @@ impl<const CHANNELS: usize> Enveloper<CHANNELS> for PeakDetector<CHANNELS> {
 
 	fn input_value(&mut self, input: &mut [f32; CHANNELS]) {
 		let sample_rate = self.sample_rate as f32;
-		let attack_factor = 1.0 - (-1.0 / (self.attack_ms * sample_rate / 1000.0)).exp();
-		let release_factor = 1.0 - (-1.0 / (self.release_ms * sample_rate / 1000.0)).exp();
+		let attack_factor = 1.0 - time_coefficient(self.attack_ms, sample_rate);
+		let release_factor = 1.0 - time_coefficient(self.release_ms, sample_rate);
 
 		let attack_factor = attack_factor.min(1.0);
 		let release_factor = release_factor.min(1.0);

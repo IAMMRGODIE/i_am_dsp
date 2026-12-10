@@ -9,11 +9,15 @@
 use i_am_dsp_derive::Parameters;
 
 use crate::tools::gain_computer::{db_to_linear, expander_gain_db, limiter_gain_db, linear_to_db};
+use crate::tools::smoother::time_coefficient;
 use crate::{Effect, ProcessContext};
 
-/// The one-pole coefficient that reaches about 63 % of a step in the given time.
+/// The one-pole coefficient the detector and the shaper charge with.
+///
+/// [`time_coefficient`] is the arithmetic; the floor is this file's policy: a
+/// time of zero would divide.
 fn coefficient(milliseconds: f32, sample_rate: f32) -> f32 {
-	(-1.0 / (milliseconds.max(0.01) * 0.001 * sample_rate)).exp()
+	time_coefficient(milliseconds.max(0.01), sample_rate)
 }
 
 /// The loudest absolute sample in a frame, so the detector is linked across channels.

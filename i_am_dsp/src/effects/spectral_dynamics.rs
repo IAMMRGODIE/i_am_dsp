@@ -17,6 +17,7 @@ use crate::prelude::{FrequencyMapper, page_position};
 use crate::tools::curve_pages::CurvePages;
 use crate::tools::gain_computer::{CompanderCurve, db_to_linear, linear_to_db};
 use crate::tools::page::{blend, segment_bend};
+use crate::tools::smoother::time_coefficient;
 
 /// How far a curve point at 0 or 1 moves its bin's threshold, in dB.
 const CURVE_RANGE_DB: f32 = 36.0;
@@ -431,8 +432,8 @@ impl FrequencyMapper for SpectralDynamics {
 
 		if self.attack != self.seen_attack || self.release != self.seen_release {
 			let rate = self.sample_rate.max(1) as f32;
-			self.attack_coefficient = (-1.0 / (self.attack.max(0.01) * 0.001 * rate)).exp();
-			self.release_coefficient = (-1.0 / (self.release.max(0.01) * 0.001 * rate)).exp();
+			self.attack_coefficient = time_coefficient(self.attack.max(0.01), rate);
+			self.release_coefficient = time_coefficient(self.release.max(0.01), rate);
 			self.seen_attack = self.attack;
 			self.seen_release = self.release;
 		}

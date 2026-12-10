@@ -15,6 +15,8 @@ use std::sync::atomic::{AtomicI32, Ordering};
 
 use super::biquad_design as design;
 
+use crate::tools::smoother::time_coefficient;
+
 /// The low/mid crossover.
 const XO_LOW: f32 = 88.3;
 /// The mid/high crossover.
@@ -312,14 +314,14 @@ impl OttCore {
 
 		let time = settings.time.clamp(0.0, 1.0);
 		let time_scale = 0.1 + 1.9 * time;
-		let tau_attack = ATTACK_MS * 1e-3 * time_scale;
-		let tau_release = RELEASE_MS * 1e-3 * time_scale;
-		let tau_rms = RMS_MS * 1e-3;
+		let tau_attack = ATTACK_MS * time_scale;
+		let tau_release = RELEASE_MS * time_scale;
+		let tau_rms = RMS_MS;
 		let fs = self.sample_rate;
 
-		self.alpha_attack = (-1.0 / (tau_attack * fs)).exp();
-		self.alpha_release = (-1.0 / (tau_release * fs)).exp();
-		self.alpha_rms = (-1.0 / (tau_rms * fs)).exp();
+		self.alpha_attack = time_coefficient(tau_attack, fs);
+		self.alpha_release = time_coefficient(tau_release, fs);
+		self.alpha_rms = time_coefficient(tau_rms, fs);
 
 		self.input_gain_lin = db_to_lin(settings.input_gain);
 		self.output_gain_lin = db_to_lin(settings.output_gain);
