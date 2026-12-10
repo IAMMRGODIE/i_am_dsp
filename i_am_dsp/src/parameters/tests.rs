@@ -1,5 +1,5 @@
+use super::ids::hash_identifier;
 use super::*;
-use crate::parameters::traits::hash_identifier;
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -530,7 +530,7 @@ fn a_count_follows_what_a_wrapper_holds() {
 /// writing it.
 #[test]
 fn a_payload_rides_as_one_byte_string() {
-	use crate::parameters::traits::{from_binary, to_binary};
+	use super::{from_binary, to_binary};
 
 	let payload: Vec<u8> = (0..64 * 1024).map(|index| index as u8).collect();
 	let encoded = to_binary(&Value::Serialized(payload.clone().into())).expect("the value encodes");
@@ -551,7 +551,7 @@ fn a_payload_rides_as_one_byte_string() {
 /// to be a sequence of integers, and the reader takes that shape too.
 #[test]
 fn a_payload_saved_as_a_list_still_reads() {
-	use crate::parameters::traits::{from_binary, to_binary};
+	use super::{from_binary, to_binary};
 
 	// What the derive wrote then: the variant tag, then one integer per byte.
 	#[derive(serde::Serialize)]
