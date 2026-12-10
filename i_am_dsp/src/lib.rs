@@ -19,6 +19,9 @@ pub mod prelude;
 pub mod processor;
 pub mod tools;
 
+#[cfg(test)]
+mod test_support;
+
 pub use processor::{GeneratorEffect, Message, Processor};
 
 #[doc(hidden)]

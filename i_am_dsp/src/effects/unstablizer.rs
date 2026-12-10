@@ -222,6 +222,7 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for Unstablizer<CHANNELS> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::test_support::note_on;
 	use crate::{Effect, ProcessContext, ProcessInfos};
 
 	struct TestContext {
@@ -251,14 +252,6 @@ mod tests {
 
 		fn clear_events(&mut self) {
 			self.events.clear();
-		}
-	}
-
-	fn note_on(note: usize) -> NoteEvent {
-		NoteEvent::NoteOn {
-			channel: 0,
-			note,
-			velocity: 1.0,
 		}
 	}
 

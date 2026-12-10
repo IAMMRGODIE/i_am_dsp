@@ -3,6 +3,7 @@
 use super::*;
 use crate::ProcessContext;
 use crate::generators::wavetable::{SineWave, TableOsc};
+use crate::test_support::{note_on, rms};
 
 type TestAdsr = Adsr<TableOsc<SineWave>, EqualTemperament, 2>;
 
@@ -177,14 +178,6 @@ impl ProcessContext for OneSample {
 	}
 }
 
-fn note_on(note: usize) -> crate::NoteEvent {
-	crate::NoteEvent::NoteOn {
-		channel: 0,
-		note,
-		velocity: 1.0,
-	}
-}
-
 /// Renders `samples` samples, delivering `events` on the first one.
 fn render(adsr: &mut TestAdsr, samples: usize, events: &[crate::NoteEvent]) -> Vec<f32> {
 	let mut output = Vec::with_capacity(samples);
@@ -223,11 +216,6 @@ fn discontinuity(samples: &[f32]) -> f32 {
 	}
 
 	worst / peak
-}
-
-/// The loudness of a signal, which is what a velocity ramp moves.
-fn rms(samples: &[f32]) -> f32 {
-	(samples.iter().map(|x| x * x).sum::<f32>() / samples.len() as f32).sqrt()
 }
 
 fn note_off(note: usize) -> crate::NoteEvent {

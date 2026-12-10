@@ -1,11 +1,8 @@
 use super::*;
+use crate::test_support::rms;
 
 fn render(kit: &mut DrumInstrument, count: usize) -> Vec<f32> {
 	(0..count).map(|_| kit.next_sample()).collect()
-}
-
-fn rms(samples: &[f32]) -> f32 {
-	(samples.iter().map(|sample| sample * sample).sum::<f32>() / samples.len().max(1) as f32).sqrt()
 }
 
 #[test]
