@@ -12,6 +12,8 @@
 
 use i_am_dsp_derive::Parameters;
 
+use crate::tools::notes::{note_frequency, note_of_frequency};
+
 use crate::{
 	Effect, NoteEvent, ProcessContext,
 	effects::{
@@ -105,12 +107,12 @@ impl FrequencyMapper for SpectralRetuneMapper {
 			return (frequency, amplitude);
 		}
 
-		let midi = 69.0 + 12.0 * (frequency / 440.0).log2();
+		let midi = note_of_frequency(frequency);
 		let Some(target) = nearest_allowed_note(midi, (self.notes as u16) & 0x0fff) else {
 			self.bins[index] = frequency;
 			return (frequency, amplitude);
 		};
-		let target = 440.0 * 2.0_f32.powf((target - 69.0) / 12.0);
+		let target = note_frequency(target);
 
 		let blended = frequency * (target / frequency).powf(self.strength.clamp(0.0, 1.0));
 		self.bins[index] += (blended - self.bins[index]) * self.coefficient();

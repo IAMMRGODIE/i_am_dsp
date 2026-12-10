@@ -14,6 +14,8 @@
 
 use i_am_dsp_derive::Parameters;
 
+use crate::tools::notes::note_frequency;
+
 use crate::{Effect, ProcessContext, tools::interpolate::cubic_interpolate};
 
 /// The lowest note the delay line has to hold (20 Hz).
@@ -27,11 +29,6 @@ pub const MAX_VOICES: usize = 16;
 
 /// How long a released string takes to fade out, so a note off cannot click.
 const RELEASE_SECONDS: f32 = 0.02;
-
-/// The frequency of a MIDI note, with A4 = 69 = 440 Hz.
-fn note_frequency(note: f32) -> f32 {
-	440.0 * 2.0_f32.powf((note - 69.0) / 12.0)
-}
 
 /// A polyBLEP correction for a naive saw at the given phase and step.
 fn poly_blep(phase: f32, step: f32) -> f32 {

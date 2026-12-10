@@ -537,8 +537,9 @@ impl Oscillator {
 	}
 }
 
+/// The frequency of a note, from the one conversion this crate has.
 fn note_frequency(note: u8) -> f32 {
-	440.0 * 2f32.powf((note as f32 - 69.0) / 12.0)
+	crate::instrument::note_to_frequency(note as f32)
 }
 
 /// Interpolate two measured channels partial by partial, in log pitch.

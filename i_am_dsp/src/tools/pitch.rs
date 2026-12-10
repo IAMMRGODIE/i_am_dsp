@@ -242,7 +242,7 @@ impl PitchTracker {
 			}
 
 			let frequency = self.sample_rate / period;
-			let midi_note = 69.0 + 12.0 * (frequency / 440.0).log2();
+			let midi_note = crate::tools::notes::note_of_frequency(frequency);
 
 			return Some(PitchEstimate {
 				frequency,

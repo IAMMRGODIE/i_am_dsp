@@ -280,7 +280,7 @@ impl SamplerVoice {
 	fn note(&self) -> f32 {
 		let pitch = if self.pitch > 1.0 { self.pitch } else { 440.0 };
 
-		69.0 + 12.0 * (pitch / 440.0).log2()
+		crate::tools::notes::note_of_frequency(pitch)
 	}
 
 	/// How the sample is played at the current time: pitched by the note, with a
@@ -794,7 +794,7 @@ mod tests {
 		for note in [60.0, 62.0, 64.0, 65.0] {
 			Oscillator::<2>::set_pitch(
 				&mut voice,
-				440.0 * 2.0_f32.powf((note - 69.0) / 12.0),
+				crate::tools::notes::note_frequency(note),
 				48_000,
 			);
 

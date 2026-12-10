@@ -1,5 +1,7 @@
 use super::*;
 
+use crate::tools::notes::note_frequency;
+
 impl DrumInstrument {
 	pub(super) fn snare_base(&self) -> Curve {
 		self.snare_shared
@@ -613,8 +615,7 @@ impl DrumInstrument {
 
 	/// The toms: one membrane, tuned by the note.
 	pub(super) fn tom_recipe(&self, note: u8) -> Recipe {
-		let frequency =
-			440.0 * 2f32.powf((note as f32 - 69.0) / 12.0) * self.tom_tune.clamp(0.4, 2.5);
+		let frequency = note_frequency(note as f32) * self.tom_tune.clamp(0.4, 2.5);
 		let decay = self.amp_end(Drum::Tom);
 		let ratios = [1.0, 1.593, 2.135, 2.296, 2.653];
 		let gains = [1.0, 0.55, 0.3, 0.18, 0.1];

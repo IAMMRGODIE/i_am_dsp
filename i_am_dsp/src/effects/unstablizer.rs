@@ -30,15 +30,12 @@ const DEFAULT_WINDOW_SIZE: usize = 2048;
 const DEFAULT_WINDOW_FACTOR: f32 = 0.6;
 /// The highest note number that is tracked.
 const MAX_NOTE: usize = 128;
-/// The note number of A4, which the reference pitch is the frequency of.
-const A4_NOTE: f32 = 69.0;
-
 /// Returns the frequency of a note number, in Hz.
 ///
 /// `reference_pitch` is the frequency of A4, and the note numbers follow the
 /// MIDI convention, where 69 is A4 and every step is a semitone.
 pub fn note_frequency(reference_pitch: f32, note: f32) -> f32 {
-	reference_pitch * 2.0_f32.powf((note - A4_NOTE) / 12.0)
+	crate::tools::notes::note_frequency_from(reference_pitch, note)
 }
 
 /// The notes that are held right now, in the order they were pressed.
