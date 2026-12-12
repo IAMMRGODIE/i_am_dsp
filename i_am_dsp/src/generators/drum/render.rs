@@ -20,8 +20,10 @@ impl DrumInstrument {
 
 	/// Shares the six one-shot slots with the editor.
 	pub fn with_samples(mut self, slots: Arc<Samples>) -> Self {
-		self.samples = Some(slots.clone());
-		self.samples_seen = slots.generation();
+		self.samples = Some(slots);
+		// Adopt first: recording the generation before it made `adopt_samples`
+		// decide there was nothing new, so samples loaded before the host activated
+		// the instrument were dropped.
 		self.adopt_samples();
 
 		self

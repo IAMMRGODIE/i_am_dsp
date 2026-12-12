@@ -253,6 +253,13 @@ impl<const ORDER: usize, const CHANNELS: usize> Effect<CHANNELS>
 		0
 	}
 
+	fn clear_tail(&mut self) {
+		self.hilbert_transform.reset();
+		self.filter.clear_state();
+		self.phase_real = 1.0;
+		self.phase_imag = 0.0;
+	}
+
 	#[cfg(feature = "real_time_demo")]
 	fn name(&self) -> &str {
 		"IIR Freq Shifter"

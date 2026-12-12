@@ -82,8 +82,6 @@ pub struct OuterWider {
 	pub bandwidth: f32,
 
 	#[skip]
-	sample_rate: usize,
-	#[skip]
 	lows: Biquad<1>,
 	#[skip]
 	shifter: IIRFreqShifter<8, 1>,
@@ -111,7 +109,6 @@ impl OuterWider {
 			low_cut: 150.0,
 			cutoff: 1_000.0,
 			bandwidth: 1_600.0,
-			sample_rate,
 			lows,
 			shifter: IIRFreqShifter::new(sample_rate, 1.5),
 			disperser,
@@ -175,14 +172,15 @@ impl Effect<2> for OuterWider {
 	}
 
 	fn clear_tail(&mut self) {
-		self.lows.set_to_default_state();
-		self.shifter = IIRFreqShifter::new(self.sample_rate, self.shift);
-		self.disperser = Disperser::<1>::new(self.sample_rate);
-		self.disperser
-			.set_biquad_count(Self::sections(self.disperse));
-		self.disperser
-			.set_filter_parameters(self.cutoff, self.bandwidth);
-		self.seen_low_cut = self.low_cut;
+		// Clear the state, not the design: `set_to_default_state` reset the low cut
+		// filter's coefficients to passthrough, and the `seen_low_cut` write below
+		// then kept it bypassed. Rebuilding the shifter and the disperser here also
+		// allocated on the audio thread.
+		self.lows.clear_state();
+		self.shifter.clear_tail();
+		self.disperser.clear_tail();
+		// The next block re-applies the low cut, so nothing else can leave it bypassed.
+		self.seen_low_cut = f32::NAN;
 	}
 }
 

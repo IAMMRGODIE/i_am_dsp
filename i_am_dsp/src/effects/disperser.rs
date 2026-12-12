@@ -115,6 +115,12 @@ impl<const CHANNELS: usize> Disperser<CHANNELS> {
 }
 
 impl<const CHANNELS: usize> Effect<CHANNELS> for Disperser<CHANNELS> {
+	fn clear_tail(&mut self) {
+		for biquad in &mut self.biquads {
+			biquad.clear_state();
+		}
+	}
+
 	fn delay(&self) -> usize {
 		0
 	}

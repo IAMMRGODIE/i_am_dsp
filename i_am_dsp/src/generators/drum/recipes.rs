@@ -85,8 +85,9 @@ impl DrumInstrument {
 
 	/// Shares the fitted preset with the editor.
 	pub fn with_fit_slot(mut self, slot: Arc<FitSlot>) -> Self {
-		self.fit_slot = Some(slot.clone());
-		self.fit_seen = slot.generation();
+		self.fit_slot = Some(slot);
+		// As with the one-shots: the adopt has to run before the generation is
+		// written, or it sees nothing new.
 		self.adopt_fit();
 
 		self

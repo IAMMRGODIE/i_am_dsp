@@ -102,24 +102,34 @@ impl<const DELAY_LINES: usize> FeedbackMatrix<DELAY_LINES> {
 	/// Recognizes a stored dense matrix that is a Householder reflection, so
 	/// presets saved with the default matrix keep the O(DELAY_LINES) mix.
 	fn from_dense(matrix: Mat<DELAY_LINES>) -> Self {
-		// An off diagonal element is -2 u_i u_j, so the column of the largest
-		// component fixes the sign of every component.
+		// H = I - 2 u uᵀ, so the diagonal is 1 - 2 u_i²: the *largest* component is
+		// the most negative diagonal. Picking the largest |H_ii| instead found the
+		// smallest component, and dividing by it lost the sign and the precision.
 		let mut pivot = 0;
-		let mut largest = 0.0;
+		let mut smallest = f32::INFINITY;
+
 		for (i, row) in matrix.iter().enumerate() {
-			if row[i].abs() > largest {
-				largest = row[i].abs();
+			if row[i] < smallest {
+				smallest = row[i];
 				pivot = i;
 			}
 		}
-		let pivot_vector = ((1.0 - matrix[pivot][pivot]) / 2.0).max(0.0).sqrt();
-		if pivot_vector < 1e-6 {
+
+		let square = ((1.0 - matrix[pivot][pivot]) / 2.0).max(0.0);
+
+		if square < 1e-12 {
 			// The matrix is the identity.
 			return Self::identity();
 		}
+
+		let pivot_vector = square.sqrt();
 		let mut vector = [0.0; DELAY_LINES];
+		vector[pivot] = pivot_vector;
+
 		for i in 0..DELAY_LINES {
-			vector[i] = -matrix[i][pivot] / (2.0 * pivot_vector);
+			if i != pivot {
+				vector[i] = -matrix[i][pivot] / (2.0 * pivot_vector);
+			}
 		}
 		let is_householder = matrix.iter().enumerate().all(|(i, row)| {
 			row.iter().enumerate().all(|(j, elem)| {

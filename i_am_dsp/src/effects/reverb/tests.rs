@@ -1,6 +1,42 @@
 use super::*;
 use crate::prelude::Biquad;
 
+/// A stored dense matrix that is a Householder reflection is recognized, so the
+/// fast mix is kept instead of the dense product.
+#[test]
+fn a_dense_householder_is_recognized() {
+	const D: usize = 8;
+
+	let vector: [f32; D] = core::array::from_fn(|i| (i as f32 + 1.0) / 204.0_f32.sqrt());
+	let mut matrix = [[0.0_f32; D]; D];
+
+	for i in 0..D {
+		for j in 0..D {
+			let identity = if i == j { 1.0 } else { 0.0 };
+
+			matrix[i][j] = identity - 2.0 * vector[i] * vector[j];
+		}
+	}
+
+	let stored = FeedbackMatrix::<D>::from_dense(matrix);
+
+	assert!(
+		matches!(stored, FeedbackMatrix::Householder(_)),
+		"a Householder matrix fell back to the dense product"
+	);
+
+	let input: [f32; D] = core::array::from_fn(|i| i as f32 * 0.125 - 0.5);
+	let mut fast = [0.0; D];
+	let mut dense = [0.0; D];
+
+	stored.mix(&input, &mut fast);
+	FeedbackMatrix::Dense(matrix).mix(&input, &mut dense);
+
+	for i in 0..D {
+		assert!((fast[i] - dense[i]).abs() < 1e-5, "lane {i}");
+	}
+}
+
 /// Renders the impulse response of one channel.
 fn impulse_response(reverb: &mut Reverb<Biquad<2>, 8, 2>, samples: usize) -> Vec<f32> {
 	let mut ctx: Box<dyn ProcessContext> = Box::new(());

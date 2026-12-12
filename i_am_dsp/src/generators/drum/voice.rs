@@ -369,11 +369,16 @@ impl Voice {
 					sample: None,
 					keytrack: layer.keytrack,
 				}),
-				Source::Sample { data, level } => layers.push(VoiceLayer {
+				Source::Sample {
+					data,
+					level: layer_level,
+				} => layers.push(VoiceLayer {
 					partials: Vec::new(),
 					noise: Vec::new(),
 					metal: None,
-					sample: Some(SamplePlayback::new(data.clone(), rate, *level)),
+					// The layer's own level times the note's: naming it `level` here
+					// shadowed the velocity and a sample ignored it.
+					sample: Some(SamplePlayback::new(data.clone(), rate, layer_level * level)),
 					modulator: None,
 					keytrack: layer.keytrack,
 				}),
