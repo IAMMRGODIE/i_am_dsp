@@ -234,6 +234,12 @@ impl<const CHANNELS: usize, T: Effect<CHANNELS>> Effect<CHANNELS> for Vec<T> {
 		"Anonymous Effect Chain"
 	}
 
+	fn clear_tail(&mut self) {
+		for effect in self.iter_mut() {
+			effect.clear_tail();
+		}
+	}
+
 	fn delay(&self) -> usize {
 		self.iter().map(|effect| effect.delay()).sum()
 	}
@@ -299,6 +305,12 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for Vec<Box<dyn Effect<CHANNELS>>> 
 	#[cfg(feature = "real_time_demo")]
 	fn name(&self) -> &str {
 		"Anonymous Effect Chain"
+	}
+
+	fn clear_tail(&mut self) {
+		for effect in self.iter_mut() {
+			effect.clear_tail();
+		}
 	}
 
 	fn delay(&self) -> usize {

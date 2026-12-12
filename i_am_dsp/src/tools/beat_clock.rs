@@ -76,6 +76,10 @@ impl BeatClock {
 	/// backwards, because that is exactly what a seek or a loop wrap looks like.
 	pub fn anchor(&mut self, sample: u64, beats: f64, tempo: f64, tempo_inc: f64) {
 		self.position = beats;
+		// The clock's own idea of "now" has to move with the anchor: the next
+		// `set_running(true)` re-anchors from `last_sample`, and a stale one counts the
+		// samples since the anchor as music that never played.
+		self.last_sample = sample;
 		self.anchor = Some(Anchor {
 			sample,
 			beats,
@@ -185,6 +189,17 @@ impl BeatClock {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	/// An anchor is where the host is now: starting the transport afterwards must
+	/// not count the samples between the two calls as music that played.
+	#[test]
+	fn an_anchor_holds_until_the_transport_starts() {
+		let mut clock = BeatClock::new(48_000);
+		clock.anchor(48_000, 8.0, 120.0, 0.0);
+		clock.set_running(true);
+
+		assert_eq!(clock.advance_to(48_000), Some(8.0));
+	}
 
 	/// 120 bpm at 48 kHz: one beat is 24_000 samples.
 	fn rolling_clock() -> BeatClock {

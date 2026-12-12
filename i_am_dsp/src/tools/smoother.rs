@@ -9,7 +9,21 @@ use i_am_dsp_derive::Parameters;
 /// zero is an instant step (`exp(-inf)` is zero), and a floor is the caller's
 /// policy, not this arithmetic's.
 pub fn time_coefficient(milliseconds: f32, sample_rate: f32) -> f32 {
-	(-1.0 / (milliseconds * 0.001 * sample_rate)).exp()
+	// A negative time is not a time: it flips the exponent's sign and hands back a
+	// coefficient above one, which grows instead of smoothing. A zero-length stage
+	// is an instant step, and `-0.0` counts as zero.
+	let samples = milliseconds.max(0.0) * 0.001 * sample_rate;
+
+	if samples <= 0.0 {
+		return 0.0;
+	}
+
+	if !samples.is_finite() {
+		// An endless time never settles; inert is the safe reading of a nonsense one.
+		return 1.0;
+	}
+
+	(-1.0 / samples).exp()
 }
 
 /// Double time constant smoother.
@@ -64,5 +78,21 @@ impl<const CHANNELS: usize> DoubleTimeConstant<CHANNELS> {
 	/// Get the smoothed result of the last input value.
 	pub fn get_smoothed_result(&self) -> [f32; CHANNELS] {
 		self.value
+	}
+}
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// A zero-length stage is an instant step, and a negative time is not a time:
+	/// it used to flip the exponent and return a coefficient above one.
+	#[test]
+	fn a_time_below_zero_is_an_instant_step() {
+		assert_eq!(time_coefficient(0.0, 48_000.0), 0.0);
+		assert_eq!(time_coefficient(-0.0, 48_000.0), 0.0);
+		assert_eq!(time_coefficient(-5.0, 48_000.0), 0.0);
+
+		let settled = time_coefficient(10.0, 48_000.0);
+		assert!((0.0..1.0).contains(&settled), "{settled}");
 	}
 }
