@@ -262,6 +262,22 @@ impl<const CHANNELS: usize> VocoderEffect<CHANNELS> {
 }
 
 impl<const CHANNELS: usize> Effect<CHANNELS> for VocoderEffect<CHANNELS> {
+	fn clear_tail(&mut self) {
+		// Every band holds a pair of carrier filters, a pair of modulator filters
+		// and the envelope it has been following.
+		for band in &mut self.bands_state {
+			for filter in &mut band.carrier {
+				filter.clear_state();
+			}
+
+			for filter in &mut band.modulator {
+				filter.clear_state();
+			}
+
+			band.envelope = 0.0;
+		}
+	}
+
 	fn band_meters(&self, input: &mut [f32], output: &mut [f32]) -> usize {
 		self.meters.read(input, output)
 	}

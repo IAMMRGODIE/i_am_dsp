@@ -322,6 +322,18 @@ fn page_value_sorted(sorted: &[HistoryPoint], x: f32) -> f32 {
 }
 
 impl<const CHANNELS: usize> Effect<CHANNELS> for HistoryEffect<CHANNELS> {
+	fn clear_tail(&mut self) {
+		// The window holds the sound, and the read head has to start again inside
+		// it: a cleared ring read at the old delay would replay nothing but zeros.
+		for buffer in &mut self.ring {
+			buffer.clear();
+		}
+
+		self.phase = 0.0;
+		self.smoothed_delay = 0.0;
+		self.delay_ready = false;
+	}
+
 	fn delay(&self) -> usize {
 		0
 	}

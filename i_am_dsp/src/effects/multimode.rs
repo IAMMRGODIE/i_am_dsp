@@ -123,6 +123,13 @@ impl Multimode {
 }
 
 impl Effect<2> for Multimode {
+	fn clear_tail(&mut self) {
+		// The sections' memory is the ringing: the coefficients are the setting.
+		for filter in &mut self.filters {
+			filter.clear_state();
+		}
+	}
+
 	fn delay(&self) -> usize {
 		0
 	}
