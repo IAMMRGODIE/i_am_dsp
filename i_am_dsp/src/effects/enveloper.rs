@@ -329,8 +329,6 @@ pub struct PeakDetector<const CHANNELS: usize = 2> {
 	pub sample_rate: usize,
 	#[skip]
 	envlope_history: [f32; CHANNELS],
-	#[skip]
-	last_history: [f32; CHANNELS],
 	/// The gain factor of the envelope, saves in linear scale.
 	#[range(min = 0.0, max = 4.0)]
 	#[logarithmic]
@@ -346,7 +344,6 @@ impl<const CHANNELS: usize> PeakDetector<CHANNELS> {
 	pub const fn new(sample_rate: usize, attack_time: f32, release_time: f32) -> Self {
 		assert!(CHANNELS > 0, "CHANNELS must be greater than 0");
 		let envlope_history = [0.0; CHANNELS];
-		let last_history = [0.0; CHANNELS];
 		Self {
 			attack_time,
 			attack: SyncedTime {
@@ -362,7 +359,6 @@ impl<const CHANNELS: usize> PeakDetector<CHANNELS> {
 			release_ms: release_time,
 			sample_rate,
 			envlope_history,
-			last_history,
 			gain_factor: 1.0,
 		}
 	}
@@ -397,13 +393,16 @@ impl<const CHANNELS: usize> Enveloper<CHANNELS> for PeakDetector<CHANNELS> {
 		let release_factor = release_factor.min(1.0);
 
 		for (i, val) in self.envlope_history.iter_mut().enumerate() {
-			let is_attacking = input[i] > self.last_history[i];
-			if is_attacking {
-				*val = attack_factor * input[i].abs() + (1.0 - attack_factor) * *val;
+			// Compare the magnitude with the envelope it is charging, not with the
+			// last sample: the signed comparison made every negative half cycle a
+			// release, and a steady level decayed to nothing.
+			let magnitude = input[i].abs();
+
+			if magnitude > *val {
+				*val = attack_factor * magnitude + (1.0 - attack_factor) * *val;
 			} else {
 				*val *= 1.0 - release_factor;
 			}
-			self.last_history[i] = input[i].abs();
 		}
 	}
 
@@ -606,6 +605,46 @@ impl<const CHANNELS: usize> Enveloper<CHANNELS> for FIRHilbertEnvelope<CHANNELS>
 mod tests {
 	use super::*;
 	use crate::ProcessInfos;
+
+	/// A steady level stays where it is: the detector compares the magnitude with
+	/// the envelope, not with the last sample, so a constant input does not decay.
+	#[test]
+	fn a_steady_level_holds() {
+		let mut detector = PeakDetector::<1>::new(48_000, 10.0, 20.0);
+
+		for _ in 0..48_000 {
+			let mut input = [0.5];
+			detector.input_value(&mut input);
+		}
+
+		let level = detector.get_current_envelope()[0];
+
+		assert!(
+			(level - 0.5).abs() < 0.02,
+			"a steady 0.5 settled at {level}"
+		);
+	}
+
+	/// The negative half of a sine still charges the envelope: the comparison used
+	/// to be signed, so only the positive half attacked.
+	#[test]
+	fn the_negative_half_cycle_attacks() {
+		let mut detector = PeakDetector::<1>::new(48_000, 1.0, 100.0);
+
+		for index in 0..4_800 {
+			let phase = std::f32::consts::TAU * 100.0 * index as f32 / 48_000.0;
+			let mut input = [0.8 * phase.sin()];
+
+			detector.input_value(&mut input);
+		}
+
+		let level = detector.get_current_envelope()[0];
+
+		assert!(
+			level > 0.6,
+			"the envelope sat at {level} instead of following the sine"
+		);
+	}
 
 	fn infos_with_tempo(tempo: f32) -> ProcessInfos {
 		ProcessInfos {

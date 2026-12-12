@@ -454,8 +454,11 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for Downsampler<CHANNELS> {
 		let phase_increment = 2.0 * PI * self.target_sample_rate / self.sample_rate as f32;
 		self.phase += phase_increment;
 
-		if self.phase > 2.0 * PI {
-			self.phase = self.phase % 2.0 * PI;
+		// The modulo is of a whole turn, not of two radians: `% 2.0 * PI` divides
+		// by two and then multiplies by pi. And a phase that lands exactly on the
+		// turn counts, or a rate equal to the host drops every other sample.
+		if self.phase >= 2.0 * PI {
+			self.phase %= 2.0 * PI;
 			let t = self.phase / (2.0 * PI);
 			for (i, sample) in samples.iter().enumerate().take(CHANNELS) {
 				self.output[i] = (1.0 - t) * self.history[i] + t * *sample;
@@ -625,7 +628,9 @@ impl<const CHANNELS: usize> Distortion<CHANNELS> {
 		let increment = 2.0 * PI * target / self.sample_rate as f32;
 		self.phase += increment;
 
-		if self.phase > 2.0 * PI {
+		// At the host rate the phase reaches a whole turn every sample, and `>`
+		// skipped the one that landed exactly on it.
+		if self.phase >= 2.0 * PI {
 			self.phase %= 2.0 * PI;
 			let fraction = self.phase / (2.0 * PI);
 
@@ -762,6 +767,29 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for Distortion<CHANNELS> {
 #[cfg(test)]
 mod clipper_tests {
 	use super::*;
+
+	/// At the host sample rate every sample is kept: the phase lands exactly on a
+	/// whole turn, and `>` used to drop that one, halving the rate.
+	#[test]
+	fn a_downsample_rate_at_the_host_rate_keeps_every_sample() {
+		let mut downsampler = Downsampler::<1>::new(48_000);
+		let mut context: Box<dyn ProcessContext> = Box::new(());
+		let mut previous = 0.0;
+
+		for value in [0.1_f32, 0.2, 0.3, 0.4] {
+			let mut frame = [value];
+
+			downsampler.process(&mut frame, &[], &mut context);
+			// The hold interpolates from the sample before, so the value arrives one
+			// sample later.
+			assert!(
+				(frame[0] - previous).abs() < 1e-3,
+				"{value} came out as {} instead of {previous}",
+				frame[0]
+			);
+			previous = value;
+		}
+	}
 
 	/// The curve is its own normalisation: a small knee with a large exponent is
 	/// a knee, not a gain of 1e17.

@@ -224,15 +224,23 @@ fn gain_down(level_db: f32, threshold: f32, slope: f32, width: f32) -> f32 {
 fn gain_up(level_db: f32, threshold: f32, slope: f32, width: f32) -> f32 {
 	let undershoot = threshold - level_db;
 
-	if undershoot <= 0.0 || undershoot > 30.0 {
+	// The knee starts at `-knee`, like the downward one: starting it at zero made
+	// the gain jump by a quarter of `slope * knee` at the threshold.
+	let knee = width * 0.5;
+
+	if undershoot <= -knee {
 		return 0.0;
 	}
-
-	let knee = width * 0.5;
 
 	if undershoot < knee {
 		let t = undershoot + knee;
 		return -0.5 * slope * t * t / width;
+	}
+
+	if undershoot > 30.0 {
+		// Downward compression stops 30 dB below the threshold; falling back to
+		// zero there was a step of `slope * 30`.
+		return -slope * 30.0;
 	}
 
 	-slope * undershoot
@@ -535,6 +543,34 @@ impl OttMeters {
 #[cfg(test)]
 mod moved_tests {
 	use super::*;
+
+	/// The expander's knee starts where its gain is still zero: started at zero
+	/// instead, the curve jumped at the threshold and again 30 dB below it.
+	#[test]
+	fn the_upward_knee_is_continuous() {
+		let (threshold, slope, width) = (-30.0_f32, 0.75_f32, 6.0_f32);
+		let knee = width * 0.5;
+
+		assert_eq!(gain_up(threshold + knee, threshold, slope, width), 0.0);
+
+		// It runs into the straight part without a step.
+		let inside = gain_up(threshold - knee + 0.001, threshold, slope, width);
+		let straight = -slope * (knee - 0.001);
+
+		assert!(
+			(inside - straight).abs() < 0.01,
+			"the knee ends at {inside}, the line at {straight}"
+		);
+
+		// The 30 dB limit holds its value instead of falling back to zero.
+		let at = gain_up(threshold - 30.0 + 0.001, threshold, slope, width);
+		let past = gain_up(threshold - 31.0, threshold, slope, width);
+
+		assert!(
+			(at - past).abs() < 0.01,
+			"{at} against {past} past the limit"
+		);
+	}
 
 	#[test]
 	fn the_crossover_sums_flat() {

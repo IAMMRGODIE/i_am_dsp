@@ -7,7 +7,7 @@ use rustfft::{Fft, FftPlanner, num_complex::Complex};
 
 use crate::{Effect, prelude::Parameters, tools::ring_buffer::RingBuffer};
 
-const OVERLAP_RATIO: usize = 4;
+pub(crate) const OVERLAP_RATIO: usize = 4;
 
 /// A Mapper trait for frequency remapping.
 pub trait FrequencyMapper: Parameters {

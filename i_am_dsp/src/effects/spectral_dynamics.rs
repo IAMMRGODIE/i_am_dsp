@@ -431,7 +431,11 @@ impl FrequencyMapper for SpectralDynamics {
 		}
 
 		if self.attack != self.seen_attack || self.release != self.seen_release {
-			let rate = self.sample_rate.max(1) as f32;
+			// The coefficient is applied once per analysis frame, not once per
+			// sample: built at the sample rate it made a 10 ms attack take the hop's
+			// worth of frames, which is hundreds of times too slow.
+			let hop = (self.window_size / crate::effects::phase_vocoder::OVERLAP_RATIO).max(1);
+			let rate = self.sample_rate.max(1) as f32 / hop as f32;
 			self.attack_coefficient = time_coefficient(self.attack.max(0.01), rate);
 			self.release_coefficient = time_coefficient(self.release.max(0.01), rate);
 			self.seen_attack = self.attack;
