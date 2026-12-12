@@ -229,6 +229,8 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 	}
 
 	fn process_inner(&mut self) {
+		// Analyse every channel first: the mapping below is one pass over the bins
+		// and it reads channel 0's magnitudes.
 		for channel in 0..CHANNELS {
 			for (i, value) in self.temp_buffer[channel].iter_mut().enumerate() {
 				*value = Complex::new(
@@ -240,25 +242,40 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 			}
 
 			self.fft.process(&mut self.temp_buffer[channel]);
+		}
 
-			for (k, value) in self.temp_buffer[channel]
-				.iter()
-				.enumerate()
-				.take(self.window_size / 2 + 1)
-			{
-				if k == 0 {
-					self.output_temp_buffer[channel][0] = *value;
-					continue;
-				}
+		let top = self.window_size / 2;
 
-				let magnitude = value.norm();
-				let bin_center_freq = bin_frequencie(self.sample_rate, self.window_size, k);
-				let (mapped_freq, magnitude) =
-					self.mapper.map_frequency(bin_center_freq, magnitude);
+		for channel in 0..CHANNELS {
+			self.output_temp_buffer[channel][0] = self.temp_buffer[channel][0];
+			self.output_temp_buffer[channel][0].im = 0.0;
+		}
 
-				if mapped_freq < 0.0 || mapped_freq >= self.sample_rate as f32 / 2.0 {
-					continue;
-				}
+		// Bin by bin: one mapping, then the phase question for every channel that
+		// shares it. The mapping is asked once because a mapper carries per-bin
+		// state — a smoothed gain, a level — and asking it per channel ran that
+		// state twice a frame and let the second channel overwrite what the first
+		// had smoothed. The phase is asked right after the mapping because a
+		// mapper's answer may depend on what the mapping just said.
+		for k in 1..=top {
+			let bin_center_freq = bin_frequencie(self.sample_rate, self.window_size, k);
+			let magnitude = self.temp_buffer[0][k].norm();
+			let (mapped_freq, mapped_magnitude) =
+				self.mapper.map_frequency(bin_center_freq, magnitude);
+
+			if mapped_freq < 0.0 || mapped_freq >= self.sample_rate as f32 / 2.0 {
+				continue;
+			}
+
+			let gain = if magnitude > 1e-9 {
+				mapped_magnitude / magnitude
+			} else {
+				1.0
+			};
+
+			for channel in 0..CHANNELS {
+				let value = self.temp_buffer[channel][k];
+				let magnitude = value.norm() * gain;
 
 				// The phase a bin at the mapped frequency gains over one hop, plus
 				// the input's own phase deviation from its bin centre. The synthesis
@@ -297,15 +314,16 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 				let new_idx = (mapped_freq / self.sample_rate as f32 * self.window_size as f32)
 					.round() as usize;
 
-				if new_idx <= self.window_size / 2 {
+				if new_idx <= top {
 					self.output_temp_buffer[channel][new_idx] +=
 						Complex::from_polar(magnitude, new_phase);
 				}
 			}
+		}
 
-			self.output_temp_buffer[channel][0].im = 0.0;
-			self.output_temp_buffer[channel][self.window_size / 2].im = 0.0;
-			for i in 1..self.window_size / 2 {
+		for channel in 0..CHANNELS {
+			self.output_temp_buffer[channel][top].im = 0.0;
+			for i in 1..top {
 				self.output_temp_buffer[channel][self.window_size - i] =
 					self.output_temp_buffer[channel][i].conj();
 			}
@@ -514,6 +532,63 @@ impl FrequencyMapper for NoteAnchoredShift {
 mod tests {
 	use super::*;
 	use crate::Effect;
+	use std::sync::atomic::{AtomicUsize, Ordering};
+
+	/// A mapper that counts how often it is asked for a bin.
+	struct Counting {
+		calls: std::sync::Arc<AtomicUsize>,
+	}
+
+	impl crate::prelude::Parameters for Counting {
+		fn get_parameters(&self) -> Vec<crate::prelude::Parameter> {
+			Vec::new()
+		}
+
+		fn set_parameter(&mut self, _: &str, _: crate::prelude::SetValue) -> bool {
+			false
+		}
+	}
+
+	impl FrequencyMapper for Counting {
+		fn map_frequency(&mut self, frequency: f32, amplitude: f32) -> (f32, f32) {
+			self.calls.fetch_add(1, Ordering::Relaxed);
+
+			(frequency, amplitude)
+		}
+	}
+
+	/// The mapping runs once per bin per frame, not once per channel. A stereo
+	/// vocoder used to smooth every spectral gain twice a frame and let the second
+	/// channel overwrite what the first had just smoothed.
+	#[test]
+	fn a_stereo_vocoder_maps_each_bin_once() {
+		let calls = std::sync::Arc::new(AtomicUsize::new(0));
+		let window_size = 2_048;
+		let hop = window_size / OVERLAP_RATIO;
+		let frames = 4;
+		let mut vocoder: PhaseVocoder<Counting, 2> = PhaseVocoder::new(
+			Counting {
+				calls: calls.clone(),
+			},
+			window_size,
+			48_000,
+		);
+		let mut context: Box<dyn crate::ProcessContext> = Box::new(());
+
+		for _ in 0..hop * frames {
+			let mut frame = [0.25_f32, 0.25];
+
+			vocoder.process(&mut frame, &[], &mut context);
+		}
+
+		let mapped = calls.load(Ordering::Relaxed);
+		let expected = (window_size / 2) * frames;
+
+		assert_eq!(
+			mapped, expected,
+			"the mapping ran {mapped} times for {frames} stereo frames"
+		);
+	}
 
 	/// A mapper that leaves the spectrum alone, so the output should be the input.
 	#[derive(i_am_dsp_derive::Parameters)]
