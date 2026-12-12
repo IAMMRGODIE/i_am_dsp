@@ -186,6 +186,24 @@ pub fn resample<const CHANNELS: usize>(
 		}
 	}
 
+	// The windowed sinc runs `sinc_len` samples long, so its output comes back
+	// late by the filter's group delay: the head is the ramp-up and reads as about
+	// two and a half milliseconds of near silence. A loaded file is a known piece
+	// of audio, so both ends are put back where they belong: the delay comes off
+	// the front and the padding off the back.
+	let delay = resampler.output_delay();
+	let expected = ((pcm_data[0].len() as f64 * ratio).round() as usize).max(1);
+
+	for channel in &mut output {
+		let skip = delay.min(channel.len());
+
+		channel.drain(..skip);
+		// The tail is padding as well: cropping the delay can leave the buffer a
+		// filter-length shorter than the file it came from, and a caller asks for
+		// the file, not for what the filter managed to finish.
+		channel.resize(expected, 0.0);
+	}
+
 	Ok(output)
 }
 
@@ -261,4 +279,42 @@ pub fn save_pcm_data(
 	sample_rate: usize,
 ) -> Result<(), std::io::Error> {
 	std::fs::write(path, encode_wav(pcm_data, sample_rate))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// The sinc's group delay comes off the front of the output, so a loaded
+	/// impulse keeps the place it was recorded at, and the file keeps its length.
+	#[test]
+	fn a_resampled_impulse_keeps_its_place() {
+		let from = 44_100;
+		let to = 48_000;
+		let mut input = vec![0.0; from];
+		input[1_000] = 1.0;
+		let length = input.len();
+
+		let output = resample::<1>([input], from, to).expect("a resampler");
+		let peak = output[0]
+			.iter()
+			.enumerate()
+			.max_by(|a, b| a.1.abs().partial_cmp(&b.1.abs()).expect("finite"))
+			.map(|(index, _)| index)
+			.expect("an impulse");
+
+		let ratio = to as f64 / from as f64;
+		let expected = (1_000.0 * ratio).round() as usize;
+		let expected_length = (length as f64 * ratio).round() as usize;
+
+		assert!(
+			peak.abs_diff(expected) <= 2,
+			"the impulse moved to {peak}, not {expected}"
+		);
+		assert!(
+			output[0].len().abs_diff(expected_length) <= 2,
+			"the file is {} long, not {expected_length}",
+			output[0].len()
+		);
+	}
 }
