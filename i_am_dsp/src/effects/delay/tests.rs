@@ -50,6 +50,31 @@ fn latency_matches_the_delay() {
 	assert_eq!(delay.delay(), 504);
 }
 
+/// A wet gain above one is an output level, not feedback: the tail has to stay
+/// bounded however loud the repeats are asked to be.
+#[test]
+fn a_loud_wet_gain_does_not_feed_the_tail() {
+	let mut delay = Delay::<(), 2>::new((), 48_000, 10.0, 48_000);
+	delay.dry_gain = 0.0;
+	delay.wet_gain = 4.0;
+	delay.decay_factor = 0.8;
+
+	let mut context: Box<dyn ProcessContext> = Box::new(());
+	let mut peak = 0.0f32;
+
+	for index in 0..24_000 {
+		let mut frame = [if index == 0 { 1.0 } else { 0.0 }; 2];
+
+		delay.process(&mut frame, &[], &mut context);
+		peak = peak.max(frame[0].abs());
+	}
+
+	assert!(
+		peak.is_finite() && peak < 40.0,
+		"the repeats grew to {peak}"
+	);
+}
+
 /// The clear-tail action drops a feedback tail immediately.
 #[test]
 fn clear_tail_silences_the_delay() {

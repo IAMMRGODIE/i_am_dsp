@@ -8,7 +8,7 @@
 
 use std::time::Instant;
 
-use crate::parameters::{Parameter, SetValue};
+use crate::parameters::{Parameter, SetValue, Smoothed};
 use crate::prelude::Parameters;
 use crate::{Effect, Generator, NoteEvent, ProcessContext};
 
@@ -158,6 +158,20 @@ impl<G: Parameters, const CHANNELS: usize> Parameters for GeneratorEffect<G, CHA
 
 	fn stable_id_overrides(&self) -> Vec<(String, u32)> {
 		self.0.stable_id_overrides()
+	}
+
+	/// Forwarded, or a wrapper would report no ramps and the smoothing the
+	/// generator asked for would never reach the host.
+	fn smoothed(&self) -> &'static [Smoothed] {
+		self.0.smoothed()
+	}
+
+	fn param_count(&self) -> usize {
+		self.0.param_count()
+	}
+
+	fn set_parameter_by_index(&mut self, index: usize, value: SetValue) -> bool {
+		self.0.set_parameter_by_index(index, value)
 	}
 }
 

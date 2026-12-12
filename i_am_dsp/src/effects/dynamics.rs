@@ -176,9 +176,13 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for Gate<CHANNELS> {
 		} else {
 			db_to_linear(-self.range)
 		};
-		let attack = coefficient(self.attack, self.sample_rate);
-		let release = coefficient(self.release, self.sample_rate);
-		self.gain = ballistics(self.gain, target, attack, release);
+		// A gate opens on its attack and closes on its release. `ballistics` is
+		// written for a compressor, where the gain falls on the attack, so the two
+		// are chosen here rather than passed in by name.
+		let opening = coefficient(self.attack, self.sample_rate);
+		let closing = coefficient(self.release, self.sample_rate);
+		let coefficient = if target > self.gain { opening } else { closing };
+		self.gain = coefficient * self.gain + (1.0 - coefficient) * target;
 
 		for sample in samples.iter_mut() {
 			*sample *= self.gain;
@@ -710,6 +714,31 @@ mod tests {
 		}
 
 		output
+	}
+
+	/// A gate opens on its attack and closes on its release. Read the other way
+	/// round, a 150 ms release is the opening time and a 1 ms attack the closing.
+	#[test]
+	fn a_gate_opens_on_its_attack() {
+		let mut gate = Gate::<2>::new(48_000);
+		gate.threshold = -40.0;
+		gate.attack = 1.0;
+		gate.release = 10.0;
+		gate.range = 60.0;
+		gate.hold = 0.0;
+		gate.hysteresis = 0.0;
+
+		// Closed: 200 ms of silence is twenty release times.
+		let _ = process(&mut gate, sine(0.0, 0.2));
+		assert!(gate.gain < 0.01, "the gate never closed: {}", gate.gain);
+
+		// One attack time of a loud tone is most of the way open.
+		let _ = process(&mut gate, sine(0.5, 0.001));
+		assert!(
+			gate.gain > 0.4,
+			"the gate opened on its release, not its attack: {}",
+			gate.gain
+		);
 	}
 
 	fn sine(amplitude: f32, seconds: f32) -> impl Iterator<Item = [f32; 2]> {

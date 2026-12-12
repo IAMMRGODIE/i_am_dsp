@@ -402,10 +402,10 @@ impl<const CHANNELS: usize> Sampler<CHANNELS> {
 			} else {
 				vals[start - 1]
 			};
-			let after = if end >= vals.len() {
+			let after = if end + 1 >= vals.len() {
 				vals[0]
 			} else {
-				vals[end]
+				vals[end + 1]
 			};
 
 			let val = if position == start as f32 {
@@ -786,9 +786,16 @@ impl<const CHANNELS: usize> Generator<CHANNELS> for Sampler {
 					continue;
 				}
 
-				let (start, end) = (position.floor() as usize, position.ceil() as usize);
+				// The fourth tap is the sample after the second one, not the second
+				// one again: cubic interpolation runs on [x-1, x, x+1, x+2].
+				let start = position.floor() as usize;
+				let end = (position.ceil() as usize).min(vals.len() - 1);
 				let before = if start == 0 { 0.0 } else { vals[start - 1] };
-				let after = if end >= vals.len() { 0.0 } else { vals[end] };
+				let after = if end + 1 >= vals.len() {
+					0.0
+				} else {
+					vals[end + 1]
+				};
 
 				let val = if position == start as f32 {
 					vals[start]

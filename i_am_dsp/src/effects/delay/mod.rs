@@ -298,10 +298,13 @@ impl<DelayedEffect: Effect<CHANNELS>, const CHANNELS: usize> Effect<CHANNELS>
 			let input = match pingpong_input {
 				Some(mono) => {
 					let previous = if i == 0 { CHANNELS - 1 } else { i - 1 };
-					let repeat = delayed[previous] * self.wet_gain * self.decay_factor;
+					// The feedback carries the decay only: `wet_gain` is the output's, and
+					// multiplying it here too made the loop gain `wet_gain² · decay`, which
+					// grows without bound above a wet gain of about 1.1.
+					let repeat = delayed[previous] * self.decay_factor;
 					if i == 0 { mono + repeat } else { repeat }
 				}
-				None => samples[i] + delayed[i] * self.wet_gain * self.decay_factor,
+				None => samples[i] + delayed[i] * self.decay_factor,
 			};
 
 			history.push(input);

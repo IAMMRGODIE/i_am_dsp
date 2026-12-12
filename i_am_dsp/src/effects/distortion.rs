@@ -327,17 +327,21 @@ impl Saturator {
 	}
 }
 
-/// The saturating curve used by [`Saturator`]:
-/// `f(x) = x / (1 + (|x| / a)^p) * (1 + 1 / a^p)`.
+/// The saturating curve used by [`Saturator`]: `f(x) = x / (1 + (|x| / a)^p)`.
+///
+/// The curve normalises itself: the slope at zero is one for every `a`, and the
+/// knee sits at `a`. An earlier version multiplied by `1 + 1 / a^p` to get the
+/// same slope, which for a small `a` and a large `p` was a gain of 1e17: a
+/// saturator that made silence louder.
 ///
 /// It is exposed on its own so that an effect whose curve is a special case of
 /// it (see [`Crusher`](crate::effects::crusher::Crusher), which is this curve
 /// with `p = 2` and `a` driven by its amount) shares the implementation instead
 /// of copying the formula.
 pub fn saturate(sample: f32, a: f32, p: f32) -> f32 {
-	let factor = 1.0 + 1.0 / a.powf(p);
-	let norm = (sample.abs() / a).powf(p);
-	(sample / (1.0 + norm)) * factor
+	let norm = (sample.abs() / a.max(1e-3)).powf(p);
+
+	sample / (1.0 + norm)
 }
 
 impl<const CHANNELS: usize> Effect<CHANNELS> for Saturator {
@@ -758,6 +762,26 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for Distortion<CHANNELS> {
 #[cfg(test)]
 mod clipper_tests {
 	use super::*;
+
+	/// The curve is its own normalisation: a small knee with a large exponent is
+	/// a knee, not a gain of 1e17.
+	#[test]
+	fn the_saturating_curve_keeps_small_signals_small() {
+		for (a, p) in [(0.01, 10.0), (0.5, 4.0), (1.0, 2.0)] {
+			let small = saturate(1e-4, a, p);
+
+			assert!(small.is_finite(), "a = {a}, p = {p}");
+			assert!(
+				(small / 1e-4 - 1.0).abs() < 0.01,
+				"the slope at zero is {} for a = {a}, p = {p}",
+				small / 1e-4
+			);
+			assert!(saturate(1.0, a, p).is_finite());
+		}
+
+		// A zero knee is clamped rather than dividing by zero.
+		assert!(saturate(0.5, 0.0, 2.0).is_finite());
+	}
 
 	/// The two modes are not the same curve with a different name.
 	#[test]
