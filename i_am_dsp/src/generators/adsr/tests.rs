@@ -286,7 +286,7 @@ fn a_glide_slides_from_the_previous_note() {
 	adsr.attack_time = 1.0;
 	adsr.random_phase = 0.0;
 
-	let first = render(&mut adsr, 3_000, &[note_on(57)]);
+	let first = render(&mut adsr, 3_000, &[note_on(69)]);
 	// A 25 ms window is eleven cycles of A4, so the count is within a few Hz.
 	assert!((frequency_of(&first[1_200..2_400]) - 440.0).abs() < 40.0);
 
@@ -294,7 +294,7 @@ fn a_glide_slides_from_the_previous_note() {
 	// still starts from where it was.
 	render(&mut adsr, 1, &[crate::NoteEvent::ImmediateStop]);
 
-	let after = render(&mut adsr, 3_600, &[note_on(69)]);
+	let after = render(&mut adsr, 3_600, &[note_on(81)]);
 	let early = frequency_of(&after[0..600]);
 	let late = frequency_of(&after[2_400..3_600]);
 	println!(
@@ -317,10 +317,10 @@ fn a_zero_glide_starts_at_the_new_note() {
 	adsr.attack_time = 1.0;
 	adsr.random_phase = 0.0;
 
-	render(&mut adsr, 200, &[note_on(57)]);
+	render(&mut adsr, 200, &[note_on(69)]);
 	render(&mut adsr, 1, &[crate::NoteEvent::ImmediateStop]);
 
-	let after = render(&mut adsr, 4_800, &[note_on(69)]);
+	let after = render(&mut adsr, 4_800, &[note_on(81)]);
 
 	// Two 50 ms windows: 44 cycles each, so the count lands within 25 Hz.
 	assert!((frequency_of(&after[0..2_400]) - 880.0).abs() < 25.0);
@@ -337,10 +337,10 @@ fn a_glide_keeps_the_phase_continuous() {
 	adsr.attack_time = 1.0;
 	adsr.random_phase = 0.0;
 
-	render(&mut adsr, 200, &[note_on(57)]);
+	render(&mut adsr, 200, &[note_on(69)]);
 	render(&mut adsr, 1, &[crate::NoteEvent::ImmediateStop]);
 
-	let after = render(&mut adsr, 3_600, &[note_on(69)]);
+	let after = render(&mut adsr, 3_600, &[note_on(81)]);
 
 	assert!(
 		discontinuity(&after) < 0.05,
@@ -359,10 +359,10 @@ fn a_short_glide_keeps_the_phase_too() {
 		adsr.attack_time = 1.0;
 		adsr.random_phase = 0.0;
 
-		render(&mut adsr, 200, &[note_on(57)]);
+		render(&mut adsr, 200, &[note_on(69)]);
 		render(&mut adsr, 1, &[crate::NoteEvent::ImmediateStop]);
 
-		let after = render(&mut adsr, 1_500, &[note_on(69)]);
+		let after = render(&mut adsr, 1_500, &[note_on(81)]);
 
 		assert!(
 			discontinuity(&after) < 0.05,
@@ -381,7 +381,7 @@ fn a_fast_pitch_sweep_keeps_the_phase() {
 		let mut adsr = adsr();
 		adsr.attack_time = 1.0;
 		adsr.random_phase = 0.0;
-		render(&mut adsr, 300, &[note_on(57)]);
+		render(&mut adsr, 300, &[note_on(69)]);
 
 		let bend = 2f32.powf(cents / 1_200.0);
 		let mut output = Vec::new();
@@ -411,14 +411,14 @@ fn a_legato_note_takes_the_voice_over() {
 	legato.legato = true;
 	legato.attack_time = 1.0;
 	legato.random_phase = 0.0;
-	render(&mut legato, 1_000, &[note_on(57)]);
-	let single = rms(&render(&mut legato, 2_000, &[note_on(69)]));
+	render(&mut legato, 1_000, &[note_on(69)]);
+	let single = rms(&render(&mut legato, 2_000, &[note_on(81)]));
 
 	let mut plain = adsr();
 	plain.attack_time = 1.0;
 	plain.random_phase = 0.0;
-	render(&mut plain, 1_000, &[note_on(57)]);
-	let doubled = rms(&render(&mut plain, 2_000, &[note_on(69)]));
+	render(&mut plain, 1_000, &[note_on(69)]);
+	let doubled = rms(&render(&mut plain, 2_000, &[note_on(81)]));
 
 	// One sine at 0.8 is 0.8/sqrt(2); two of them are louder still.
 	assert!(
@@ -438,9 +438,9 @@ fn a_legato_note_slides_its_velocity() {
 	adsr.attack_time = 1.0;
 	adsr.random_phase = 0.0;
 
-	render(&mut adsr, 1_000, &[note_on(57)]);
+	render(&mut adsr, 1_000, &[note_on(69)]);
 
-	let after = render(&mut adsr, 3_600, &[note_on_with(69, 0.25)]);
+	let after = render(&mut adsr, 3_600, &[note_on_with(81, 0.25)]);
 
 	let single = 0.8 / 2.0_f32.sqrt();
 	let early = rms(&after[0..240]);
@@ -469,9 +469,9 @@ fn a_legato_note_glides_from_where_it_was() {
 	adsr.attack_time = 1.0;
 	adsr.random_phase = 0.0;
 
-	render(&mut adsr, 1_000, &[note_on(57)]);
+	render(&mut adsr, 1_000, &[note_on(69)]);
 
-	let after = render(&mut adsr, 3_600, &[note_on(69)]);
+	let after = render(&mut adsr, 3_600, &[note_on(81)]);
 	let early = frequency_of(&after[0..600]);
 	let late = frequency_of(&after[2_400..3_600]);
 
@@ -491,10 +491,10 @@ fn a_legato_note_after_a_gap_starts_on_pitch() {
 	adsr.attack_time = 1.0;
 	adsr.random_phase = 0.0;
 
-	render(&mut adsr, 500, &[note_on(57)]);
+	render(&mut adsr, 500, &[note_on(69)]);
 	render(&mut adsr, 1, &[crate::NoteEvent::ImmediateStop]);
 
-	let after = render(&mut adsr, 1_200, &[note_on(69)]);
+	let after = render(&mut adsr, 1_200, &[note_on(81)]);
 
 	assert!((frequency_of(&after[0..1_200]) - 880.0).abs() < 40.0);
 }
@@ -510,7 +510,7 @@ fn a_primed_voice_glides_from_the_note_it_was_told() {
 
 	adsr.glide_from(0, 57);
 
-	let after = render(&mut adsr, 3_600, &[note_on(69)]);
+	let after = render(&mut adsr, 3_600, &[note_on(81)]);
 
 	assert!(frequency_of(&after[0..600]) < 600.0);
 	assert!((frequency_of(&after[2_400..3_600]) - 880.0).abs() < 40.0);

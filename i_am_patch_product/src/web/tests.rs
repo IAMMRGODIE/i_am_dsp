@@ -274,9 +274,11 @@ fn a_knob_op_moves_the_running_body() {
 		.find(|node| node.kind.id == "mod:filter")
 		.expect("the demo has a filter");
 
+	// C5: the pitch this test was written at, above the filter's default cutoff
+	// so opening it has something to add.
 	body.push_event(&NoteEvent::NoteOn {
 		channel: 0,
-		note: 60,
+		note: 72,
 		velocity: 1.0,
 	});
 

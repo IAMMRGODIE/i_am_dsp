@@ -12,7 +12,7 @@ pub struct EqualTemperament;
 impl Tuning for EqualTemperament {
 	fn get_frequency(&self, note: f32) -> f32 {
 		const A4: f32 = 440.0;
-		const A4_MIDI: f32 = 57.0;
+		const A4_MIDI: f32 = 69.0;
 
 		let semitones = (note - A4_MIDI) / 12.0;
 		A4 * 2.0f32.powf(semitones)
@@ -22,11 +22,14 @@ impl Tuning for EqualTemperament {
 /// Reference frequency for concert A4.
 pub const A4_FREQ: f32 = 440.0;
 /// MIDI note number of concert A4.
-pub const A4_MIDI: f32 = 57.0;
+///
+/// The standard numbering: A4 is 69 and middle C is 60. It used to be 57 here,
+/// which put every note an octave above where a host's MIDI says it is.
+pub const A4_MIDI: f32 = 69.0;
 /// MIDI note number of middle C (C4).
 ///
-/// Consistent with [`A4_MIDI`]: in this library A4 is MIDI 57, so C4 is MIDI 48.
-pub const C4_MIDI: f32 = 48.0;
+/// Consistent with [`A4_MIDI`]: A4 is 69, so C4 is 60.
+pub const C4_MIDI: f32 = 60.0;
 /// Frequency of middle C (C4), matching A4 = 440 Hz in 12-EDO.
 pub const C4_FREQ: f32 = 261.625_58;
 

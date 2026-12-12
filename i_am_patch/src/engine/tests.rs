@@ -707,9 +707,11 @@ fn the_table_node_shares_its_shape_with_the_oscillator() {
 	let input = vec![[0.0f32; 2]; BLOCK];
 	let mut frames = vec![[0.0f32; 2]; BLOCK];
 
+	// C5, about 523 Hz: a block is most of a cycle here, which is what the fill
+	// measurement below assumes.
 	for block in 0..8 {
 		let events = if block == 0 {
-			vec![note_event(60)]
+			vec![note_event(72)]
 		} else {
 			vec![]
 		};

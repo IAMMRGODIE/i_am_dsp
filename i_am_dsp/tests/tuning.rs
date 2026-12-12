@@ -1,14 +1,14 @@
 //! Tests for the tuning / temperament systems in the DSP library.
 //!
-//! Note: this library uses the convention that A4 = MIDI 57 (see `A4_MIDI`), so
-//! middle C (C4) is MIDI 48.
+//! Note: this library uses the standard convention that A4 = MIDI 69 (see
+//! `A4_MIDI`), so middle C (C4) is MIDI 60.
 
 use i_am_dsp::prelude::{
 	A4_FREQ, EqualTemperament, JustIntonation, NEdoTuning, PENTATONIC, PythagoreanTuning,
 	ScaleTuning, Tuning,
 };
 
-const C4_MIDI: f32 = 48.0;
+const C4_MIDI: f32 = 60.0;
 
 fn approx(a: f32, b: f32) -> bool {
 	(a - b).abs() < 0.001
@@ -16,7 +16,7 @@ fn approx(a: f32, b: f32) -> bool {
 
 #[test]
 fn equal_temperament_matches_12_edo() {
-	assert_eq!(EqualTemperament.get_frequency(57.0), A4_FREQ); // A4
+	assert_eq!(EqualTemperament.get_frequency(69.0), A4_FREQ); // A4
 	// 12-EDO is exactly equal temperament.
 	for n in 0..=127 {
 		let n = n as f32;
