@@ -482,12 +482,11 @@ fn detect(signal: &[f64], rate: f64, f0: f64) -> Option<Vec<Mode>> {
 	// convolution has to stay on one timeline.
 	let span = (rate * 0.5 / f0).max(3.0) as usize;
 	let window = hann(span);
-	let total: f64 = window.iter().sum();
-	let kernel: Vec<f64> = window
-		.iter()
-		.step_by(DECIMATION)
-		.map(|tap| tap / total)
-		.collect();
+	// The kernel is normalised *after* the decimation: dividing the kept taps by
+	// the full window's sum left it about eighteen decibels quiet.
+	let decimated: Vec<f64> = window.iter().step_by(DECIMATION).copied().collect();
+	let total: f64 = decimated.iter().sum();
+	let kernel: Vec<f64> = decimated.iter().map(|tap| tap / total).collect();
 
 	let mut raw: Vec<RawMode> = Vec::new();
 	for index in found {

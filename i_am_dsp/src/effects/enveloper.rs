@@ -206,7 +206,9 @@ impl<const ORDER: usize, const CHANNELS: usize> Enveloper<CHANNELS>
 		let complex_samples = self.hilbert_transformer.apply_transform(input);
 
 		for (i, val) in self.history.iter_mut().enumerate() {
-			*val = complex_samples[i].magnitude() * self.gain_factor;
+			// The gain is applied on the way out, like every other enveloper: doing
+			// it here as well squared it.
+			*val = complex_samples[i].magnitude();
 		}
 	}
 
@@ -273,7 +275,10 @@ impl<const CHANNELS: usize> Enveloper<CHANNELS> for RectifyEnvelope<CHANNELS> {
 	}
 
 	fn input_value(&mut self, input: &mut [f32; CHANNELS]) {
-		let alpha = 1.0 / (1.0 + self.sample_rate as f32 / self.cutoff);
+		// A one pole time constant, in radians: the cutoff is in hertz and the
+		// rate in samples, and without the 2π the envelope followed the cutoff
+		// 6.28 times faster than its name says.
+		let alpha = 1.0 - (-std::f32::consts::TAU * self.cutoff / self.sample_rate as f32).exp();
 
 		for (i, val) in self.envlope_history.iter_mut().enumerate() {
 			*val = input[i].abs() * alpha + *val * (1.0 - alpha)
