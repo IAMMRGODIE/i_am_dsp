@@ -475,6 +475,14 @@ impl<T: ProcessContext> ProcessContext for Box<T> {
 	fn set_sample_offset(&mut self, sample_offset: usize) {
 		self.as_mut().set_sample_offset(sample_offset)
 	}
+
+	fn sample_offset(&self) -> usize {
+		self.as_ref().sample_offset()
+	}
+
+	fn should_stop(&self) -> bool {
+		self.as_ref().should_stop()
+	}
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -640,6 +648,8 @@ const NOTE_NAMES: [&str; 12] = [
 /// Format a note number as a string.
 pub fn format_note(note: usize) -> String {
 	let note_index = note % 12;
-	let octave = (note / 12) as isize;
+	// Middle C is MIDI 60 and the books call it C4, so the octave count starts one
+	// below the twelve-note groups.
+	let octave = (note / 12) as isize - 1;
 	format!("{}{}", NOTE_NAMES[note_index], octave)
 }

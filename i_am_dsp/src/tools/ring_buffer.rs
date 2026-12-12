@@ -35,10 +35,32 @@ impl<T: Default + Clone> RingBuffer<T> {
 		true
 	}
 
-	/// Resizes the buffer to the given capacity.
+	/// Resizes the buffer to the given capacity, keeping what it holds.
+	///
+	/// The samples that survive are the last `min(old, new)` of the old buffer,
+	/// oldest first, with the write head after them. Resetting the head instead let
+	/// a comb or a delay line replay a one-sample integrator until it refilled.
 	pub fn resize(&mut self, new_capacity: usize) {
+		let new_capacity = new_capacity.max(1);
+
+		if new_capacity == self.capacity {
+			return;
+		}
+
+		let keep = self.capacity.min(new_capacity);
+		let mut buffer = Vec::with_capacity(new_capacity);
+
+		// The last `keep` samples of the old order, oldest first: growing keeps
+		// everything, shrinking keeps what is playing now.
+		for index in 0..keep {
+			let at = (self.current_pos + self.capacity - keep + index) % self.capacity;
+
+			buffer.push(self.buffer[at].clone());
+		}
+
+		buffer.resize(new_capacity, T::default());
+		self.buffer = buffer;
 		self.capacity = new_capacity;
-		self.buffer.resize(new_capacity, T::default());
 		self.current_pos = 0;
 	}
 }
@@ -271,5 +293,50 @@ impl<T: Default + Parameters> Parameters for RingBuffer<T> {
 
 	fn set_parameter(&mut self, identifier: &str, value: SetValue) -> bool {
 		self.buffer.set_parameter(identifier, value)
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn tail(buffer: &RingBuffer<f32>) -> Vec<f32> {
+		(0..4).map(|index| buffer[index]).collect()
+	}
+
+	/// Resizing keeps the samples that are still playing, oldest first, so a comb
+	/// or a delay line does not replay a one-sample integrator until it refills.
+	#[test]
+	fn a_resize_keeps_the_tail() {
+		let mut buffer = RingBuffer::new(4);
+
+		for value in [1.0_f32, 2.0, 3.0, 4.0] {
+			buffer.push(value);
+		}
+
+		assert_eq!(tail(&buffer), vec![1.0_f32, 2.0, 3.0, 4.0]);
+
+		buffer.resize(6);
+
+		assert_eq!(tail(&buffer), vec![1.0_f32, 2.0, 3.0, 4.0]);
+
+		buffer.push(5.0);
+		assert_eq!(buffer[5], 5.0_f32);
+	}
+
+	#[test]
+	fn a_resize_down_keeps_the_newest() {
+		let mut buffer = RingBuffer::new(4);
+
+		for value in [1.0_f32, 2.0, 3.0, 4.0] {
+			buffer.push(value);
+		}
+
+		buffer.resize(2);
+
+		assert_eq!(
+			(0..2).map(|index| buffer[index]).collect::<Vec<f32>>(),
+			vec![3.0, 4.0]
+		);
 	}
 }
