@@ -185,7 +185,6 @@ impl ContactLaw for HammerLaw {
 		}
 		let rate = self.v - string_v;
 		let value = delta.powf(self.exponent);
-		let slope = self.exponent * delta.powf(self.exponent - 1.0);
 		let factor = 1.0 + 1.5 * self.hysteresis * rate;
 		if self.stiffness * value * factor <= 0.0 {
 			// The Hunt-Crossley factor has gone negative and the force has been
@@ -195,7 +194,13 @@ impl ContactLaw for HammerLaw {
 			// is falling.
 			return 0.0;
 		}
-		-self.stiffness * (slope * factor + value * 1.5 * self.hysteresis)
+
+		// The contact equation holds the string's *position* fixed and solves for
+		// its velocity, so the only dependence the force has on that velocity is
+		// the Hunt-Crossley rate. Adding the compression's slope here (it belongs
+		// to a position derivative, and would need the step size anyway) made the
+		// term thousands of times too large and the Newton step that much smaller.
+		-self.stiffness * value * 1.5 * self.hysteresis
 	}
 
 	fn max_force(&self) -> f32 {
@@ -524,5 +529,26 @@ mod tests {
 
 		assert!(table.mu(4.0).is_none(), "the table's edge is exact");
 		assert!(table.mu(10.0).is_none(), "outside the table");
+	}
+
+	/// The derivative the solver uses is the force's slope with respect to the
+	/// string's velocity, at a fixed position: the compression's slope belongs to
+	/// a position derivative and once made the Newton step thousands of times too
+	/// small.
+	#[test]
+	fn the_velocity_derivative_matches_a_finite_difference() {
+		let law = HammerLaw::new(0.01, 3.0, 2.5, 1.0e9, 0.0);
+		let string_y = -0.001;
+		let string_v = 1.0;
+		let step = 1e-3;
+		let measured = (law.force(string_y, string_v + step)
+			- law.force(string_y, string_v - step))
+			/ (2.0 * step);
+
+		assert!(
+			(law.force_dv(string_y, string_v) - measured).abs() < 1e-3 * measured.abs().max(1.0),
+			"{} against {measured}",
+			law.force_dv(string_y, string_v)
+		);
 	}
 }
