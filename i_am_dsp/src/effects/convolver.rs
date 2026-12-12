@@ -58,7 +58,7 @@ pub(crate) fn parse_ir<const CHANNELS: usize>(data: Vec<u8>) -> [Vec<f32>; CHANN
 	let mut outputs: [Vec<f32>; CHANNELS] = core::array::from_fn(|_| Vec::new());
 
 	for index in (0..CHANNELS).rev() {
-		let start = ir_data.len().checked_sub(data_len[index]).unwrap_or(0);
+		let start = ir_data.len().saturating_sub(data_len[index]);
 
 		outputs[index] = ir_data.split_off(start);
 	}
