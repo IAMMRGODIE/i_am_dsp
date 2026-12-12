@@ -340,6 +340,12 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for Bandstop<CHANNELS> {
 	}
 }
 
+/// A gain the filter takes as a linear factor, in the decibels RBJ's designs ask
+/// for: 1 is flat, 0.5 is -6 dB, 2 is +6 dB.
+fn to_decibels(gain: f32) -> f32 {
+	20.0 * gain.max(1e-6).log10()
+}
+
 /// A simple peaking filter based on [`Biquad`]
 #[derive(Parameters)]
 pub struct Peak<const CHANNELS: usize> {
@@ -350,7 +356,8 @@ pub struct Peak<const CHANNELS: usize> {
 	pub cutoff: f32,
 	#[range(min = 0.0, max = 4.0)]
 	#[logarithmic]
-	/// The gain of the peaking filter
+	/// The gain of the peaking filter as a linear factor: 1 is flat, 0.5 is
+	/// -6 dB, 2 is +6 dB.
 	pub gain: f32,
 	#[range(min = 10.0, max = 10000.0)]
 	#[logarithmic]
@@ -373,7 +380,7 @@ impl<const CHANNELS: usize> Peak<CHANNELS> {
 			cutoff,
 			gain,
 			bandwidth,
-			filter: Biquad::peak(sample_rate, cutoff, gain, bandwidth),
+			filter: Biquad::peak(sample_rate, cutoff, to_decibels(gain), bandwidth),
 			cached: None,
 		}
 	}
@@ -397,7 +404,7 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for Peak<CHANNELS> {
 	) {
 		if self.cached != Some((self.cutoff, self.gain, self.bandwidth)) {
 			self.filter
-				.set_to_peak(self.cutoff, self.gain, self.bandwidth);
+				.set_to_peak(self.cutoff, to_decibels(self.gain), self.bandwidth);
 			self.cached = Some((self.cutoff, self.gain, self.bandwidth));
 		}
 		self.filter.process(samples, other, process_context);
@@ -448,7 +455,8 @@ pub struct HighShelf<const CHANNELS: usize> {
 	pub cutoff: f32,
 	#[range(min = 0.0, max = 4.0)]
 	#[logarithmic]
-	/// The gain of the high shelf filter in linear scale
+	/// The gain of the high shelf filter as a linear factor: 1 is flat, 0.5 is
+	/// -6 dB, 2 is +6 dB.
 	pub gain: f32,
 	#[range(min = 0.5, max = 2.0)]
 	/// The slope of the high shelf filter
@@ -469,7 +477,7 @@ impl<const CHANNELS: usize> HighShelf<CHANNELS> {
 			cutoff,
 			gain,
 			slope,
-			filter: Biquad::high_shelf(sample_rate, cutoff, gain, slope),
+			filter: Biquad::high_shelf(sample_rate, cutoff, to_decibels(gain), slope),
 			cached: None,
 		}
 	}
@@ -493,7 +501,7 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for HighShelf<CHANNELS> {
 	) {
 		if self.cached != Some((self.cutoff, self.gain, self.slope)) {
 			self.filter
-				.set_to_high_shelf(self.cutoff, self.gain, self.slope);
+				.set_to_high_shelf(self.cutoff, to_decibels(self.gain), self.slope);
 			self.cached = Some((self.cutoff, self.gain, self.slope));
 		}
 		self.filter.process(samples, other, process_context);
@@ -540,7 +548,8 @@ pub struct LowShelf<const CHANNELS: usize> {
 	pub cutoff: f32,
 	#[range(min = 0.0, max = 4.0)]
 	#[logarithmic]
-	/// The gain of the low shelf filter in linear scale
+	/// The gain of the low shelf filter as a linear factor: 1 is flat, 0.5 is
+	/// -6 dB, 2 is +6 dB.
 	pub gain: f32,
 	#[range(min = 0.5, max = 2.0)]
 	/// The slope of the low shelf filter
@@ -561,7 +570,7 @@ impl<const CHANNELS: usize> LowShelf<CHANNELS> {
 			cutoff,
 			gain,
 			slope,
-			filter: Biquad::low_shelf(sample_rate, cutoff, gain, slope),
+			filter: Biquad::low_shelf(sample_rate, cutoff, to_decibels(gain), slope),
 			cached: None,
 		}
 	}
@@ -585,7 +594,7 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for LowShelf<CHANNELS> {
 	) {
 		if self.cached != Some((self.cutoff, self.gain, self.slope)) {
 			self.filter
-				.set_to_low_shelf(self.cutoff, self.gain, self.slope);
+				.set_to_low_shelf(self.cutoff, to_decibels(self.gain), self.slope);
 			self.cached = Some((self.cutoff, self.gain, self.slope));
 		}
 		self.filter.process(samples, other, process_context);
@@ -619,5 +628,52 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for LowShelf<CHANNELS> {
 			);
 			ui.add(Slider::new(&mut self.slope, 0.5..=2.0).text("Slope"));
 		});
+	}
+}
+
+#[cfg(test)]
+mod gain_tests {
+	use super::*;
+
+	fn level(effect: &mut Peak<1>, cutoff: f32) -> f32 {
+		let mut context: Box<dyn ProcessContext> = Box::new(());
+		let mut output = Vec::new();
+
+		for index in 0..4_800 {
+			let phase = std::f32::consts::TAU * cutoff * index as f32 / 48_000.0;
+			let mut frame = [0.5 * phase.sin()];
+
+			effect.process(&mut frame, &[], &mut context);
+			output.push(frame[0]);
+		}
+
+		(output[480..].iter().map(|value| value * value).sum::<f32>() / (output.len() - 480) as f32)
+			.sqrt()
+	}
+
+	/// The gain is a linear factor, so one is flat: it used to reach the filter as
+	/// "+1 dB" instead.
+	#[test]
+	fn a_unit_gain_is_flat() {
+		let mut peak = Peak::<1>::new(48_000, 1_000.0, 1.0, 1_000.0);
+		let flat = level(&mut peak, 1_000.0);
+		let input = 0.5 / 2.0_f32.sqrt();
+
+		assert!(
+			(flat / input - 1.0).abs() < 0.02,
+			"a unit gain changed the level to {}",
+			flat / input
+		);
+	}
+
+	/// Half the gain is six decibels down at the cutoff, which is what "linear"
+	/// means here.
+	#[test]
+	fn half_the_gain_cuts_the_cutoff() {
+		let mut peak = Peak::<1>::new(48_000, 1_000.0, 0.5, 1_000.0);
+		let cut = level(&mut peak, 1_000.0);
+		let input = 0.5 / 2.0_f32.sqrt();
+
+		assert!(cut / input < 0.7, "a half gain cut to only {}", cut / input);
 	}
 }
