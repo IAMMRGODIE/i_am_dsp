@@ -455,8 +455,11 @@ impl Oscillator {
 		let (sin, cos) = step.sin_cos();
 		let decay = (-sigma / rate).exp();
 		Self {
-			q: amplitude * phase.sin(),
-			v: amplitude * phase.cos(),
+			// The fit measures each partial as `a cos + b sin` and packs it as
+			// `amp cos(omega t + phase)`; `q` is what is played, so the pair starts
+			// on the cosine, not a quarter cycle away from it.
+			q: amplitude * phase.cos(),
+			v: amplitude * phase.sin(),
 			cos,
 			sin,
 			decay,

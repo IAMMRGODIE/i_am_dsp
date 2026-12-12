@@ -2,6 +2,26 @@
 
 use super::*;
 
+/// The fit measures a partial as `a cos + b sin` and packs it as
+/// `amp cos(omega t + phase)`. The oscillator has to start on that cosine: a
+/// quarter cycle away is the same partial at a different point in its cycle, and
+/// the attack of a fitted note is built from how its partials line up.
+#[test]
+fn a_partial_starts_on_the_fits_cosine() {
+	let phase = 0.25_f32;
+	let mut oscillator = Oscillator::new(1.0, phase, 100.0, 0.0, 48_000.0, 1.0, Part::Prompt);
+
+	// The constructor takes an angular frequency, the way the bank builds it.
+	let step = 100.0 / 48_000.0;
+	let expected = (phase + step).cos();
+	let first = oscillator.step();
+
+	assert!(
+		(first - expected).abs() < 1e-6,
+		"the first sample was {first}, not {expected}"
+	);
+}
+
 #[test]
 fn a_measured_note_makes_a_sound() {
 	let instrument = instrument();
