@@ -289,12 +289,14 @@ impl RayTracing {
 			return output;
 		}
 
+		// The magnitude, not the signed sample: a trough of -0.9 is the loudest
+		// thing in the response and was trimmed as if it were silence.
 		let mut trim_start = 0;
-		while trim_start < output.len() && output[trim_start] <= 0.005 {
+		while trim_start < output.len() && output[trim_start].abs() <= 0.005 {
 			trim_start += 1;
 		}
-		let mut trim_end = output.len() - 1;
-		while trim_end > 0 && output[trim_end] <= 0.005 {
+		let mut trim_end = output.len().saturating_sub(1);
+		while trim_end > 0 && output[trim_end].abs() <= 0.005 {
 			trim_end -= 1;
 		}
 		let mut output = output
@@ -477,22 +479,20 @@ impl RayTracing {
 
 			// Pick a random direction on the hemisphere facing the room interior
 			// (towards the flipped normal).
-			let random_dir = loop {
-				let random_theta = rand::random_range(0.0..=2.0 * PI);
-				let random_phi = rand::random_range(0.0..=PI);
-				let random_dir = (
-					random_theta.cos() * random_phi.sin(),
-					random_theta.sin() * random_phi.sin(),
-					random_phi.cos(),
-				);
+			let random_theta = rand::random_range(0.0..=2.0 * PI);
+			let random_phi = rand::random_range(0.0..=PI);
+			let drawn = (
+				random_theta.cos() * random_phi.sin(),
+				random_theta.sin() * random_phi.sin(),
+				random_phi.cos(),
+			);
 
-				let normal_dot_dir = dot(normal, random_dir);
-
-				if normal_dot_dir > 0.0 {
-					break random_dir;
-				} else if normal_dot_dir < 0.0 {
-					break (-random_dir.0, -random_dir.1, -random_dir.2);
-				}
+			// Flip it to the interior side; an exactly perpendicular draw belongs to
+			// neither side, and the flipped vector is just as good as it was.
+			let random_dir = if dot(normal, drawn) > 0.0 {
+				drawn
+			} else {
+				(-drawn.0, -drawn.1, -drawn.2)
 			};
 
 			// Specular reflection off the (inward) surface normal, then blend

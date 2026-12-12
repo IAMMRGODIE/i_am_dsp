@@ -239,7 +239,9 @@ impl<const CHANNELS: usize, T: Effect<CHANNELS>> Effect<CHANNELS> for Vec<T> {
 	}
 
 	fn is_idle(&self, input_is_silent: bool) -> bool {
-		self.iter().all(|effect| effect.is_idle(input_is_silent))
+		// An empty chain passes the signal through, so it is never idle: claiming
+		// otherwise lets the wrapper skip a block it should have played.
+		!self.is_empty() && self.iter().all(|effect| effect.is_idle(input_is_silent))
 	}
 
 	fn process(
@@ -298,7 +300,7 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for Vec<Box<dyn Effect<CHANNELS>>> 
 	}
 
 	fn is_idle(&self, input_is_silent: bool) -> bool {
-		self.iter().all(|effect| effect.is_idle(input_is_silent))
+		!self.is_empty() && self.iter().all(|effect| effect.is_idle(input_is_silent))
 	}
 
 	fn process(

@@ -97,6 +97,10 @@ impl<P: Processor> Processor for crate::prelude::Paramed<P> {
 		other: &[[f32; 2]],
 		process_context: &mut Box<dyn ProcessContext>,
 	) {
+		// The wrapper's parameter map is what the host writes; the processor inside
+		// sees a value only after this sync, which the `Effect`/`Generator` paths
+		// already did and this one forgot.
+		self.sync_params_if(process_context.sample_offset() == 0);
 		self.value.process(samples, other, process_context)
 	}
 
@@ -106,6 +110,14 @@ impl<P: Processor> Processor for crate::prelude::Paramed<P> {
 
 	fn on_message(&self, message: Self::Message) {
 		self.value.on_message(message)
+	}
+
+	fn glide_from(&mut self, channel: u8, note: usize) {
+		self.value.glide_from(channel, note)
+	}
+
+	fn is_idle(&self, input_is_silent: bool) -> bool {
+		self.value.is_idle(input_is_silent)
 	}
 }
 

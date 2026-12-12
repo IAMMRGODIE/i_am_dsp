@@ -185,6 +185,11 @@ impl SamplePlayback {
 		}
 	}
 
+	/// Whether the one-shot has reached its end.
+	pub(super) fn finished(&self) -> bool {
+		self.position as usize + 1 >= self.data.pcm.len()
+	}
+
 	#[inline]
 	pub(super) fn next(&mut self) -> f32 {
 		let pcm = &self.data.pcm;
@@ -493,6 +498,19 @@ impl Voice {
 	}
 
 	pub(super) fn finished(&self) -> bool {
-		self.time > self.amp.end() + 0.02 || (self.choking && self.choke <= 0.0)
+		if self.choking && self.choke <= 0.0 {
+			return true;
+		}
+
+		// A one-shot can ring past the recipe's own envelope, so the hit is over
+		// only when every sample layer has run out too. Dropping the voice at
+		// `amp.end()` cut a cymbal's sample tail and let `is_idle` report silence
+		// while it was still sounding.
+		let samples_done = self
+			.layers
+			.iter()
+			.all(|layer| layer.sample.as_ref().is_none_or(SamplePlayback::finished));
+
+		self.time > self.amp.end() + 0.02 && samples_done
 	}
 }
