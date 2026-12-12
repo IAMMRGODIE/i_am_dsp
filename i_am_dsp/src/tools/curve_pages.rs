@@ -1,17 +1,18 @@
 //! Pages a curve editor owns and the audio thread reads.
 //!
 //! A page editor writes whole pages; a processor reads them while it renders.
-//! Locking would put the editor in the audio thread's way, and copying the
-//! points every block would allocate, so the writer swaps an Arc snapshot and
-//! the reader takes one strong count. Nothing here knows what a page point is:
-//! the filter's breakpoints, a spectral effect's threshold curve, and a
-//! wavetable's frames are all just page lists.
+//! Copying the points every block would allocate, so the generation is an atomic
+//! of its own and the pages behind it are only touched when a processor rebuilds
+//! from them: that path allocates anyway, and it is the one moment the pages have
+//! to stay still. Nothing here knows what a page point is: the filter's
+//! breakpoints, a spectral effect's threshold curve, and a wavetable's frames are
+//! all just page lists.
 //!
 //! Starting the pages and making sure a page has enough points stay with the
 //! caller, which is the only one that knows what an empty page should be.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// One immutable set of pages, and the counter that moves when they change.
 pub struct PageSnapshot<P> {
@@ -33,24 +34,30 @@ impl<P> PageSnapshot<P> {
 
 /// The pages a curve editor writes and a processor reads.
 ///
-/// The audio thread loads a PageSnapshot with one atomic and never locks or
-/// copies points. A reader that already holds a snapshot keeps seeing the pages
-/// it started with, which is what lets it rebuild from one stable set while the
-/// editor keeps writing.
+/// The generation is a plain atomic, so the per-block (and, for a spectral
+/// effect, per-bin) question "are these pages stale?" is one load and no
+/// reference count. The pages are cloned out of a mutex only when a processor
+/// rebuilds from a new set, which is the moment it has to hold them still; that
+/// path builds its tables anyway.
+///
+/// The scheme this replaces swapped an `Arc` pointer and took a strong count on
+/// what it loaded. Between the load and the count the writer could drop the old
+/// snapshot, freeing it under the reader, and an audio thread that was the last
+/// owner would free on the audio thread.
 pub struct CurvePages<P> {
-	current: AtomicPtr<PageSnapshot<P>>,
+	generation: AtomicU64,
+	current: Mutex<Arc<PageSnapshot<P>>>,
 }
 
-impl<P: Send + Sync> CurvePages<P> {
+impl<P> CurvePages<P> {
 	/// A page set that starts with a single page.
 	pub fn new(first: Vec<P>) -> Self {
-		let data = Arc::new(PageSnapshot {
-			generation: 0,
-			pages: vec![first],
-		});
-
 		Self {
-			current: AtomicPtr::new(Arc::into_raw(data) as *mut PageSnapshot<P>),
+			generation: AtomicU64::new(0),
+			current: Mutex::new(Arc::new(PageSnapshot {
+				generation: 0,
+				pages: vec![first],
+			})),
 		}
 	}
 
@@ -64,46 +71,28 @@ impl<P: Send + Sync> CurvePages<P> {
 
 	/// Moves whenever the pages change.
 	pub fn generation(&self) -> u64 {
-		self.snapshot().generation
+		self.generation.load(Ordering::Acquire)
 	}
 
-	/// A shared snapshot. A processor reads this once per rebuild.
+	/// A shared snapshot, for a processor that is about to rebuild from it.
 	pub fn snapshot(&self) -> Arc<PageSnapshot<P>> {
-		let pointer = self.current.load(Ordering::Acquire);
-		// SAFETY: every pointer stored in the atomic came from Arc::into_raw,
-		// and the writer only drops its own reference after the swap. Taking a
-		// new strong count here keeps the data alive while we read it.
-		unsafe {
-			Arc::increment_strong_count(pointer);
-			Arc::from_raw(pointer)
-		}
+		self.current.lock().expect("the curve pages").clone()
 	}
 
-	/// Replaces every page; the swap is safe for the audio thread to read.
+	/// Replaces every page.
 	///
 	/// The list must not be empty: a page set always has at least the page a
 	/// caller started with, because a processor indexes it without a check.
 	pub fn replace(&self, pages: Vec<Vec<P>>) {
 		assert!(!pages.is_empty(), "a page set keeps at least one page");
 
-		let generation = self.generation() + 1;
+		let generation = self.generation.load(Ordering::Relaxed) + 1;
 		let data = Arc::new(PageSnapshot { generation, pages });
-		let pointer = Arc::into_raw(data) as *mut PageSnapshot<P>;
-		let old = self.current.swap(pointer, Ordering::AcqRel);
-		// SAFETY: the pointer was created by Arc::into_raw in this struct.
-		unsafe {
-			drop(Arc::from_raw(old));
-		}
-	}
-}
 
-impl<P> Drop for CurvePages<P> {
-	fn drop(&mut self) {
-		let pointer = *self.current.get_mut();
-		// SAFETY: the pointer was created by Arc::into_raw in this struct.
-		unsafe {
-			drop(Arc::from_raw(pointer));
-		}
+		*self.current.lock().expect("the curve pages") = data;
+		// Published after the pages, so a reader that sees the new generation
+		// finds the set it belongs to.
+		self.generation.store(generation, Ordering::Release);
 	}
 }
 
@@ -112,7 +101,7 @@ mod tests {
 	use super::*;
 
 	/// A reader that took a snapshot keeps the pages it started with, even after
-	/// the writer replaces them: this is what makes a lock-free read sound.
+	/// the writer replaces them: a processor rebuilds from one stable set.
 	#[test]
 	fn a_snapshot_survives_a_replacement() {
 		let pages = CurvePages::new(vec![1.0, 2.0]);
@@ -143,5 +132,33 @@ mod tests {
 
 		assert_eq!(pages.pages(), vec![vec![7.0, 8.0]]);
 		assert_eq!(pages.generation(), 0);
+	}
+
+	/// A snapshot taken while the writer is replacing is one whole published set:
+	/// its pages and its generation move together.
+	#[test]
+	fn a_snapshot_is_one_published_set() {
+		let pages = Arc::new(CurvePages::new(vec![0.0]));
+		let writer = {
+			let pages = pages.clone();
+
+			std::thread::spawn(move || {
+				for index in 1..=200u64 {
+					pages.replace(vec![vec![index as f32]]);
+				}
+			})
+		};
+
+		while !writer.is_finished() {
+			let snapshot = pages.snapshot();
+
+			assert_eq!(
+				snapshot.pages()[0][0],
+				snapshot.generation() as f32,
+				"a reader saw pages from another generation"
+			);
+		}
+
+		writer.join().expect("the writer finished");
 	}
 }
