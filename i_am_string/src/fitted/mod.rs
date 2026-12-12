@@ -138,9 +138,12 @@ impl Instrument {
 		let high_f0 = note_frequency(high.note);
 		let span = (high_f0 / low_f0).ln().max(1e-6);
 		let t = ((target / low_f0).ln() / span).clamp(0.0, 1.0);
+		let low_ratio = target / low_f0;
+		let high_ratio = target / high_f0;
+
 		Some((
-			couple(&low.left, &high.left, t),
-			couple(&low.right, &high.right, t),
+			couple(&low.left, &high.left, t, low_ratio, high_ratio),
+			couple(&low.right, &high.right, t, low_ratio, high_ratio),
 		))
 	}
 }
@@ -546,7 +549,7 @@ fn note_frequency(note: u8) -> f32 {
 }
 
 /// Interpolate two measured channels partial by partial, in log pitch.
-fn couple(low: &[Mode], high: &[Mode], t: f32) -> Vec<Mode> {
+fn couple(low: &[Mode], high: &[Mode], t: f32, low_ratio: f32, high_ratio: f32) -> Vec<Mode> {
 	let lerp = |a: f32, b: f32| ((a.max(1e-9)).ln() * (1.0 - t) + (b.max(1e-9)).ln() * t).exp();
 	let mut out = Vec::with_capacity(low.len().max(high.len()));
 	let mut used = vec![false; high.len()];
@@ -576,12 +579,22 @@ fn couple(low: &[Mode], high: &[Mode], t: f32) -> Vec<Mode> {
 					tail_phase: left.tail_phase,
 				});
 			}
-			None => out.push(*left),
+			None => out.push(Mode {
+				// A mode only one of the two notes has still belongs to a string
+				// tuned to the note being played: transposing it with that note keeps
+				// it in tune, where leaving it at the measured note's frequency put it
+				// as far off as the interval between the two measured notes.
+				frequency: left.frequency * low_ratio,
+				..*left
+			}),
 		}
 	}
 	for (index, right) in high.iter().enumerate() {
 		if !used[index] {
-			out.push(*right);
+			out.push(Mode {
+				frequency: right.frequency * high_ratio,
+				..*right
+			});
 		}
 	}
 	out

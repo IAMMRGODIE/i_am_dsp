@@ -466,3 +466,48 @@ fn the_two_ears_are_not_the_same() {
 	}
 	assert!(difference > 0.002 * total, "the channels are identical");
 }
+
+/// A mode only one of the two measured notes has is still played by a string
+/// tuned to the note asked for: the derivation has to transpose it, or it lands
+/// as far off as the interval between the measured notes.
+#[test]
+fn a_derived_mode_only_one_note_has_is_transposed() {
+	let mode = |order: f32, frequency: f32| Mode {
+		order,
+		frequency,
+		prompt: 1.0,
+		tail: 0.0,
+		prompt_t60: 0.5,
+		tail_t60: 0.5,
+		..Mode::default()
+	};
+	let note = |note: u8, modes: Vec<Mode>| Note {
+		note,
+		left: modes.clone(),
+		right: modes,
+	};
+
+	let low = note_frequency(60);
+	let high = note_frequency(64);
+	let notes = vec![
+		note(60, vec![mode(1.0, low), mode(2.0, 2.0 * low)]),
+		note(64, vec![mode(1.0, high)]),
+	];
+	let gain = [0.0, 0.0];
+	let table = parse_table(&write_table(&notes, &gain, 2, 1)).expect("a table");
+
+	let (left, _) = table.modes_for(62, true).expect("a derived note");
+	let second = left
+		.iter()
+		.find(|mode| mode.order == 2.0)
+		.expect("the second mode survived");
+
+	let middle = note_frequency(62);
+
+	assert!(
+		(second.frequency - 2.0 * middle).abs() < 1.0,
+		"the derived mode sat at {} instead of {}",
+		second.frequency,
+		2.0 * middle
+	);
+}
