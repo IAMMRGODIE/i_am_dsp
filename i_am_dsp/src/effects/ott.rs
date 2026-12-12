@@ -427,6 +427,13 @@ impl OttCore {
 		let bands_left = [low_left, mid_left, high_left];
 		let bands_right = [low_right, mid_right, high_right];
 
+		// The dry path is the bands added back up, not the raw input: the
+		// crossover shifts the phase of everything it splits, so a half wet mix of
+		// the raw input and the bands cancelled at every band edge. With the gain
+		// out this sum is the allpass the split is, so the mix has nothing to fight.
+		let dry_left = bands_left.iter().sum::<f32>();
+		let dry_right = bands_right.iter().sum::<f32>();
+
 		let mut wet_left = 0.0;
 		let mut wet_right = 0.0;
 
@@ -490,8 +497,8 @@ impl OttCore {
 		wet_left *= output_gain;
 		wet_right *= output_gain;
 
-		let out_left = left * (1.0 - depth) + wet_left * depth;
-		let out_right = right * (1.0 - depth) + wet_right * depth;
+		let out_left = dry_left * (1.0 - depth) + wet_left * depth;
+		let out_right = dry_right * (1.0 - depth) + wet_right * depth;
 
 		(finish(out_left), finish(out_right))
 	}
@@ -543,6 +550,39 @@ impl OttMeters {
 #[cfg(test)]
 mod moved_tests {
 	use super::*;
+
+	/// A half wet mix has to be the same signal as the fully wet one when nothing
+	/// is compressing: the dry path carries the crossover's phase, so the two do
+	/// not cancel at the band edges.
+	#[test]
+	fn a_half_wet_mix_matches_the_wet_one() {
+		let neutral = |depth: f32| OttSettings {
+			depth,
+			upward: 0.0,
+			downward: 0.0,
+			input_gain: 0.0,
+			output_gain: 0.0,
+			band_gain: [0.0; 3],
+			..OttSettings::default()
+		};
+		let mut half = OttCore::new(48_000.0);
+		half.set_settings(neutral(0.5));
+		let mut full = OttCore::new(48_000.0);
+		full.set_settings(neutral(1.0));
+
+		for index in 0..4_800 {
+			let phase = std::f32::consts::TAU * 1_000.0 * index as f32 / 48_000.0;
+			let x = 0.5 * phase.sin();
+			let (half_out, _) = half.process(x, x);
+			let (full_out, _) = full.process(x, x);
+
+			assert!(
+				(half_out - full_out).abs() < 1e-5,
+				"the half mix differs by {} at {index}",
+				half_out - full_out
+			);
+		}
+	}
 
 	/// The expander's knee starts where its gain is still zero: started at zero
 	/// instead, the curve jumped at the threshold and again 30 dB below it.
