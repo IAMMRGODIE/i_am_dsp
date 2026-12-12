@@ -8,28 +8,24 @@ use wide::f32x4;
 use crate::{Effect, ProcessContext, tools::ring_buffer::RingBuffer};
 
 pub(crate) fn format_ir<const CHANNELS: usize>(ir: &[Vec<f32>; CHANNELS]) -> Vec<u8> {
-	assert_eq!(std::mem::size_of::<f32>(), 4);
-
-	let mut ir_data = vec![];
+	let samples: usize = ir.iter().map(Vec::len).sum();
+	let mut bytes = Vec::with_capacity((samples + CHANNELS) * std::mem::size_of::<f32>());
 
 	for channel in ir {
-		ir_data.extend_from_slice(channel);
+		for sample in channel {
+			bytes.extend_from_slice(&sample.to_le_bytes());
+		}
 	}
 
+	// The length rides at the end of the data, in the space a sample would take.
 	for channel in ir.iter().rev() {
-		ir_data.push(f32::from_bits(channel.len() as u32))
+		bytes.extend_from_slice(&(channel.len() as u32).to_le_bytes());
 	}
 
-	let ptr = ir_data.as_mut_ptr();
-	let len = ir_data.len() * std::mem::size_of::<f32>();
-	let cap = ir_data.capacity() * std::mem::size_of::<f32>();
-
-	std::mem::forget(ir_data);
-
-	unsafe { Vec::from_raw_parts(ptr as *mut u8, len, cap) }
+	bytes
 }
 
-pub(crate) fn parse_ir<const CHANNELS: usize>(mut data: Vec<u8>) -> [Vec<f32>; CHANNELS] {
+pub(crate) fn parse_ir<const CHANNELS: usize>(data: Vec<u8>) -> [Vec<f32>; CHANNELS] {
 	if data.is_empty() {
 		panic!("Invalid data length");
 	}
@@ -40,31 +36,32 @@ pub(crate) fn parse_ir<const CHANNELS: usize>(mut data: Vec<u8>) -> [Vec<f32>; C
 		panic!("Invalid data length");
 	}
 
-	let ptr = data.as_mut_ptr() as *mut f32;
-	let len = data.len() / std::mem::size_of::<f32>();
-	let cap = data.capacity() / std::mem::size_of::<f32>();
-
-	std::mem::forget(data);
-
-	let mut ir_data = unsafe { Vec::from_raw_parts(ptr, len, cap) };
+	let mut ir_data: Vec<f32> = data
+		.as_chunks::<{ std::mem::size_of::<f32>() }>()
+		.0
+		.iter()
+		.map(|chunk| f32::from_le_bytes(*chunk))
+		.collect();
 
 	// let channels = ir_data.pop().expect("Invalid PCM data: missing channel count").to_bits() as usize;
-	let mut data_len = Vec::with_capacity(CHANNELS);
+	let mut data_len = [0usize; CHANNELS];
 
-	for _ in 0..CHANNELS {
-		data_len.push(
-			ir_data
-				.pop()
-				.expect("Invalid PCM data: missing channel length")
-				.to_bits() as usize,
-		);
+	for length in &mut data_len {
+		*length = ir_data
+			.pop()
+			.expect("Invalid PCM data: missing channel length")
+			.to_bits() as usize;
 	}
 
-	let outputs: [Vec<f32>; CHANNELS] = std::array::from_fn(|i| {
-		let mut channel = ir_data.split_off(data_len[i]);
-		std::mem::swap(&mut channel, &mut ir_data);
-		channel
-	});
+	// The channels went in first to last, so they come back out of the end of the
+	// stream in that order.
+	let mut outputs: [Vec<f32>; CHANNELS] = core::array::from_fn(|_| Vec::new());
+
+	for index in (0..CHANNELS).rev() {
+		let start = ir_data.len().checked_sub(data_len[index]).unwrap_or(0);
+
+		outputs[index] = ir_data.split_off(start);
+	}
 
 	outputs
 }
@@ -218,7 +215,11 @@ impl<const CHANNELS: usize> Convolver<CHANNELS> {
 	pub fn new(ir: [Vec<f32>; CHANNELS], delta_caulate_mode: &DelyaCaculateMode) -> Self {
 		assert!(CHANNELS > 0, "CHANNELS must be greater than 0");
 		let delay = delta_caulate_mode.calculate_delay(&ir);
-		let history = core::array::from_fn(|_| RingBuffer::new(delay));
+		// The history has to hold the whole impulse response: tap k is the sample
+		// from k samples ago. `delay` is only the offset this reports to the host,
+		// and a mode that says zero would otherwise make a one-sample ring.
+		let capacity = ir.iter().map(Vec::len).max().unwrap_or(0).max(1);
+		let history = core::array::from_fn(|_| RingBuffer::new(capacity));
 		Self {
 			ir,
 			history,
@@ -281,24 +282,34 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for Convolver<CHANNELS> {
 		_: &[&[f32; CHANNELS]],
 		_: &mut Box<dyn ProcessContext>,
 	) {
-		let n = self.ir[0].len();
-		if n == 0 {
-			return;
-		}
-
 		for (i, sample) in samples.iter_mut().enumerate() {
 			self.history[i].push(*sample);
 			*sample = 0.0;
-			for j in (0..self.ir[i].len()).step_by(4) {
-				let ir_samples = f32x4::from(&self.ir[i][j..(j + 4).min(self.ir[i].len())]);
+
+			// Tap k is the sample from k samples ago, which the ring keeps at
+			// `len - 1 - k`: its index 0 is the oldest. It used to read `len - k`,
+			// so the whole response ran one sample late and backwards.
+			let taps = self.ir[i].len().min(self.history[i].capacity());
+			let mut j = 0;
+
+			while j + 4 <= taps {
+				let ir_samples = f32x4::from(&self.ir[i][j..j + 4]);
 				let history_samples = f32x4::from([
-					self.history[i][n - j],
-					self.history[i][n - j - 1],
-					self.history[i][n - j - 2],
-					self.history[i][n - j - 3],
+					self.history[i][taps - 1 - j],
+					self.history[i][taps - 2 - j],
+					self.history[i][taps - 3 - j],
+					self.history[i][taps - 4 - j],
 				]);
 
 				*sample += (ir_samples * history_samples).reduce_add();
+				j += 4;
+			}
+
+			// The tail: fewer than four taps left, so the subtraction would go
+			// below zero.
+			while j < taps {
+				*sample += self.ir[i][j] * self.history[i][taps - 1 - j];
+				j += 1;
 			}
 		}
 	}
@@ -517,4 +528,57 @@ pub use fft::FftConvolver;
 /// Generate a convolve ir that does nothing.
 pub fn convolve_identity<const CHANNELS: usize>(len: usize) -> [Vec<f32>; CHANNELS] {
 	core::array::from_fn(|_| (0..len).map(|i| if i == 0 { 1.0 } else { 0.0 }).collect())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn pass(ir: [Vec<f32>; 1], input: &[f32]) -> Vec<f32> {
+		let mut convolver = Convolver::<1>::new(ir, &DelyaCaculateMode::Custom(0));
+		let mut context: Box<dyn ProcessContext> = Box::new(());
+
+		input
+			.iter()
+			.map(|sample| {
+				let mut frame = [*sample];
+
+				convolver.process(&mut frame, &[], &mut context);
+				frame[0]
+			})
+			.collect()
+	}
+
+	/// A one-tap IR of one passes the signal through: the first tap is the sample
+	/// that just arrived, not the oldest one in the ring.
+	#[test]
+	fn a_unit_impulse_passes_the_signal_through() {
+		let output = pass([vec![1.0]], &[1.0, 0.5, -0.25, 0.0]);
+
+		assert!((output[0] - 1.0).abs() < 1e-6);
+		assert!((output[1] - 0.5).abs() < 1e-6);
+		assert!((output[2] + 0.25).abs() < 1e-6);
+	}
+
+	/// An impulse comes back as the IR itself, in order and one sample per tap.
+	#[test]
+	fn an_impulse_comes_back_as_the_impulse_response() {
+		let output = pass([vec![0.5, 0.25, -0.125]], &[1.0, 0.0, 0.0, 0.0, 0.0]);
+
+		assert!((output[0] - 0.5).abs() < 1e-6);
+		assert!((output[1] - 0.25).abs() < 1e-6);
+		assert!((output[2] + 0.125).abs() < 1e-6);
+		assert!(output[3].abs() < 1e-6);
+	}
+
+	/// A payload round-trips with the channels in the order they went in.
+	#[test]
+	fn an_ir_payload_round_trips() {
+		let ir: [Vec<f32>; 2] = [vec![0.0, 0.5], vec![0.25]];
+		let bytes = format_ir(&ir);
+		let back = parse_ir::<2>(bytes);
+
+		assert_eq!(back[0], vec![0.0, 0.5]);
+		assert_eq!(back[1], vec![0.25]);
+	}
 }
