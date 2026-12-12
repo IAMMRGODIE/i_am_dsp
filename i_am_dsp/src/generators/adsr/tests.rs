@@ -226,6 +226,35 @@ fn note_off(note: usize) -> crate::NoteEvent {
 	}
 }
 
+/// A note that reuses a retired note's buffers renders like one built from
+/// scratch: every field of the pooled note is overwritten for the new note.
+#[test]
+fn a_reused_note_renders_like_a_fresh_one() {
+	let mut reused = adsr();
+	reused.random_phase = 0.0;
+	reused.unisons = 1;
+
+	// Play and release one note, then let its release run out so it goes back to
+	// the pool.
+	render(&mut reused, 4_800, &[note_on(60)]);
+	render(&mut reused, 1, &[note_off(60)]);
+	render(&mut reused, 48_000, &[]);
+
+	let mut fresh = adsr();
+	fresh.random_phase = 0.0;
+	fresh.unisons = 1;
+
+	let reused_note = render(&mut reused, 4_800, &[note_on(69)]);
+	let fresh_note = render(&mut fresh, 4_800, &[note_on(69)]);
+
+	for (index, (reused, fresh)) in reused_note.iter().zip(&fresh_note).enumerate() {
+		assert!(
+			(reused - fresh).abs() < 1e-6,
+			"sample {index}: {reused} against {fresh}"
+		);
+	}
+}
+
 /// A fresh contour is at rest: it makes no sound until a note starts it. It used
 /// to be born gate-on, so the patcher's envelope ran once when the node was
 /// built.

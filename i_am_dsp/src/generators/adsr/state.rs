@@ -26,6 +26,10 @@ pub(crate) struct UnisonControls {
 }
 
 /// A struct to hold the state of a playing note
+///
+/// `Default` is what lets a retired note go back to [`Adsr`](super::Adsr)'s pool:
+/// the next note reuses its buffers instead of allocating four of them.
+#[derive(Default)]
 pub struct PlayingNote<const CHANNELS: usize> {
 	pub(crate) note: Note,
 	pub(crate) channel: u8,

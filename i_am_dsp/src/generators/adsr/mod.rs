@@ -11,7 +11,7 @@ use crate::{
 	prelude::{Oscillator, SyncedTime},
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(crate) struct Note {
 	// pub channel: u8,
 	pub note: usize,
@@ -277,6 +277,10 @@ pub struct Adsr<Osc: Oscillator<CHANNELS>, TuningSys: Tuning, const CHANNELS: us
 	/// start instead.
 	#[skip]
 	pending_from: [Option<usize>; 16],
+	/// The notes that have finished, kept so the next one reuses their buffers
+	/// instead of allocating four vectors on the audio thread.
+	#[skip]
+	note_pool: Vec<PlayingNote<CHANNELS>>,
 
 	#[cfg(feature = "real_time_demo")]
 	#[skip]
@@ -333,6 +337,7 @@ impl<Osc: Oscillator<CHANNELS>, TuningSys: Tuning, const CHANNELS: usize>
 			note_effect: None,
 			last_pitch: [f32::NAN; 16],
 			pending_from: [None; 16],
+			note_pool: Vec::new(),
 
 			#[cfg(feature = "real_time_demo")]
 			history: core::array::from_fn(|_| RingBuffer::new(4096)),
@@ -632,34 +637,6 @@ impl<
 					}
 
 					let note = played;
-					let phases = (0..self.unisons)
-						.map(|_| {
-							if self.random_phase != 0.0 {
-								std::array::from_fn(|_| {
-									(rand::random_range(0.0..=self.random_phase) + self.phase_start)
-										% 1.0
-								})
-							} else {
-								[self.phase_start; CHANNELS]
-							}
-						})
-						.collect();
-					let mut pan_factors = (0..self.unisons)
-						.map(|_| rand::random_range(-1.0..=1.0))
-						.collect::<Vec<_>>();
-
-					let mean = pan_factors.iter().sum::<f32>() / pan_factors.len() as f32;
-					pan_factors.iter_mut().for_each(|inner| *inner -= mean);
-					let max = pan_factors
-						.iter()
-						.max_by(|a, b| a.abs().partial_cmp(&b.abs()).unwrap())
-						.unwrap()
-						.abs();
-					pan_factors.iter_mut().for_each(|inner| {
-						if max != 0.0 {
-							*inner /= max;
-						}
-					});
 
 					// The glide starts from the pitch of the previous note, in the same
 					// channel. A caller that rebuilt the voice for this note primed the
@@ -702,29 +679,75 @@ impl<
 					};
 					self.last_pitch[channel_index] = target;
 
-					let playing_note = PlayingNote {
-						note,
-						count: 0,
-						release: None,
-						phase_start: phases,
-						pan_factors,
-						last_phase: vec![0.0; self.unisons],
-						frequencies: Vec::new(),
-						steps: Vec::new(),
-						pitch_last: f32::NAN,
-						pitch_applied: vec![f32::NAN; self.unisons],
-						unison_voices: Vec::new(),
-						unison_controls: None,
-						last_time: 0.0,
-						current_pitch_factor: pitch_factor,
-						glide_step,
-						glide_left,
-						anchor_time: 0.0,
-						anchor_phase: Vec::new(),
-						velocity_target: 0.0,
-						velocity_step: 0.0,
-						channel: *channel,
-					};
+					// A note off the pool carries the buffers of the note that played
+					// before it; every field is written here, so nothing of that note is
+					// heard in this one.
+					let mut playing_note = self.note_pool.pop().unwrap_or_default();
+
+					playing_note.note = note;
+					playing_note.channel = *channel;
+					playing_note.count = 0;
+					playing_note.release = None;
+					playing_note.last_time = 0.0;
+					playing_note.pitch_last = f32::NAN;
+					playing_note.current_pitch_factor = pitch_factor;
+					playing_note.glide_step = glide_step;
+					playing_note.glide_left = glide_left;
+					playing_note.anchor_time = 0.0;
+					playing_note.velocity_target = 0.0;
+					playing_note.velocity_step = 0.0;
+					playing_note.unison_controls = None;
+					playing_note.anchor_phase.clear();
+					playing_note.frequencies.clear();
+					playing_note.steps.clear();
+					playing_note.unison_voices.clear();
+
+					playing_note.phase_start.clear();
+
+					for _ in 0..self.unisons {
+						playing_note.phase_start.push(if self.random_phase != 0.0 {
+							std::array::from_fn(|_| {
+								(rand::random_range(0.0..=self.random_phase) + self.phase_start)
+									% 1.0
+							})
+						} else {
+							[self.phase_start; CHANNELS]
+						});
+					}
+
+					playing_note.pan_factors.clear();
+
+					for _ in 0..self.unisons {
+						playing_note
+							.pan_factors
+							.push(rand::random_range(-1.0..=1.0));
+					}
+
+					let mean = playing_note.pan_factors.iter().sum::<f32>()
+						/ playing_note.pan_factors.len() as f32;
+					playing_note
+						.pan_factors
+						.iter_mut()
+						.for_each(|inner| *inner -= mean);
+
+					let max = playing_note
+						.pan_factors
+						.iter()
+						.map(|inner| inner.abs())
+						.fold(0.0_f32, f32::max);
+
+					if max != 0.0 {
+						playing_note
+							.pan_factors
+							.iter_mut()
+							.for_each(|inner| *inner /= max);
+					}
+
+					playing_note.last_phase.clear();
+					playing_note.last_phase.resize(self.unisons, 0.0);
+					playing_note.pitch_applied.clear();
+					playing_note.pitch_applied.resize(self.unisons, f32::NAN);
+
 					self.note_playing
 						.entry(playing_note.note.note)
 						.or_default()
@@ -777,6 +800,7 @@ impl<
 		self.oscillator.sync();
 		let sample_rate = self.sample_rate as f32;
 		let mut note_playing = std::mem::take(&mut self.note_playing);
+		let mut note_pool = core::mem::take(&mut self.note_pool);
 		note_playing.retain(|_note, playing_notes| {
 			playing_notes.retain_mut(|playing_note| {
 				let unisons = playing_note.phase_start.len();
@@ -807,6 +831,13 @@ impl<
 							channel: playing_note.channel,
 							note: playing_note.note(),
 						});
+
+						// The release is over: the note's buffers go back to the pool for the
+						// next one to reuse.
+						if note_pool.len() < 8 {
+							note_pool.push(core::mem::take(playing_note));
+						}
+
 						return false;
 					};
 					gain * playing_note.note.velocity * release
@@ -942,6 +973,7 @@ impl<
 			!playing_notes.is_empty()
 		});
 		self.note_playing = note_playing;
+		self.note_pool = note_pool;
 
 		for (i, output) in output.iter_mut().enumerate() {
 			*output *= self.gain;
