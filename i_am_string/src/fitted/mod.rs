@@ -445,6 +445,17 @@ struct Oscillator {
 }
 
 impl Oscillator {
+	/// Turn this partial by an angle, in radians.
+	///
+	/// `q` and `v` are one partial's cosine and sine: rotating the pair is exactly
+	/// the same sinusoid starting that much later in its cycle.
+	fn turn(&mut self, sin: f32, cos: f32) {
+		let q = self.q * cos - self.v * sin;
+		let v = self.q * sin + self.v * cos;
+		self.q = q;
+		self.v = v;
+	}
+
 	fn new(
 		amplitude: f32,
 		phase: f32,
@@ -808,6 +819,20 @@ pub struct Voice {
 }
 
 impl Voice {
+	/// Turn every partial of the voice by `radians`.
+	///
+	/// The phase a note starts on is the fit's own, and this is the player's: a
+	/// quarter turn puts every partial at its peak where the fit had it at zero.
+	/// It has to happen as the voice is built, because turning a sounding partial
+	/// would step its waveform.
+	pub fn turn(&mut self, radians: f32) {
+		let (sin, cos) = radians.sin_cos();
+
+		for oscillator in self.left.iter_mut().chain(self.right.iter_mut()) {
+			oscillator.turn(sin, cos);
+		}
+	}
+
 	/// Start a note from one of the fitted tables.
 	pub fn start_from(
 		instrument: &Instrument,

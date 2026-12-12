@@ -2,6 +2,24 @@
 
 use super::*;
 
+/// Half a turn is the same partial inverted: the rotation is exactly a phase,
+/// not an approximation of one.
+#[test]
+fn half_a_turn_inverts_every_partial() {
+	let instrument = instrument();
+	let note = instrument.notes()[0].note;
+	let mut plain = Voice::start_from(instrument, note, 1.0, 0.8, 48_000.0, false);
+	let mut turned = Voice::start_from(instrument, note, 1.0, 0.8, 48_000.0, false);
+	turned.turn(std::f32::consts::PI);
+
+	for index in 0..480 {
+		let a = plain.next_sample();
+		let b = turned.next_sample();
+
+		assert!((a + b).abs() < 1e-4, "sample {index}: {a} against {b}");
+	}
+}
+
 /// The fit measures a partial as `a cos + b sin` and packs it as
 /// `amp cos(omega t + phase)`. The oscillator has to start on that cosine: a
 /// quarter cycle away is the same partial at a different point in its cycle, and

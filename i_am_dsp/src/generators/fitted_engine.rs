@@ -219,6 +219,16 @@ pub struct FittedInstrument {
 	#[id(display = "Legato")]
 	#[layout(group = "Voice", order = 10, widget = toggle)]
 	pub legato: bool,
+	/// How far every partial's phase is turned, in degrees.
+	///
+	/// A whole turn is the same sound, so the knob covers half a turn either way.
+	/// The fit's phases are the instrument's own; this is the player's, and it is
+	/// applied as each voice is built.
+	#[range(min = -180.0, max = 180.0)]
+	#[default(0.0)]
+	#[id(display = "Phase")]
+	#[layout(group = "Voice", order = 11, widget = knob, bipolar)]
+	pub phase: f32,
 }
 
 impl Default for FittedInstrument {
@@ -240,6 +250,7 @@ impl Default for FittedInstrument {
 			glide_time: 0.0,
 			glide_mode: 0,
 			legato: false,
+			phase: 0.0,
 			last_note: [None; 16],
 			pending_from: [None; 16],
 			slot: TableSlot::default(),
@@ -349,6 +360,11 @@ impl FittedInstrument {
 				self.derive,
 			),
 		};
+
+		// The phase is the player's, in degrees: a whole turn is the same sound, so
+		// the knob covers half a turn either way.
+		let mut voice = voice;
+		voice.turn(self.phase / 180.0 * std::f32::consts::PI);
 
 		self.playing.push(Playing {
 			voice,
