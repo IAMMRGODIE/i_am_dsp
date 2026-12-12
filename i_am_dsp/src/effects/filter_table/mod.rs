@@ -200,6 +200,9 @@ pub struct FilterTableEffect {
 	forward: Arc<dyn rustfft::Fft<f32>>,
 	#[skip]
 	inverse: Arc<dyn rustfft::Fft<f32>>,
+	/// rustfft's scratch for both plans, so a rebuilt kernel does not allocate.
+	#[skip]
+	scratch: Vec<Complex<f32>>,
 	#[skip]
 	low_kernel_rev: [f32; TAPS],
 	#[skip]
@@ -255,6 +258,10 @@ pub struct FilterTableEffect {
 impl FilterTableEffect {
 	/// A filter over a frame the page owns.
 	pub fn with_frame(sample_rate: usize, frame: Arc<FilterFrame>) -> Self {
+		let mut planner = FftPlanner::<f32>::new();
+		let forward = planner.plan_fft_forward(TAPS);
+		let inverse = planner.plan_fft_inverse(TAPS);
+
 		let mut effect = Self {
 			cutoff: 1000.0,
 			resonance: 0.25,
@@ -271,14 +278,14 @@ impl FilterTableEffect {
 			next: [0.0; TAPS],
 			blend: 1.0,
 			initialized: false,
-			forward: {
-				let mut planner = FftPlanner::<f32>::new();
-				planner.plan_fft_forward(TAPS)
-			},
-			inverse: {
-				let mut planner = FftPlanner::<f32>::new();
-				planner.plan_fft_inverse(TAPS)
-			},
+			forward: forward.clone(),
+			inverse: inverse.clone(),
+			scratch: vec![
+				Complex::ZERO;
+				forward
+					.get_inplace_scratch_len()
+					.max(inverse.get_inplace_scratch_len())
+			],
 			low_kernel_rev: [0.0; TAPS],
 			low_previous_rev: [0.0; TAPS],
 			low_next_rev: [0.0; TAPS],
@@ -337,7 +344,7 @@ impl FilterTableEffect {
 		}
 	}
 
-	fn build_target(&self, snapshot: &PageSnapshot<FilterPoint>, rate: f32) -> [f32; TAPS] {
+	fn build_target(&mut self, snapshot: &PageSnapshot<FilterPoint>, rate: f32) -> [f32; TAPS] {
 		let mut raw = [0.0f32; TAPS];
 		let pages = snapshot.pages();
 		let (from, to, blend) = page_position(self.morph, pages.len());
@@ -527,7 +534,8 @@ impl FilterTableEffect {
 			return None;
 		}
 
-		self.forward.process(&mut self.spectrum);
+		self.forward
+			.process_with_scratch(&mut self.spectrum, &mut self.scratch);
 
 		// The cutoff scales the spectrum the way the table's cutoff scales its
 		// frame: 1 kHz leaves the sidechain where it is, higher moves it up.
@@ -553,7 +561,8 @@ impl FilterTableEffect {
 			*slot = Complex::new(value, 0.0);
 		}
 
-		self.inverse.process(&mut self.spectrum);
+		self.inverse
+			.process_with_scratch(&mut self.spectrum, &mut self.scratch);
 
 		let mut raw = [0.0f32; TAPS];
 		for (index, value) in self.spectrum.iter().enumerate() {
@@ -595,17 +604,19 @@ impl FilterTableEffect {
 		Some(raw)
 	}
 
-	fn linear(&self, raw: &[f32; TAPS]) -> [f32; TAPS] {
+	fn linear(&mut self, raw: &[f32; TAPS]) -> [f32; TAPS] {
 		let mut buffer = [Complex::new(0.0, 0.0); TAPS];
 		for (slot, sample) in buffer.iter_mut().zip(raw) {
 			*slot = Complex::new(*sample, 0.0);
 		}
-		self.forward.process(&mut buffer);
+		self.forward
+			.process_with_scratch(&mut buffer, &mut self.scratch);
 
 		for value in &mut buffer {
 			*value = Complex::new(value.norm(), 0.0);
 		}
-		self.inverse.process(&mut buffer);
+		self.inverse
+			.process_with_scratch(&mut buffer, &mut self.scratch);
 
 		let mut out = [0.0f32; TAPS];
 		for (index, value) in buffer.iter().enumerate() {
@@ -615,18 +626,20 @@ impl FilterTableEffect {
 		out
 	}
 
-	fn minimum(&self, raw: &[f32; TAPS]) -> [f32; TAPS] {
+	fn minimum(&mut self, raw: &[f32; TAPS]) -> [f32; TAPS] {
 		let mut buffer = [Complex::new(0.0, 0.0); TAPS];
 		for (slot, sample) in buffer.iter_mut().zip(raw) {
 			*slot = Complex::new(*sample, 0.0);
 		}
-		self.forward.process(&mut buffer);
+		self.forward
+			.process_with_scratch(&mut buffer, &mut self.scratch);
 
 		let mut cepstrum = [Complex::new(0.0, 0.0); TAPS];
 		for (index, value) in cepstrum.iter_mut().enumerate() {
 			*value = Complex::new((buffer[index].norm() + 1e-9).ln(), 0.0);
 		}
-		self.inverse.process(&mut cepstrum);
+		self.inverse
+			.process_with_scratch(&mut cepstrum, &mut self.scratch);
 
 		for value in &mut cepstrum {
 			*value /= TAPS as f32;
@@ -639,12 +652,14 @@ impl FilterTableEffect {
 			*value = Complex::new(0.0, 0.0);
 		}
 
-		self.forward.process(&mut cepstrum);
+		self.forward
+			.process_with_scratch(&mut cepstrum, &mut self.scratch);
 		for value in &mut cepstrum {
 			let magnitude = value.re.clamp(-20.0, 20.0).exp();
 			*value = Complex::new(magnitude * value.im.cos(), magnitude * value.im.sin());
 		}
-		self.inverse.process(&mut cepstrum);
+		self.inverse
+			.process_with_scratch(&mut cepstrum, &mut self.scratch);
 
 		let mut out = [0.0f32; TAPS];
 		for (index, value) in cepstrum.iter().enumerate() {
