@@ -407,6 +407,9 @@ pub struct StftVocoderEffect<const CHANNELS: usize = 2> {
 	input_count: usize,
 	#[skip]
 	output_count: usize,
+	/// The dry path, held back by the same window the wet one takes.
+	#[skip]
+	dry_history: [RingBuffer<f32>; CHANNELS],
 	#[skip]
 	last_window: usize,
 }
@@ -433,6 +436,7 @@ impl<const CHANNELS: usize> StftVocoderEffect<CHANNELS> {
 			output_spectrum: core::array::from_fn(|_| vec![Complex::ZERO; 2]),
 			input_count: 0,
 			output_count: 0,
+			dry_history: core::array::from_fn(|_| RingBuffer::new(2)),
 			last_window: 0,
 		};
 
@@ -463,6 +467,9 @@ impl<const CHANNELS: usize> StftVocoderEffect<CHANNELS> {
 		self.output_spectrum = core::array::from_fn(|_| vec![Complex::ZERO; window]);
 		self.input_count = 0;
 		self.output_count = 0;
+		// One more than the window: after a push, index 0 is the sample from a
+		// whole window ago.
+		self.dry_history = core::array::from_fn(|_| RingBuffer::new(window + 1));
 		self.last_window = window;
 	}
 
@@ -526,7 +533,8 @@ impl<const CHANNELS: usize> StftVocoderEffect<CHANNELS> {
 
 impl<const CHANNELS: usize> Effect<CHANNELS> for StftVocoderEffect<CHANNELS> {
 	fn delay(&self) -> usize {
-		self.window / 2
+		// The wet path is one window long, and the dry path is held to match.
+		self.window
 	}
 
 	fn process(
@@ -551,6 +559,7 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for StftVocoderEffect<CHANNELS> {
 
 		for (channel, sample) in samples.iter_mut().enumerate() {
 			self.carrier_input[channel].push(*sample);
+			self.dry_history[channel].push(*sample);
 			*sample = self.output_buffer[channel][self.output_count];
 		}
 		self.modulator_input.push(modulator);
@@ -571,7 +580,10 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for StftVocoderEffect<CHANNELS> {
 		let mix = self.mix.clamp(0.0, 1.0);
 
 		for channel in 0..CHANNELS {
-			let sample = dry[channel] * (1.0 - mix) + samples[channel] * output_gain * mix;
+			// The dry sample from the window the wet one took: mixed half and half,
+			// the two used to arrive a frame apart and comb.
+			let delayed: f32 = self.dry_history[channel][0];
+			let sample: f32 = delayed * (1.0 - mix) + samples[channel] * output_gain * mix;
 			samples[channel] = if sample.is_finite() { sample } else { 0.0 };
 		}
 	}

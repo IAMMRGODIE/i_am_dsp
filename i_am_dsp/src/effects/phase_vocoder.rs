@@ -286,7 +286,9 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 				let new_phase =
 					self.mapper
 						.synthesis_phase(bin_center_freq, value.arg(), propagated_phase);
-				self.prev_synthesis_phase[channel][k] = new_phase;
+				// Stored wrapped: only its sine and cosine are used, and an unwrapped
+				// f32 loses its low bits after a few minutes of frames.
+				self.prev_synthesis_phase[channel][k] = wrap_phase(new_phase);
 
 				// Place the bin at its nearest output bin and let the accumulated
 				// phase carry the exact frequency. Splitting it across two bins with
@@ -324,7 +326,9 @@ impl<Mapper: FrequencyMapper + Send + Sync, const CHANNELS: usize> Effect<CHANNE
 	for PhaseVocoder<Mapper, CHANNELS>
 {
 	fn delay(&self) -> usize {
-		self.window_size / 2
+		// The impulse test says the whole window: the frame is windowed in, added
+		// to the output ring and only played out from its far end.
+		self.window_size
 	}
 
 	#[cfg(feature = "real_time_demo")]
@@ -596,5 +600,45 @@ mod tests {
 				"window factor {window_factor}: measured {gain}, expected {expected}",
 			);
 		}
+	}
+
+	/// The vocoder's own latency, which `delay()` reports to the host: an impulse
+	/// comes out this many samples later.
+	#[test]
+	fn the_reported_latency_is_where_the_impulse_lands() {
+		let sample_rate = 48_000;
+		let window_size = 2_048;
+		let mut vocoder: PhaseVocoder<Identity, 1> =
+			PhaseVocoder::new(Identity { keep_phase: 1.0 }, window_size, sample_rate);
+
+		let total = window_size * 8;
+		let mut output = vec![0.0_f32; total];
+		let mut context: Box<dyn crate::ProcessContext> = Box::new(());
+
+		for (index, out) in output.iter_mut().enumerate() {
+			let mut frame = [if index == 0 { 1.0 } else { 0.0 }];
+
+			vocoder.process(&mut frame, &[], &mut context);
+			*out = frame[0];
+		}
+
+		let peak = output
+			.iter()
+			.enumerate()
+			.fold((0usize, 0.0f32), |best, (index, value)| {
+				if value.abs() > best.1 {
+					(index, value.abs())
+				} else {
+					best
+				}
+			})
+			.0;
+
+		assert_eq!(
+			peak,
+			vocoder.delay(),
+			"the impulse lands at {peak}, delay() says {}",
+			vocoder.delay()
+		);
 	}
 }
