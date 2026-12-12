@@ -124,6 +124,10 @@
       const semitones = semitoneCount(value);
       return (semitones < 0 ? "" : "+") + semitones.toFixed(2) + " st";
     }
+    if (spec.unit === "degrees") {
+      var shown = Math.abs(value) < 0.05 ? 0 : value;
+      return (shown > 0 ? "+" : "") + shown.toFixed(1) + "°";
+    }
     if (spec.unit === "st") return (value > 0 ? "+" : "") + Math.round(value) + " st";
     if (spec.unit === "ct") return (value > 0 ? "+" : "") + Math.round(value) + " ct";
     return spec.kind === "int" ? String(Math.round(value)) : value.toFixed(2);
@@ -157,7 +161,7 @@
 
     var unit = document.createElement("span");
     unit.className = "unit";
-    unit.textContent = semitones ? "st" : spec.unit || "";
+    unit.textContent = semitones ? "st" : spec.unit === "degrees" ? "°" : spec.unit || "";
 
     box.appendChild(input);
     box.appendChild(unit);

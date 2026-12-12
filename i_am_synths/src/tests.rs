@@ -901,6 +901,12 @@ fn the_modal_face_has_its_hero() {
 	let face = i_am_web_gui::face_json(&FittedWeb::new(), &fitted_faceplate());
 	assert!(face.contains("\"hero\":\"modal\""), "{face}");
 	assert!(face.contains("\"id\":\"attack\""), "{face}");
+	// The phase knob is an angle: the page has to be told so, or it would print a
+	// bare number where the host's readout says degrees.
+	assert!(
+		face.contains("\"id\":\"phase\",") && face.contains("\"unit\":\"degrees\""),
+		"{face}"
+	);
 	// A sample fitted an octave off is fixed with the transpose, so it has to be
 	// on the face, and it has to step in semitones from a centre of zero.
 	assert!(face.contains("\"id\":\"transpose\""), "{face}");

@@ -33,6 +33,8 @@ pub enum Unit {
 	/// The value itself stays a ratio — the oscillator multiplies it — so an old
 	/// patch written before the knob spoke semitones still means what it meant.
 	Semitones,
+	/// An angle in degrees: `90.0` reads as `+90.0°`, and the value stays the angle.
+	Degrees,
 }
 
 #[cfg(test)]
@@ -52,6 +54,19 @@ mod unit_tests {
 		let ratio = Unit::Semitones.parse("+12.37 st").expect("a semitone");
 		assert!((ratio - 2f64.powf(12.37 / 12.0)).abs() < 1e-9);
 	}
+
+	#[test]
+	fn an_angle_reads_in_degrees() {
+		assert_eq!(Unit::Degrees.format(90.0), "+90.0°");
+		assert_eq!(Unit::Degrees.format(-45.5), "-45.5°");
+		assert_eq!(Unit::Degrees.format(0.0), "+0.0°");
+
+		// What the readout says comes back as the angle the DSP turns by.
+		assert_eq!(Unit::Degrees.parse("+90.0°"), Some(90.0));
+		assert_eq!(Unit::Degrees.parse("-45.5°"), Some(-45.5));
+		assert_eq!(Unit::Degrees.parse("120 deg"), Some(120.0));
+		assert_eq!(Unit::Degrees.parse("30 degrees"), Some(30.0));
+	}
 }
 
 impl Unit {
@@ -67,6 +82,7 @@ impl Unit {
 			Unit::Decibels => "db",
 			Unit::Percent => "percent",
 			Unit::Semitones => "semitones",
+			Unit::Degrees => "degrees",
 		}
 	}
 
@@ -94,6 +110,13 @@ impl Unit {
 
 				format!("{shown:+.2} st")
 			}
+			// The value is the angle, so this is a sign and a degree mark and
+			// nothing else.
+			Unit::Degrees => {
+				let shown = if value.abs() < 0.05 { 0.0 } else { value };
+
+				format!("{shown:+.1}°")
+			}
 		}
 	}
 
@@ -117,6 +140,15 @@ impl Unit {
 				let semitones = text.trim_end_matches("st").trim().parse::<f64>().ok()?;
 
 				Some(2f64.powf(semitones / 12.0))
+			}
+			Unit::Degrees => {
+				let number = text
+					.trim_end_matches('°')
+					.trim_end_matches("degrees")
+					.trim_end_matches("deg")
+					.trim();
+
+				Some(number.parse().ok()?)
 			}
 		}
 	}

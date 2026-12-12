@@ -38,6 +38,13 @@
     return (shown < 0 ? "" : "+") + shown.toFixed(2) + " st";
   }
 
+  /// The value is the angle, so this is a sign and a degree mark.
+  function degrees(value) {
+    var shown = Math.abs(value) < 0.05 ? 0 : value;
+
+    return (shown > 0 ? "+" : "") + shown.toFixed(1) + "°";
+  }
+
   function format(spec, value) {
     if (spec.kind === "bool") return value ? "on" : "off";
     if (spec.kind === "int" && spec.choices && spec.choices.length) {
@@ -55,6 +62,7 @@
       case "samples": return value.toFixed(0);
       case "beats": return beats(value);
       case "semitones": return semitones(value);
+      case "degrees": return degrees(value);
       default: return spec.kind === "int" ? String(Math.round(value)) : value.toFixed(2);
     }
   }

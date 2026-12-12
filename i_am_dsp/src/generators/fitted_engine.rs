@@ -225,6 +225,7 @@ pub struct FittedInstrument {
 	/// The fit's phases are the instrument's own; this is the player's, and it is
 	/// applied as each voice is built.
 	#[range(min = -180.0, max = 180.0)]
+	#[unit(degrees)]
 	#[default(0.0)]
 	#[id(display = "Phase")]
 	#[layout(group = "Voice", order = 11, widget = knob, bipolar)]
