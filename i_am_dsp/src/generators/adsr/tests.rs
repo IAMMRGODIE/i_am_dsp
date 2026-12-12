@@ -226,6 +226,23 @@ fn note_off(note: usize) -> crate::NoteEvent {
 	}
 }
 
+/// A fresh contour is at rest: it makes no sound until a note starts it. It used
+/// to be born gate-on, so the patcher's envelope ran once when the node was
+/// built.
+#[test]
+fn a_fresh_contour_is_silent() {
+	let mut contour = Dahdsr::new();
+
+	for _ in 0..100 {
+		contour.advance(1.0);
+	}
+
+	assert_eq!(contour.value(), 0.0);
+
+	contour.gate_on();
+	assert!(contour.advance(10.0) > 0.0, "the note did not start it");
+}
+
 /// A note pressed twice is two envelopes, and one off ends one of them: the
 /// pitch is still held until its own off arrives.
 #[test]

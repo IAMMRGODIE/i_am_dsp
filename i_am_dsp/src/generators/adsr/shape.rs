@@ -138,7 +138,9 @@ impl Dahdsr {
 			decay_bend: 0.0,
 			release_bend: 0.0,
 			elapsed: 0.0,
-			released: None,
+			// At rest, not gate-on: a fresh contour used to start its attack the
+			// moment the node was built, so a patcher envelope played once at load.
+			released: Some(0.0),
 			held: 0.0,
 		}
 	}

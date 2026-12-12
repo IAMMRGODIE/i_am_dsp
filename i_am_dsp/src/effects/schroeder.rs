@@ -9,6 +9,8 @@ use i_am_dsp::prelude::{AllpassFilter, CombsFilter, Effect, Lowpass, ProcessCont
 
 const COMB_MS: [f32; 4] = [29.7, 37.1, 41.1, 43.7];
 const ALLPASS_MS: [f32; 2] = [5.0, 1.7];
+/// The widest the size control goes, which is the delay each line is built for.
+const MAX_SIZE: f32 = 2.0;
 
 fn delay_samples(rate: usize, milliseconds: f32) -> usize {
 	((milliseconds.max(0.1) / 1_000.0) * rate as f32)
@@ -33,12 +35,27 @@ pub struct Schroeder {
 impl Schroeder {
 	/// Builds the reverb for a sample rate.
 	pub fn new(sample_rate: usize) -> Self {
-		let combs = core::array::from_fn(|index| {
-			CombsFilter::new(0.8, delay_samples(sample_rate, COMB_MS[index]))
+		// Built for the longest delay the size control can ask for: a size move is
+		// then a read offset, not an allocation (and not a reset of the tail).
+		let mut combs: [CombsFilter<2>; 4] = core::array::from_fn(|index| {
+			CombsFilter::new(0.8, delay_samples(sample_rate, COMB_MS[index] * MAX_SIZE))
 		});
-		let allpasses = core::array::from_fn(|index| {
-			AllpassFilter::new(0.5, delay_samples(sample_rate, ALLPASS_MS[index]))
+		let mut allpasses: [AllpassFilter<2>; 2] = core::array::from_fn(|index| {
+			AllpassFilter::new(
+				0.5,
+				delay_samples(sample_rate, ALLPASS_MS[index] * MAX_SIZE),
+			)
 		});
+
+		// The buffers are the longest they can be; the lines start at the default
+		// size.
+		for (comb, milliseconds) in combs.iter_mut().zip(COMB_MS) {
+			comb.set_delay(delay_samples(sample_rate, milliseconds));
+		}
+
+		for (allpass, milliseconds) in allpasses.iter_mut().zip(ALLPASS_MS) {
+			allpass.set_delay(delay_samples(sample_rate, milliseconds));
+		}
 		let damping_filter = Lowpass::new(sample_rate, 8_000.0, 0.7);
 
 		Self {
@@ -67,13 +84,13 @@ impl Schroeder {
 
 		for (comb, milliseconds) in self.combs.iter_mut().zip(COMB_MS) {
 			let delay = delay_samples(self.sample_rate, milliseconds * self.size);
-			comb.resize_history(delay);
+			comb.set_delay(delay);
 			let seconds = delay as f32 / self.sample_rate as f32;
 			comb.feedback = 10f32.powf(-3.0 * seconds / t60).clamp(0.01, 0.99);
 		}
 
 		for (allpass, milliseconds) in self.allpasses.iter_mut().zip(ALLPASS_MS) {
-			allpass.resize_history(delay_samples(self.sample_rate, milliseconds * self.size));
+			allpass.set_delay(delay_samples(self.sample_rate, milliseconds * self.size));
 			allpass.feedback = (0.45 + self.size * 0.05).clamp(0.3, 0.75);
 		}
 
@@ -128,5 +145,34 @@ impl Schroeder {
 
 		self.damping_filter.process(&mut wet, other, context);
 		wet
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// A size move re-times the lines without rebuilding them: the buffer keeps
+	/// its capacity (so nothing allocates on the audio thread) and the delay moves
+	/// (so the tail does not collapse into a one-sample integrator).
+	#[test]
+	fn a_size_move_keeps_the_lines() {
+		let mut reverb = Schroeder::new(48_000);
+		let capacity = reverb.combs[0].capacity();
+		let first = reverb.combs[0].delay_samples();
+		let mut context: Box<dyn ProcessContext> = Box::new(());
+
+		reverb.set_parameters(2.0, 2_200.0, 8_000.0);
+		let _ = reverb.process([1.0, 1.0], &[], &mut context);
+
+		assert_eq!(
+			reverb.combs[0].capacity(),
+			capacity,
+			"a size move rebuilt the comb"
+		);
+		assert!(
+			reverb.combs[0].delay_samples() > first,
+			"the size did not move the delay"
+		);
 	}
 }
