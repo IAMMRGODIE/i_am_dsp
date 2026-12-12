@@ -716,8 +716,27 @@ impl Parameters for WaveFramesOsc {
 
 impl Oscillator<2> for WaveFramesOsc {
 	fn sync(&mut self) {
-		// One slot read and one frame pair a sample, shared by every copy.
-		let bank = self.bank();
+		// One try_lock a sample, and the frame work only when the table changed. A
+		// blocking lock here waits on the thread that imports a table, and the frame
+		// pair does not move between two samples.
+		let Ok(slot) = self.slot.try_lock() else {
+			return;
+		};
+
+		let bank = match &slot.bank {
+			Some(bank) => bank.clone(),
+			None => self.classic.clone(),
+		};
+
+		// The guard borrows the slot; the frame work below needs the whole struct.
+		drop(slot);
+
+		if let Some(cached) = &self.bank_cache
+			&& Arc::ptr_eq(cached, &bank)
+		{
+			return;
+		}
+
 		self.frames_cache = self.frames_in_play(&bank);
 		self.refresh_premix(&bank);
 

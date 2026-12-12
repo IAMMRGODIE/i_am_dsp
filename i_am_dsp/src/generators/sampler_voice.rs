@@ -141,6 +141,12 @@ fn toggle(
 /// The sampler voice.
 pub struct SamplerVoice {
 	slot: Arc<Mutex<SampleSlot>>,
+	/// The sample and the slices the voice is playing, kept out of the slot so a
+	/// sample read does not lock it (the editor writes from another thread).
+	cached_sample: Option<Arc<SampleData>>,
+	cached_slices: Vec<f32>,
+	/// Whether [`Self::sync`] has managed to look at the slot at least once.
+	synced: bool,
 	/// 0 is the whole sample, 1 the slices, 2 the grains.
 	mode: i32,
 	/// The note the sample plays at its own pitch.
@@ -190,6 +196,9 @@ impl SamplerVoice {
 	pub fn with_slot(slot: Arc<Mutex<SampleSlot>>) -> Self {
 		Self {
 			slot,
+			cached_sample: None,
+			cached_slices: Vec::new(),
+			synced: false,
 			mode: 0,
 			root: 60.0,
 			reverse: false,
@@ -321,7 +330,13 @@ impl SamplerVoice {
 	/// apply here: a slice ends where the next one starts.
 	fn play_slice(&self, data: &SampleData, elapsed: f32, channel: usize) -> f32 {
 		let len = data.pcm.len() as f32;
-		let marks = self.slices();
+		let locked;
+		let marks: &[f32] = if self.synced {
+			&self.cached_slices
+		} else {
+			locked = self.slices();
+			&locked
+		};
 
 		if marks.is_empty() {
 			return self.read(data, elapsed * data.rate as f32 * self.speed, channel);
@@ -691,8 +706,34 @@ fn set_float(field: &mut f32, value: SetValue) -> bool {
 }
 
 impl Oscillator<2> for SamplerVoice {
+	fn sync(&mut self) {
+		// One try_lock a sample and no clone unless the editor changed something:
+		// a blocking lock here waits on the thread that loads the sample.
+		let Ok(slot) = self.slot.try_lock() else {
+			return;
+		};
+
+		self.synced = true;
+
+		let same_sample = match (&self.cached_sample, &slot.sample) {
+			(Some(cached), Some(fresh)) => Arc::ptr_eq(cached, fresh),
+			(None, None) => true,
+			_ => false,
+		};
+
+		if !same_sample {
+			self.cached_sample = slot.sample.clone();
+		}
+
+		if self.cached_slices != slot.slices {
+			self.cached_slices = slot.slices.clone();
+		}
+	}
+
 	fn play_at(&self, _frequency: f32, time: f32, _phase: [f32; 2]) -> [f32; 2] {
-		let Some(data) = self.sample() else {
+		// A caller that syncs (the envelope does, every sample) reads the caches; a
+		// caller that does not still gets the sample, at the price of the lock.
+		let Some(data) = self.cached_sample.clone().or_else(|| self.sample()) else {
 			return [0.0; 2];
 		};
 
