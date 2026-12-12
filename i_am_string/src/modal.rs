@@ -483,23 +483,16 @@ impl ModalString {
 		if seconds <= 0.0 {
 			return;
 		}
-		let beta = position.clamp(0.01, 0.95) as f64;
-		// The finger is a few millimetres wide, and the string does not keep
-		// up with the whole stroke: it slips before the finger has gone far.
-		// A quarter of the finger's speed is what the string keeps.
-		let width = 0.006;
-		let height = amplitude as f64 * self.length as f64;
-		let velocity = -0.25 * height / seconds.max(1e-4) as f64;
-		let pi = std::f64::consts::PI;
+		// The finger slips off in `seconds` and the string follows it while it is
+		// still touching, so the ground each mode covers is the displacement the
+		// pluck just gave it: the velocity at release is that displacement over the
+		// slip time. Deriving it from `mode.q` keeps the level, the mode shape and
+		// the finger's contact tilt that the pluck applied; the old form put a
+		// sinc in place of the shape and left the level out entirely.
+		let slip = seconds.max(1e-4);
+
 		for mode in &mut self.modes {
-			let n = mode.order as f64;
-			let aperture = n * pi * width * 0.5;
-			let aperture = if aperture.abs() < 1e-9 {
-				1.0
-			} else {
-				aperture.sin() / aperture
-			};
-			mode.v = (4.0 * velocity / (n * pi) * (n * pi * beta).sin() * aperture) as f32;
+			mode.v = -mode.q / slip;
 		}
 	}
 
