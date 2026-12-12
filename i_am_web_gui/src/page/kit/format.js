@@ -29,6 +29,15 @@
     return value.toFixed(2) + " beats";
   }
 
+  /// A ratio read as the interval it is: two decimals, so a detune of a few
+  /// cents shows instead of rounding away.
+  function semitones(value) {
+    var count = 12 * Math.log2(Math.max(value, 1e-6));
+    var shown = Math.abs(count) < 0.005 ? 0 : Number(count.toFixed(2));
+
+    return (shown < 0 ? "" : "+") + shown.toFixed(2) + " st";
+  }
+
   function format(spec, value) {
     if (spec.kind === "bool") return value ? "on" : "off";
     if (spec.kind === "int" && spec.choices && spec.choices.length) {
@@ -45,6 +54,7 @@
       case "s": return value.toFixed(3) + " s";
       case "samples": return value.toFixed(0);
       case "beats": return beats(value);
+      case "semitones": return semitones(value);
       default: return spec.kind === "int" ? String(Math.round(value)) : value.toFixed(2);
     }
   }

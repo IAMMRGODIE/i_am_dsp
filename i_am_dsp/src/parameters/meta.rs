@@ -41,14 +41,16 @@ mod unit_tests {
 
 	#[test]
 	fn a_ratio_reads_as_semitones() {
-		assert_eq!(Unit::Semitones.format(1.0), "0 st");
-		assert_eq!(Unit::Semitones.format(2.0), "+12 st");
-		assert_eq!(Unit::Semitones.format(0.25), "-24 st");
-		assert_eq!(Unit::Semitones.format(16.0), "+48 st");
+		assert_eq!(Unit::Semitones.format(1.0), "+0.00 st");
+		assert_eq!(Unit::Semitones.format(2.0), "+12.00 st");
+		assert_eq!(Unit::Semitones.format(0.25), "-24.00 st");
+		assert_eq!(Unit::Semitones.format(16.0), "+48.00 st");
+		// A detune of a few cents shows instead of rounding away.
+		assert_eq!(Unit::Semitones.format(2f64.powf(0.37 / 12.0)), "+0.37 st");
 
 		// The text a person edits comes back as the ratio the DSP multiplies.
-		let ratio = Unit::Semitones.parse("+12 st").expect("a semitone");
-		assert!((ratio - 2.0).abs() < 1e-6);
+		let ratio = Unit::Semitones.parse("+12.37 st").expect("a semitone");
+		assert!((ratio - 2f64.powf(12.37 / 12.0)).abs() < 1e-9);
 	}
 }
 
@@ -80,16 +82,17 @@ impl Unit {
 			Unit::Decibels => format!("{value:.2} dB"),
 			// The value is a fraction, so half of it reads as fifty percent.
 			Unit::Percent => format!("{:.1} %", value * 100.0),
-			// A ratio, read as the interval it is: the knob counts semitones.
+			// A ratio, read as the interval it is: the knob counts semitones, and a
+			// detune of a couple of cents has to show, so this keeps two decimals.
 			Unit::Semitones => {
 				let semitones = 12.0 * value.log2();
-				let rounded = semitones.round();
-
-				if rounded == 0.0 {
-					"0 st".to_string()
+				let shown = if semitones.abs() < 0.005 {
+					0.0
 				} else {
-					format!("{rounded:+.0} st")
-				}
+					semitones
+				};
+
+				format!("{shown:+.2} st")
 			}
 		}
 	}

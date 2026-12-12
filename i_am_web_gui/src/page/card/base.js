@@ -85,6 +85,18 @@
     return low + (high - low) * position;
   }
 
+  /// The semitones a ratio stands for, rounded to what the readout shows.
+  function semitoneCount(value) {
+    var semitones = 12 * Math.log2(Math.max(value, 1e-6));
+
+    return Math.abs(semitones) < 0.005 ? 0 : Number(semitones.toFixed(2));
+  }
+
+  /// The ratio a typed semitone count stands for, the inverse of the readout.
+  function ratioOfSemitones(semitones) {
+    return Math.pow(2, semitones / 12);
+  }
+
   /// A control can override its readout without changing its unit metadata.
   function display(spec, value) {
     return typeof spec.format === "function" ? spec.format(value) : format(spec, value);
@@ -107,8 +119,10 @@
     if (spec.unit === "beats") return value.toFixed(2) + " beats";
     if (spec.unit === "samples") return Math.round(value) + " smp";
     if (spec.unit === "semitones") {
-      const semitones = Math.round(12 * Math.log2(value));
-      return (semitones > 0 ? "+" : "") + semitones + " st";
+      // A ratio read as the interval it is: two decimals, so a detune of a few
+      // cents shows instead of rounding away.
+      const semitones = semitoneCount(value);
+      return (semitones < 0 ? "" : "+") + semitones.toFixed(2) + " st";
     }
     if (spec.unit === "st") return (value > 0 ? "+" : "") + Math.round(value) + " st";
     if (spec.unit === "ct") return (value > 0 ? "+" : "") + Math.round(value) + " ct";
@@ -129,15 +143,21 @@
     var box = document.createElement("div");
     box.className = "knob-edit";
 
+    // A knob whose value is a ratio reads and takes semitones, so what is typed
+    // is what its own readout says: "+12.00" is an octave, not a factor of twelve.
+    var semitones = spec.unit === "semitones";
+
     var input = document.createElement("input");
     input.type = "text";
-    input.value = String(Number(current.toFixed(4)));
+    input.value = semitones
+      ? semitoneCount(current).toFixed(2)
+      : String(Number(current.toFixed(4)));
     input.spellcheck = false;
     input.setAttribute("aria-label", spec.label + " value");
 
     var unit = document.createElement("span");
     unit.className = "unit";
-    unit.textContent = spec.unit || "";
+    unit.textContent = semitones ? "st" : spec.unit || "";
 
     box.appendChild(input);
     box.appendChild(unit);
@@ -158,7 +178,8 @@
     input.addEventListener("keydown", function (event) {
       if (event.key === "Enter") {
         var parsed = Number.parseFloat(input.value);
-        if (Number.isFinite(parsed)) set(parsed, true);
+
+        if (Number.isFinite(parsed)) set(semitones ? ratioOfSemitones(parsed) : parsed, true);
         closeKnobEditor();
       } else if (event.key === "Escape") {
         closeKnobEditor();
