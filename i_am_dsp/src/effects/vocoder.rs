@@ -326,8 +326,13 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for VocoderEffect<CHANNELS> {
 
 			let envelope = state.envelope;
 
+			// Adjacent 4th-order bandpasses cross 90° apart, so summing every band with
+			// the same sign leaves a notch at each crossover. Alternating the sign puts
+			// the two sides of a crossover back in step.
+			let sign = if band % 2 == 0 { 1.0 } else { -1.0 };
+
 			for (channel, sample) in wet.iter_mut().enumerate() {
-				*sample += carrier[channel] * envelope;
+				*sample += carrier[channel] * envelope * sign;
 			}
 
 			if write_meters {
