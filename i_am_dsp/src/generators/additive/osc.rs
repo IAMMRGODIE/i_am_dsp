@@ -373,7 +373,12 @@ impl<Freq: GenFreqInfo, const MAX_SINES: usize, const CHANNELS: usize> Oscillato
 					// A new note: the table the previous one played is not this note's.
 					1.0
 				} else {
-					((time - start) / self.rebuild_fade).clamp(0.0, 1.0)
+					// `time` counts cycles, and the fade is set in seconds: without this
+					// the crossfade lasted `rebuild_fade` cycles, which is a fraction of a
+					// millisecond at audio rates.
+					let fade = (self.rebuild_fade * frequency.abs().max(1e-6)).max(1e-9);
+
+					((time - start) / fade).clamp(0.0, 1.0)
 				};
 
 				if weight < 1.0 {
