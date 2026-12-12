@@ -468,7 +468,10 @@ impl<const CHANNELS: usize> StftVocoderEffect<CHANNELS> {
 				0.5 * (0.6 - 0.4 * phase.cos())
 			})
 			.collect();
-		self.gain = 1.0 / overlap_add_gain(0.6);
+		// Four overlapping frames add up to four times the signal, and the synthesis
+		// in this path does not carry that gain anywhere else: dividing only by the
+		// overlap sum left the whole vocoder about 12 dB quiet.
+		self.gain = 4.0 / overlap_add_gain(0.6);
 		self.carrier_input = core::array::from_fn(|_| RingBuffer::new(window));
 		self.modulator_input = RingBuffer::new(window);
 		self.output_buffer = core::array::from_fn(|_| RingBuffer::new(window));
