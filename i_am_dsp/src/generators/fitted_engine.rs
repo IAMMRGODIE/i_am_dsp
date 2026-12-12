@@ -105,6 +105,10 @@ impl TableSlot {
 pub struct FittedInstrument {
 	#[skip]
 	playing: Vec<Playing>,
+	/// A block's note events, kept between blocks: `events().to_vec()` allocated on
+	/// every block, on the audio thread.
+	#[skip]
+	scratch_events: Vec<NoteEvent>,
 	#[skip]
 	sample_rate: f32,
 	#[skip]
@@ -221,6 +225,7 @@ impl Default for FittedInstrument {
 	fn default() -> Self {
 		Self {
 			playing: Vec::new(),
+			scratch_events: Vec::new(),
 			sample_rate: 48_000.0,
 			instrument: 0,
 			cached: None,
@@ -518,8 +523,11 @@ impl Generator<2> for FittedInstrument {
 			self.playing.clear();
 		}
 
-		let events = process_context.events().to_vec();
+		let mut events = core::mem::take(&mut self.scratch_events);
+		events.clear();
+		events.extend_from_slice(process_context.events());
 		process_context.clear_events();
+
 		for event in &events {
 			match event {
 				NoteEvent::NoteOn {
@@ -534,6 +542,8 @@ impl Generator<2> for FittedInstrument {
 				_ => {}
 			}
 		}
+
+		self.scratch_events = events;
 
 		let dt = 1.0 / self.sample_rate;
 		let step = 1.0 / (self.release.max(0.02) * self.sample_rate);

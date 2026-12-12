@@ -52,6 +52,10 @@ pub use voice::*;
 pub struct DrumInstrument {
 	#[skip]
 	playing: Vec<Voice>,
+	/// A block's note events, kept between blocks: `events().to_vec()` allocated on
+	/// every block, on the audio thread.
+	#[skip]
+	scratch_events: Vec<NoteEvent>,
 	#[skip]
 	rate: f32,
 	#[skip]
@@ -428,6 +432,7 @@ impl Default for DrumInstrument {
 	fn default() -> Self {
 		Self {
 			playing: Vec::new(),
+			scratch_events: Vec::new(),
 			rate: 48_000.0,
 			rng: Rng::default(),
 			pitch_curve: default_pitch(),
@@ -524,8 +529,11 @@ impl Generator<2> for DrumInstrument {
 		self.adopt_click();
 		self.adopt_fit();
 
-		let events = context.events().to_vec();
+		let mut events = core::mem::take(&mut self.scratch_events);
+		events.clear();
+		events.extend_from_slice(context.events());
 		context.clear_events();
+
 		for event in &events {
 			match event {
 				NoteEvent::NoteOn { note, velocity, .. } => {
@@ -535,6 +543,8 @@ impl Generator<2> for DrumInstrument {
 				_ => {}
 			}
 		}
+
+		self.scratch_events = events;
 
 		self.next_frame()
 	}

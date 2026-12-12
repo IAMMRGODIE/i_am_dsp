@@ -279,13 +279,19 @@ impl<const CHANNELS: usize> Parameters for Vec<Box<dyn Effect<CHANNELS>>> {
 	}
 
 	fn set_parameter(&mut self, identifier: &str, value: prelude::SetValue) -> bool {
-		let mut parts = identifier.split(".").collect::<Vec<&str>>();
-		let index = parts.remove(0).parse::<usize>().expect("Invalid index");
-		let rest_identifier = parts.join(".");
-		if index >= self.len() {
+		// "3.cutoff": the chain's index, a dot, then the effect's own identifier.
+		// The host calls this per parameter per block, so it neither allocates a
+		// Vec and a String here nor panics on an id it does not know.
+		let Some((index, rest)) = identifier.split_once('.') else {
 			return false;
-		}
-		self[index].set_parameter(&rest_identifier, value)
+		};
+
+		let Ok(index) = index.parse::<usize>() else {
+			return false;
+		};
+
+		self.get_mut(index)
+			.is_some_and(|effect| effect.set_parameter(rest, value))
 	}
 }
 
