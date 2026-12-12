@@ -66,6 +66,31 @@ fn default_reverb() -> Reverb<Biquad<2>, 8, 2> {
 	)
 }
 
+/// A host that stops the transport can ask the reverb to fall silent: after the
+/// call the network holds nothing, so the next samples are not the old tail.
+#[test]
+fn clearing_the_tail_silences_the_reverb() {
+	let mut reverb = default_reverb();
+	reverb.decay_time = 5_000.0;
+	let mut context: Box<dyn ProcessContext> = Box::new(());
+
+	for _ in 0..4_800 {
+		let mut frame = [1.0, 1.0];
+		reverb.process(&mut frame, &[], &mut context);
+	}
+
+	reverb.clear_tail();
+
+	let mut peak = 0.0f32;
+	for _ in 0..4_800 {
+		let mut frame = [0.0, 0.0];
+		reverb.process(&mut frame, &[], &mut context);
+		peak = peak.max(frame[0].abs());
+	}
+
+	assert!(peak < 1e-6, "the tail kept ringing at {peak}");
+}
+
 /// The impulse response has to be finite, start loud and die away.
 #[test]
 fn impulse_response_decays() {

@@ -124,6 +124,10 @@ impl<const CHANNELS: usize> Effect<CHANNELS> for PureDelay<CHANNELS> {
 		"PureDelay"
 	}
 
+	fn clear_tail(&mut self) {
+		self.clear_history();
+	}
+
 	fn delay(&self) -> usize {
 		// The wet signal is delayed by the delay time, so that is what the dry signal has to
 		// be aligned against, and it is the target rather than the glide (delay compensation

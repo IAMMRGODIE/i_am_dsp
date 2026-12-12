@@ -599,6 +599,12 @@ fn prime<const N: usize>(start: usize) -> [usize; N] {
 impl<TailEffect: Effect<CHANNELS>, const DELAY_LINES: usize, const CHANNELS: usize> Effect<CHANNELS>
 	for Reverb<TailEffect, DELAY_LINES, CHANNELS>
 {
+	fn clear_tail(&mut self) {
+		// The network's state is in the lines, the damping and the diffusers, all
+		// of which the clear method already knows how to empty.
+		self.clear_delay_lines();
+	}
+
 	fn delay(&self) -> usize {
 		// The network has no latency of its own, the pre delay does.
 		self.pure_delay.delay()
