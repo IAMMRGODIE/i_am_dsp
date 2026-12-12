@@ -80,6 +80,13 @@ impl FrequencyMapper for ParticleRandomizer {
 		analysis_phase
 	}
 
+	/// The draw is part of each ear: one mapping for both channels would give them
+	/// the same scatter, and the image would collapse towards mono instead of
+	/// widening.
+	fn per_channel(&self) -> bool {
+		true
+	}
+
 	#[cfg(feature = "real_time_demo")]
 	fn demo_ui(&mut self, ui: &mut egui::Ui, _: String) {
 		use egui::Slider;
@@ -216,6 +223,18 @@ mod tests {
 			.collect()
 	}
 
+	/// A deterministic noise, so the test does not depend on the draws.
+	fn noise(len: usize) -> Vec<f32> {
+		let mut state = 0x1234_5678_u32;
+
+		(0..len)
+			.map(|_| {
+				state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+				((state >> 8) as f32 / 16_777_216.0 - 0.5) * 0.5
+			})
+			.collect()
+	}
+
 	#[test]
 	fn a_depth_of_zero_passes_the_signal_through() {
 		let sample_rate = 48000.0;
@@ -283,6 +302,45 @@ mod tests {
 		assert!(
 			output.iter().all(|sample| sample.is_finite()),
 			"the output is not finite"
+		);
+	}
+
+	/// The two ears are scattered with their own draws: one mapping shared by both
+	/// channels would leave them identical, which is a narrower image, not a wider
+	/// one.
+	#[test]
+	fn the_two_ears_are_scattered_differently() {
+		let input = noise(8_192 * 4);
+		let mut wider = ParticleWider::new(48_000);
+		wider.vocoder.mapper.depth = 1.0;
+		wider.vocoder.mapper.low_frequency = 1.0;
+		wider.vocoder.mapper.high_frequency = 30_000.0;
+
+		let window_size = wider.vocoder.window_size();
+		let mut context: Box<dyn crate::ProcessContext> = Box::new(());
+		let mut left = Vec::with_capacity(input.len());
+		let mut right = Vec::with_capacity(input.len());
+
+		for sample in &input {
+			let mut frame = [*sample, *sample];
+			wider.process(&mut frame, &[], &mut context);
+			left.push(frame[0]);
+			right.push(frame[1]);
+		}
+
+		let left = &left[window_size..];
+		let right = &right[window_size..];
+		let level: f32 = left.iter().map(|sample| sample.abs()).sum();
+		let difference: f32 = left
+			.iter()
+			.zip(right)
+			.map(|(left, right)| (left - right).abs())
+			.sum();
+
+		assert!(level > 0.0, "the wider came out silent");
+		assert!(
+			difference > level * 0.05,
+			"the two ears came out the same: difference {difference} against level {level}"
 		);
 	}
 }

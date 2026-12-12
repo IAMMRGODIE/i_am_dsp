@@ -55,6 +55,17 @@ pub trait FrequencyMapper: Parameters {
 		true
 	}
 
+	/// Whether the mapping has to be asked once per channel.
+	///
+	/// The vocoder maps a bin once for every channel that shares it: a mapper that
+	/// moves bins is one mapping of the whole signal, and asking it twice ran a
+	/// mapper's own per-bin state twice a frame. A mapper that returns a *gain* is
+	/// part of each ear's sound, though: a random one has to draw again for the
+	/// second ear, or both ears get the same scatter and the stereo image collapses.
+	fn per_channel(&self) -> bool {
+		false
+	}
+
 	#[cfg(feature = "real_time_demo")]
 	/// UI for the frequency mapper.
 	///
@@ -278,29 +289,52 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 			self.output_temp_buffer[channel][0].im = 0.0;
 		}
 
-		// Bin by bin: one mapping, then the phase question for every channel that
-		// shares it. The mapping is asked once because a mapper carries per-bin
-		// state — a smoothed gain, a level — and asking it per channel ran that
-		// state twice a frame and let the second channel overwrite what the first
-		// had smoothed. The phase is asked right after the mapping because a
+		// Bin by bin: the mapping, then the phase question for every channel. The
+		// mapping is asked once because a mapper carries per-bin state — a smoothed
+		// gain, a level — and asking it per channel ran that state twice a frame and
+		// let the second channel overwrite what the first had smoothed. A mapper
+		// that scatters the magnitudes opts out through per_channel: its draw is
+		// part of each ear. The phase is asked right after the mapping because a
 		// mapper's answer may depend on what the mapping just said.
 		for k in 1..=top {
 			let bin_center_freq = bin_frequencie(self.sample_rate, self.window_size, k);
-			let magnitude = self.temp_buffer[0][k].norm();
-			let (mapped_freq, mapped_magnitude) =
-				self.mapper.map_frequency(bin_center_freq, magnitude);
+			let mut mapped = [(0.0_f32, 1.0_f32); CHANNELS];
 
-			if mapped_freq < 0.0 || mapped_freq >= self.sample_rate as f32 / 2.0 {
-				continue;
+			if self.mapper.per_channel() {
+				for (channel, slot) in mapped.iter_mut().enumerate() {
+					let magnitude = self.temp_buffer[channel][k].norm();
+					let (frequency, mapped_magnitude) =
+						self.mapper.map_frequency(bin_center_freq, magnitude);
+
+					*slot = (
+						frequency,
+						if magnitude > 1e-9 {
+							mapped_magnitude / magnitude
+						} else {
+							1.0
+						},
+					);
+				}
+			} else {
+				let magnitude = self.temp_buffer[0][k].norm();
+				let (frequency, mapped_magnitude) =
+					self.mapper.map_frequency(bin_center_freq, magnitude);
+				let gain = if magnitude > 1e-9 {
+					mapped_magnitude / magnitude
+				} else {
+					1.0
+				};
+
+				mapped = [(frequency, gain); CHANNELS];
 			}
 
-			let gain = if magnitude > 1e-9 {
-				mapped_magnitude / magnitude
-			} else {
-				1.0
-			};
-
 			for channel in 0..CHANNELS {
+				let (mapped_freq, gain) = mapped[channel];
+
+				if mapped_freq < 0.0 || mapped_freq >= self.sample_rate as f32 / 2.0 {
+					continue;
+				}
+
 				let value = self.temp_buffer[channel][k];
 				let magnitude = value.norm() * gain;
 
