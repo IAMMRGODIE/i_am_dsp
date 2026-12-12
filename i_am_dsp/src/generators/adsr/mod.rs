@@ -899,16 +899,26 @@ impl<
 					}
 
 					let rate = self.sample_rate as f32;
+					let mut highest = 0.0_f32;
+					let mut retuned = false;
 
 					for i in 0..unisons {
 						let frequency = playing_note.unison_voices[i].frequency * pitch;
 						playing_note.frequencies[i] = frequency;
 						playing_note.steps[i] = frequency / rate;
+						highest = highest.max(frequency.abs());
 
 						if playing_note.pitch_applied[i] != frequency {
-							self.oscillator.set_pitch(frequency, self.sample_rate);
 							playing_note.pitch_applied[i] = frequency;
+							retuned = true;
 						}
+					}
+
+					// One oscillator serves every unison, so it takes one band limit: the
+					// highest copy's, which is the only one that does not alias the rest.
+					// Setting it inside the loop kept just the last copy's pitch.
+					if retuned && highest > 0.0 {
+						self.oscillator.set_pitch(highest, self.sample_rate);
 					}
 
 					playing_note.pitch_last = pitch;

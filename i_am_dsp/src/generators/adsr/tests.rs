@@ -226,6 +226,75 @@ fn note_off(note: usize) -> crate::NoteEvent {
 	}
 }
 
+/// One oscillator serves every unison: it takes a single band limit, from the
+/// highest copy. Setting it inside the unison loop left only the last copy's
+/// pitch with any effect.
+#[test]
+fn the_unison_band_limit_covers_the_highest_copy() {
+	use std::sync::{Arc, Mutex};
+
+	use crate::prelude::{Parameter, Parameters, SetValue};
+
+	/// Records the pitches the envelope hands the oscillator.
+	#[derive(Clone, Default)]
+	struct Spy {
+		pitches: Arc<Mutex<Vec<f32>>>,
+	}
+
+	// Hand written: the derive emits code a struct with no parameters cannot
+	// reach.
+	impl Parameters for Spy {
+		fn get_parameters(&self) -> Vec<Parameter> {
+			Vec::new()
+		}
+
+		fn set_parameter(&mut self, _: &str, _: SetValue) -> bool {
+			false
+		}
+	}
+
+	impl Oscillator<2> for Spy {
+		fn play_at(&self, _: f32, _: f32, _: [f32; 2]) -> [f32; 2] {
+			[0.0; 2]
+		}
+
+		fn set_pitch(&mut self, frequency: f32, _: usize) {
+			self.pitches.lock().expect("pitches").push(frequency);
+		}
+	}
+
+	let pitches = Arc::new(Mutex::new(Vec::new()));
+	let mut adsr: Adsr<Spy, EqualTemperament, 2> = Adsr::new(
+		Spy {
+			pitches: pitches.clone(),
+		},
+		EqualTemperament,
+		48_000,
+	);
+	adsr.unisons = 4;
+	adsr.random_phase = 0.0;
+
+	let mut context: Box<dyn ProcessContext> = Box::new(OneSample {
+		infos: infos_with_tempo(120.0),
+		queue: vec![note_on(69)],
+	});
+
+	adsr.generate(&mut context);
+
+	let played = pitches.lock().expect("pitches");
+
+	assert_eq!(
+		played.len(),
+		1,
+		"the oscillator was retuned {} times for one note",
+		played.len()
+	);
+	assert!(
+		played[0] >= 440.0,
+		"the band limit is below the note: {played:?}"
+	);
+}
+
 /// A note that reuses a retired note's buffers renders like one built from
 /// scratch: every field of the pooled note is overwritten for the new note.
 #[test]
