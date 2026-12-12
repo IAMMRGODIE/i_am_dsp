@@ -456,7 +456,10 @@ impl StringEngine {
 		let grace = self.sample_rate as u64;
 		self.voices.retain(|voice| {
 			let quiet = voice.strings.iter().all(|s| s.is_quiet());
-			!quiet || (voice.peak <= 0.0 && voice.samples < grace)
+			// `is_quiet` is one part in a million, and a soft strike starts below
+			// that: the grace has to carry any fresh voice, not only one whose peak
+			// is still exactly zero.
+			!quiet || voice.samples < grace
 		});
 
 		// The dampers and the sympathetic strings move at a control rate; a
@@ -478,7 +481,9 @@ impl StringEngine {
 
 		// The undamped strings are all over the instrument, so they are given
 		// width rather than a position.
-		let spread = self.spread.tap(1.0);
+		// Two milliseconds, the length the line was built for, not one sample: a
+		// sample of delay is twenty microseconds and decorrelates nothing.
+		let spread = self.spread.tap(self.sample_rate * 0.002);
 		self.spread.push(sympathetic);
 		let noise = self.attack.process();
 		let sources = [
@@ -557,7 +562,9 @@ impl StringEngine {
 			strings.push(string);
 		}
 
-		let gain = TARGET_FORCE / spec.reference_force * self.params.gain;
+		// The output stage applies the Gain knob, once and live: baking it into the
+		// voice both applied it twice and froze a ringing note's level at note-on.
+		let gain = TARGET_FORCE / spec.reference_force;
 		// No panning by register: a piano is not a wide instrument, and pushing
 		// the bass left and the treble right is a mixing trick, not acoustics.
 		// The width comes from the unison strings and from the body.
