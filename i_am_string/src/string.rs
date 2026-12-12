@@ -449,7 +449,11 @@ impl WaveguideString {
 			.iter()
 			.enumerate()
 			.map(|(i, &(_, f))| {
-				let total = round_trips[i] + loss_phase(f);
+				// `round_trips` already has the loop filter's phase taken out of it;
+				// adding it back here asked the allpass cascade to make up delay the
+				// loss filter already supplies, which stretched every partial above
+				// the fundamental sharp.
+				let total = round_trips[i];
 				let want = (total - delay).max(0.0);
 				// Weighting by 1 / D^2 equalises the *relative* delay error, which
 				// is exactly the tuning error of that partial.
