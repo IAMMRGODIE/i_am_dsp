@@ -72,8 +72,10 @@ impl<const CHANNELS: usize, const DELAY_LINES: usize> HybridReverb<CHANNELS, DEL
 		post_convolver.dry_gain = 0.0;
 		post_convolver.wet_gain = 0.5;
 
+		// Butterworth: a Q of 0.01 is two wildly separated real poles, which put the
+		// tail's corner far below the 16 kHz it asks for.
 		let fdn_reverb = Reverb::new(
-			Lowpass::new(sample_rate, 16000.0, 0.01),
+			Lowpass::new(sample_rate, 16000.0, core::f32::consts::FRAC_1_SQRT_2),
 			sample_rate,
 			Default::default(),
 			20,
@@ -105,7 +107,10 @@ impl<const CHANNELS: usize, const DELAY_LINES: usize> Effect<CHANNELS>
 	for HybridReverb<CHANNELS, DELAY_LINES>
 {
 	fn delay(&self) -> usize {
-		self.pre_convolver.delay() + self.post_convolver.delay() + self.fdn_reverb.delay()
+		// The dry path is immediate: the delay the tail takes is the effect, not
+		// latency a host should compensate, and reporting it pulled the dry signal
+		// early against the tail.
+		0
 	}
 
 	#[cfg(feature = "real_time_demo")]

@@ -181,13 +181,16 @@ impl<Lfo: WaveTable + Send + Sync, const CHANNELS: usize> Effect<CHANNELS>
 			}
 		}
 
-		self.feedback_history = output;
-		// println!("{:?}", output);
+		// The feedback is the part that can run away; the output itself is left
+		// alone, so a dry-only phaser does not clip what it passes through.
+		for (feedback, value) in self.feedback_history.iter_mut().zip(output.iter()) {
+			*feedback = value.clamp(-1.0, 1.0);
+		}
 
 		samples.iter_mut().enumerate().for_each(|(i, sample)| {
 			// An allpass alone changes phase but not level; the notches come from
 			// summing it with the dry signal, which this used to skip entirely.
-			*sample = (dry[i] * self.dry_gain + output[i] * self.wet_gain).clamp(-1.0, 1.0);
+			*sample = dry[i] * self.dry_gain + output[i] * self.wet_gain;
 		});
 	}
 
@@ -253,6 +256,29 @@ mod tests {
 			assert!(
 				(frame[0] - input).abs() < 1e-6,
 				"dry sample {i}: {}",
+				frame[0]
+			);
+		}
+	}
+
+	/// A fully dry phaser above full scale passes through: clipping the output made
+	/// the effect limit a signal it is only passing on.
+	#[test]
+	fn a_loud_dry_signal_is_not_clipped() {
+		let mut phaser = Phaser::<SineWave, 2>::new(SineWave, 6, 48_000);
+		phaser.dry_gain = 1.0;
+		phaser.wet_gain = 0.0;
+
+		let mut ctx: Box<dyn ProcessContext> = Box::new(());
+
+		for i in 0..512 {
+			let input = (core::f32::consts::TAU * 440.0 * i as f32 / 48_000.0).sin() * 2.0;
+			let mut frame = [input, input];
+
+			phaser.process(&mut frame, &[], &mut ctx);
+			assert!(
+				(frame[0] - input).abs() < 1e-6,
+				"dry sample {i}: {} instead of {input}",
 				frame[0]
 			);
 		}
