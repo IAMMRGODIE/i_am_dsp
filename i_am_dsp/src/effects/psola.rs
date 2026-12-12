@@ -222,6 +222,35 @@ mod tests {
 		assert!((up - 330.0).abs() < 15.0, "up {up}");
 	}
 
+	/// A long render wraps the shifter's window several times; a wrap that lost
+	/// its phase used to leave a silent stretch that a one second render never
+	/// reached.
+	#[test]
+	fn a_long_render_does_not_drop_out() {
+		for factor in [0.5, 1.0, 1.5, 2.0] {
+			let mut shifter = Psola::<1>::new(48_000);
+			shifter.set_shift(factor);
+			let mut context: Box<dyn ProcessContext> = Box::new(());
+			let mut output = Vec::new();
+
+			for index in 0..192_000 {
+				let phase = 2.0 * core::f32::consts::PI * 220.0 * index as f32 / 48_000.0;
+				let mut frame = [0.5 * phase.sin()];
+				shifter.process(&mut frame, &[], &mut context);
+				output.push(frame[0]);
+			}
+
+			for (index, block) in output[12_000..].chunks(4_096).enumerate() {
+				let rms = (block.iter().map(|x| x * x).sum::<f32>() / block.len() as f32).sqrt();
+
+				assert!(
+					rms > 1e-4,
+					"at factor {factor} block {index} went silent at {rms}"
+				);
+			}
+		}
+	}
+
 	#[test]
 	fn the_output_stays_finite() {
 		for factor in [0.5, 1.0, 2.0, 4.0] {

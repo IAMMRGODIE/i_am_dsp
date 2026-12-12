@@ -566,6 +566,23 @@ impl<const CHANNELS: usize> StftVocoderEffect<CHANNELS> {
 }
 
 impl<const CHANNELS: usize> Effect<CHANNELS> for StftVocoderEffect<CHANNELS> {
+	fn clear_tail(&mut self) {
+		// The analysis rings, the dry delay that matches them and the frame clock.
+		// The spectra are rewritten from those rings every frame.
+		for buffer in &mut self.carrier_input {
+			buffer.clear();
+		}
+
+		self.modulator_input.clear();
+
+		for history in &mut self.dry_history {
+			history.clear();
+		}
+
+		self.input_count = 0;
+		self.output_count = 0;
+	}
+
 	fn delay(&self) -> usize {
 		// The wet path is one window long, and the dry path is held to match.
 		self.window
