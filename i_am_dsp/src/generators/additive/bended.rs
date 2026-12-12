@@ -85,7 +85,11 @@ impl GenFreqInfo for BendedSawGen {
 
 		let index = index + 1;
 		let index = index as f32;
-		let ratio = index * self.scale_amount;
+		// The spacing scales the partials; a zero spread would take the logarithm of
+		// zero, and the NaN would slip through `band_limit` (a NaN compares false to
+		// every bound) into the output.
+		let spacing = self.scale_amount.max(1e-3);
+		let ratio = index * spacing;
 		let ratio_ln = ratio.ln();
 		let total_ln = (total_amount as f32).ln();
 		let bend_trunc = (ratio_ln / self.center_space).trunc();

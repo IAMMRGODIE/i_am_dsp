@@ -387,6 +387,9 @@ pub struct StftVocoderEffect<const CHANNELS: usize = 2> {
 	fft: Arc<dyn Fft<f32>>,
 	#[skip]
 	ifft: Arc<dyn Fft<f32>>,
+	/// rustfft's scratch for both plans, so a frame does not allocate.
+	#[skip]
+	scratch: Vec<Complex<f32>>,
 	#[skip]
 	window_table: Vec<f32>,
 	#[skip]
@@ -426,6 +429,7 @@ impl<const CHANNELS: usize> StftVocoderEffect<CHANNELS> {
 			hop: 0,
 			fft: FftPlanner::new().plan_fft_forward(2),
 			ifft: FftPlanner::new().plan_fft_inverse(2),
+			scratch: Vec::new(),
 			window_table: Vec::new(),
 			gain: 1.0,
 			carrier_input: core::array::from_fn(|_| RingBuffer::new(2)),
@@ -452,6 +456,12 @@ impl<const CHANNELS: usize> StftVocoderEffect<CHANNELS> {
 		self.hop = hop;
 		self.fft = planner.plan_fft_forward(window);
 		self.ifft = planner.plan_fft_inverse(window);
+		self.scratch = vec![
+			Complex::ZERO;
+			self.fft
+				.get_inplace_scratch_len()
+				.max(self.ifft.get_inplace_scratch_len())
+		];
 		self.window_table = (0..window)
 			.map(|index| {
 				let phase = 2.0 * std::f32::consts::PI * index as f32 / window as f32;
@@ -485,14 +495,14 @@ impl<const CHANNELS: usize> StftVocoderEffect<CHANNELS> {
 					0.0,
 				);
 			}
-			fft.process(&mut self.carrier_spectrum[channel]);
+			fft.process_with_scratch(&mut self.carrier_spectrum[channel], &mut self.scratch);
 		}
 
 		for index in 0..window {
 			self.modulator_spectrum[index] =
 				Complex::new(self.window_table[index] * self.modulator_input[index], 0.0);
 		}
-		fft.process(&mut self.modulator_spectrum);
+		fft.process_with_scratch(&mut self.modulator_spectrum, &mut self.scratch);
 
 		// Normalise the modulator by its loudest bin, not its mean: a sine
 		// modulator has almost all of its energy in one bin, and dividing by the
@@ -521,7 +531,7 @@ impl<const CHANNELS: usize> StftVocoderEffect<CHANNELS> {
 				output[window - bin] = output[bin].conj();
 			}
 
-			ifft.process(output);
+			ifft.process_with_scratch(output, &mut self.scratch);
 
 			for index in 0..window {
 				self.output_buffer[channel][index] +=

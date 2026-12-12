@@ -42,6 +42,11 @@ pub struct PitchTracker {
 	fft_len: usize,
 	fft: Arc<dyn Fft<f32>>,
 	ifft: Arc<dyn Fft<f32>>,
+	/// rustfft's own scratch, so a transform does not allocate per frame.
+	///
+	/// `Fft::process` allocates when the plan needs scratch; `process_with_scratch`
+	/// takes this buffer instead. Sized for the larger of the two plans.
+	scratch: Vec<Complex<f32>>,
 	buffer: Vec<Complex<f32>>,
 	prefix: Vec<f32>,
 	nsdf: Vec<f32>,
@@ -59,6 +64,11 @@ impl PitchTracker {
 		let mut planner = FftPlanner::new();
 		let fft = planner.plan_fft_forward(fft_len);
 		let ifft = planner.plan_fft_inverse(fft_len);
+		let scratch = vec![
+			Complex::new(0.0, 0.0);
+			fft.get_inplace_scratch_len()
+				.max(ifft.get_inplace_scratch_len())
+		];
 
 		Self {
 			sample_rate: sample_rate.max(1) as f32,
@@ -70,6 +80,7 @@ impl PitchTracker {
 			fft_len,
 			fft,
 			ifft,
+			scratch,
 			buffer: vec![Complex::new(0.0, 0.0); fft_len],
 			prefix: vec![0.0; window + 1],
 			nsdf: vec![0.0; window / 2 + 1],
@@ -143,8 +154,8 @@ impl PitchTracker {
 			self.prefix[index + 1] = self.prefix[index] + value * value;
 		}
 
-		let fft = self.fft.clone();
-		fft.process(&mut self.buffer);
+		self.fft
+			.process_with_scratch(&mut self.buffer, &mut self.scratch);
 
 		// The power spectrum is real and even, so its inverse is the linear
 		// autocorrelation once the input was zero-padded to twice the window.
@@ -153,8 +164,8 @@ impl PitchTracker {
 			*value = Complex::new(power, 0.0);
 		}
 
-		let ifft = self.ifft.clone();
-		ifft.process(&mut self.buffer);
+		self.ifft
+			.process_with_scratch(&mut self.buffer, &mut self.scratch);
 
 		let scale = 1.0 / self.fft_len as f32;
 		let max_tau = (window / 2).min((self.sample_rate / PITCH_MIN_HZ).ceil() as usize);

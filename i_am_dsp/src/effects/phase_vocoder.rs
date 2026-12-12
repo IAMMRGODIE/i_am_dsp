@@ -112,6 +112,9 @@ pub struct PhaseVocoder<Mapper: FrequencyMapper, const CHANNELS: usize> {
 	fft: Arc<dyn Fft<f32>>,
 	#[skip]
 	ifft: Arc<dyn Fft<f32>>,
+	/// rustfft's scratch for both plans, so a frame does not allocate.
+	#[skip]
+	scratch: Vec<Complex<f32>>,
 
 	#[skip]
 	input_buffer: [RingBuffer<f32>; CHANNELS],
@@ -151,6 +154,11 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 		let mut planner = FftPlanner::new();
 		let fft = planner.plan_fft_forward(window_size);
 		let ifft = planner.plan_fft_inverse(window_size);
+		let scratch = vec![
+			Complex::ZERO;
+			fft.get_inplace_scratch_len()
+				.max(ifft.get_inplace_scratch_len())
+		];
 
 		let prev_analysis_phase = core::array::from_fn(|_| vec![0.0; window_size]);
 		let prev_synthesis_phase = core::array::from_fn(|_| vec![0.0; window_size]);
@@ -170,6 +178,7 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 			output_buffer,
 			fft,
 			ifft,
+			scratch,
 			prev_analysis_phase,
 			prev_synthesis_phase,
 			sample_rate,
@@ -212,6 +221,12 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 		let mut planner = FftPlanner::new();
 		self.fft = planner.plan_fft_forward(window_size);
 		self.ifft = planner.plan_fft_inverse(window_size);
+		self.scratch = vec![
+			Complex::ZERO;
+			self.fft
+				.get_inplace_scratch_len()
+				.max(self.ifft.get_inplace_scratch_len())
+		];
 
 		self.prev_analysis_phase = core::array::from_fn(|_| vec![0.0; window_size]);
 		self.prev_synthesis_phase = core::array::from_fn(|_| vec![0.0; window_size]);
@@ -241,7 +256,8 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 				self.output_temp_buffer[channel][i] = Complex::ZERO;
 			}
 
-			self.fft.process(&mut self.temp_buffer[channel]);
+			self.fft
+				.process_with_scratch(&mut self.temp_buffer[channel], &mut self.scratch);
 		}
 
 		let top = self.window_size / 2;
@@ -328,7 +344,8 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 					self.output_temp_buffer[channel][i].conj();
 			}
 
-			self.ifft.process(&mut self.output_temp_buffer[channel]);
+			self.ifft
+				.process_with_scratch(&mut self.output_temp_buffer[channel], &mut self.scratch);
 
 			for i in 0..self.window_size {
 				self.output_buffer[channel][i] += self.output_temp_buffer[channel][i].re
