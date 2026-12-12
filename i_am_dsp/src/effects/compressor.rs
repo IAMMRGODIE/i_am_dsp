@@ -118,11 +118,14 @@ impl<Envelope: Enveloper<CHANNELS> + Send + Sync, const CHANNELS: usize> Effect<
 		let mut io_to_envelop = *self.audio_io_chooser.choose(samples, other);
 		self.enveloper.input_value(&mut io_to_envelop);
 		let envelope = self.enveloper.get_current_envelope();
+		// The root mean square across the frame: a sum made the same signal on two
+		// channels three decibels louder than it is, so a stereo track compressed
+		// harder than a mono one with the same level.
 		let envelop_db = 20.0
-			* (envelope.iter().map(|x| x * x).sum::<f32>())
+			* ((envelope.iter().map(|x| x * x).sum::<f32>() / CHANNELS as f32)
 				.sqrt()
-				.max(1e-6)
-				.log10();
+				.max(1e-6))
+			.log10();
 		let target_db = compressor_gain_db(envelop_db, self.threshold, self.ratio);
 
 		self.smoother.input_value(&[target_db]);
@@ -279,6 +282,58 @@ mod tests {
 				input[n - lookahead]
 			);
 		}
+	}
+
+	/// The detector reads the frame's RMS, not the sum of its channels: the same
+	/// signal on two channels is the same level, not three decibels louder.
+	#[test]
+	fn a_stereo_frame_is_the_same_level_as_a_mono_one() {
+		let mut mono: Compressor<RectifyEnvelope<1>, 1> = Compressor::new(
+			RectifyEnvelope::new(48_000, 48_000.0),
+			48_000,
+			1.0,
+			40.0,
+			-20.0,
+			4.0,
+		);
+		let mut stereo: Compressor<RectifyEnvelope<2>, 2> = Compressor::new(
+			RectifyEnvelope::new(48_000, 48_000.0),
+			48_000,
+			1.0,
+			40.0,
+			-20.0,
+			4.0,
+		);
+		mono.lookahead = 0;
+		stereo.lookahead = 0;
+
+		let mut context: Box<dyn ProcessContext> = Box::new(());
+		let mut mono_out = Vec::new();
+		let mut stereo_out = Vec::new();
+
+		for index in 0..9_600 {
+			let value = 0.5 * (index as f32 * 0.1).sin();
+			let mut one = [value];
+			let mut two = [value, value];
+
+			mono.process(&mut one, &[], &mut context);
+			stereo.process(&mut two, &[], &mut context);
+
+			if index > 4_800 {
+				mono_out.push(one[0]);
+				stereo_out.push(two[0]);
+			}
+		}
+
+		let rms = |samples: &[f32]| {
+			(samples.iter().map(|x| x * x).sum::<f32>() / samples.len() as f32).sqrt()
+		};
+		let difference = 20.0 * (rms(&stereo_out) / rms(&mono_out)).log10();
+
+		assert!(
+			difference.abs() < 0.5,
+			"the stereo frame was {difference} dB from the mono one"
+		);
 	}
 
 	/// lookahead = 0 keeps the original (already delayed by enveloper only)
