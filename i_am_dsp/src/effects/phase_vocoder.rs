@@ -44,6 +44,17 @@ pub trait FrequencyMapper: Parameters {
 		propagated_phase
 	}
 
+	/// Whether a move scales the frequency or adds to it.
+	///
+	/// The synthesis phase carries a bin's own deviation from its centre. A scaling
+	/// map (`f * k`) puts the partial at `k * c + k * d`, so the deviation is scaled
+	/// by the same ratio; an additive map (`f + s`) puts it at `c + s + d`, so the
+	/// deviation is kept as it is. Reading it the wrong way spreads one lobe's bins
+	/// over different frequencies, which is heard as roughness.
+	fn multiplicative(&self) -> bool {
+		true
+	}
+
 	#[cfg(feature = "real_time_demo")]
 	/// UI for the frequency mapper.
 	///
@@ -305,7 +316,7 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 				// A bin that sits off its centre is sharpened by the same ratio the
 				// mapping applies to the centre, so a pitch shift keeps the exact
 				// input frequency instead of shifting it by the raw deviation.
-				let ratio = if bin_center_freq > 0.0 {
+				let ratio = if self.mapper.multiplicative() && bin_center_freq > 0.0 {
 					mapped_freq / bin_center_freq
 				} else {
 					1.0
@@ -472,6 +483,12 @@ impl FrequencyMapper for FreqShift {
 	fn map_frequency(&mut self, frequency: f32, amplitude: f32) -> (f32, f32) {
 		let new_freq = frequency + self.freq;
 		(new_freq, amplitude)
+	}
+
+	/// Every bin moves by the same number of hertz, so a partial's deviation from
+	/// its centre moves with it unchanged.
+	fn multiplicative(&self) -> bool {
+		false
 	}
 
 	#[cfg(feature = "real_time_demo")]
