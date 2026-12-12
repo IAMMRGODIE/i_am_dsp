@@ -267,6 +267,14 @@ impl<const CHANNELS: usize> Convolver<CHANNELS> {
 }
 
 impl<const CHANNELS: usize> Effect<CHANNELS> for Convolver<CHANNELS> {
+	fn clear_tail(&mut self) {
+		// The history is the whole of the convolver's state: it holds the tail of
+		// the impulse response that has already gone past.
+		for buffer in &mut self.history {
+			buffer.clear();
+		}
+	}
+
 	fn delay(&self) -> usize {
 		self.delay
 	}

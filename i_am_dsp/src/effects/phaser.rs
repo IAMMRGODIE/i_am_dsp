@@ -127,6 +127,14 @@ impl<Lfo: WaveTable, const CHANNELS: usize> Phaser<Lfo, CHANNELS> {
 impl<Lfo: WaveTable + Send + Sync, const CHANNELS: usize> Effect<CHANNELS>
 	for Phaser<Lfo, CHANNELS>
 {
+	fn clear_tail(&mut self) {
+		// The allpass histories and the feedback memory are the phaser's whole
+		// state; the LFO's position is not a sound.
+		self.history_in.fill([0.0; CHANNELS]);
+		self.history_out.fill([0.0; CHANNELS]);
+		self.feedback_history = [0.0; CHANNELS];
+	}
+
 	fn delay(&self) -> usize {
 		0
 	}

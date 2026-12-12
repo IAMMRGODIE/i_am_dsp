@@ -371,6 +371,29 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 impl<Mapper: FrequencyMapper + Send + Sync, const CHANNELS: usize> Effect<CHANNELS>
 	for PhaseVocoder<Mapper, CHANNELS>
 {
+	fn clear_tail(&mut self) {
+		// The analysis and synthesis rings, and the phase each bin was last seen
+		// with: nothing else in the vocoder remembers a sound.
+		for buffer in &mut self.input_buffer {
+			buffer.clear();
+		}
+
+		for buffer in &mut self.output_buffer {
+			buffer.clear();
+		}
+
+		for phases in &mut self.prev_analysis_phase {
+			phases.fill(0.0);
+		}
+
+		for phases in &mut self.prev_synthesis_phase {
+			phases.fill(0.0);
+		}
+
+		self.input_count = 0;
+		self.output_count = 0;
+	}
+
 	fn delay(&self) -> usize {
 		// The impulse test says the whole window: the frame is windowed in, added
 		// to the output ring and only played out from its far end.
