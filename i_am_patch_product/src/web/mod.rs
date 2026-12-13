@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use crate::shared::{Origin, PatcherShared};
 
+mod about;
 mod api_docs;
 mod bridge;
 mod bundle;
@@ -20,6 +21,7 @@ mod files;
 mod json;
 mod op;
 
+use about::about_json;
 use api_docs::api_json;
 use bridge::{bridge_connect, bridge_disconnect};
 use bundle::{bundle, save_filter, unbundle};
@@ -80,6 +82,8 @@ pub fn route_as(
 		("GET", "/patch") => Some(ProtocolResponse::json(patch_json(&shared.graph()))),
 		// The API's own index: an agent that has never seen the page starts here.
 		("GET", "/api") => Some(ProtocolResponse::json(api_json())),
+		// The About panel: the build, its licence and the crates under it.
+		("GET", "/about") => Some(about_json()),
 		// An agent cannot hear, so it bounces. The graph as it stands, rendered
 		// offline: a generator patch needs a note to play (?note=57 by default),
 		// because a graph with nothing playing is silence, and silence reads as a

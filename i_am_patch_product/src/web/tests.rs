@@ -4,6 +4,37 @@ use super::*;
 
 use super::api_docs::API_ROUTES;
 
+/// The About panel has no other source: the route must carry the build and the
+/// generated crate list, or the panel shows an empty list.
+#[test]
+fn the_about_route_carries_the_build_and_its_crates() {
+	let shared = PatcherShared::default();
+	let request = ProtocolRequest {
+		method: "GET",
+		path: "/about",
+		query: None,
+		body: &[],
+	};
+	let answer = route(&request, &shared).expect("the about route");
+	let value: serde_json::Value = serde_json::from_slice(&answer.body).expect("json");
+
+	assert_eq!(value["license"], "MPL-2.0");
+	assert_eq!(value["version"], env!("CARGO_PKG_VERSION"));
+	assert!(
+		value["crates"]
+			.as_array()
+			.map(|crates| crates.len() > 100)
+			.unwrap_or(false),
+		"the crate list is missing: {}",
+		value["crates"]
+	);
+	assert!(
+		value["crates"][0]["name"].is_string(),
+		"{}",
+		value["crates"][0]
+	);
+}
+
 /// Every route and op the patcher page asks for.
 ///
 /// The page is the definition of what a person can do to a patch, so it is

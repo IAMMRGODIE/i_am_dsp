@@ -27,6 +27,7 @@ cargo build --release -p i_am_bridge --bin i_am_broker   # broker：不是插件
 cargo run -p i_am_dsp --features standalone           # egui + cpal 实时 demo
 node tools/preview/preview.mjs cards          # 前端预览，见「验证前端」
 npm run lint                   # 页面脚本按各 crate 的 concat! 拼好再检查，见「验证前端」
+node tools/notices.mjs         # 重新生成第三方声明（About 面板与 THIRD_PARTY_NOTICES.md）
 ```
 
 - 没有 CI：「跑过测试 + clippy 干净」就是本仓库的验证标准。
@@ -175,6 +176,7 @@ node tools/lint/pages.mjs patch # 只查 crate 或名字匹配的那些
 - [ ] 新增公共项有 doc comment；没有重排/改变已有参数 id
 - [ ] 音频路径没有新增分配、锁、I/O、日志
 - [ ] 页面脚本改了：`npm run lint` 零 error
+- [ ] 依赖有增减：`node tools/notices.mjs` 已跑（`--check` 会指出过期的声明）
 - [ ] 产品有增减时产品 crate 的 `export_all!` 已同步，`cargo bundle` 仍能打包
 - [ ] 改了 `skills/patch-bridge/SKILL.md`：它只是**源**，DSH 加载的是副本
   `~/.dsh/skills/patch-bridge/SKILL.md`（工作区之外，要提权或手动 `/prefs` 之外的一行 `cp` 才能同步）

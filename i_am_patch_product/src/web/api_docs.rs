@@ -16,6 +16,11 @@ pub(super) const API_ROUTES: &[(&str, &str, &str)] = &[
 	),
 	(
 		"GET",
+		"/about",
+		"the build's version, its MPL-2.0 licence and every third-party crate",
+	),
+	(
+		"GET",
 		"/catalog",
 		"every node kind: ports, parameters with ranges, units and hints",
 	),

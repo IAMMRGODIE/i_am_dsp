@@ -48,6 +48,7 @@ pub const PAGE_JS: &str = concat!(
 	include_str!("page/patch/live.js"),
 	include_str!("page/patch/drag.js"),
 	include_str!("page/patch/view.js"),
+	include_str!("page/patch/about.js"),
 	include_str!("page/patch/save.js"),
 );
 

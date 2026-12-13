@@ -282,6 +282,10 @@ header .spacer{flex:1}
 .drawer-secret input{flex:1 1 auto; min-width:0}
 .drawer-secret button{flex:0 0 auto; padding:0 7px; height:24px; font-size:10px}
 .drawer-row{display:flex; gap:8px; align-items:center}
+.about-list{max-height:240px; overflow:auto; margin:0; padding:0 0 0 14px; font-size:11px; line-height:1.55; color:var(--text3)}
+.about-list li{margin:2px 0}
+.about-list .about-license{opacity:.7; margin-left:6px}
+.about-list a{margin-left:6px}
 .drawer-status{margin:0; font:11px/1.45 var(--mono); color:var(--text3); word-break:break-all}
 .drawer-status.on{color:var(--accent)}
 .drawer-status.error{color:#ff9a9a}
