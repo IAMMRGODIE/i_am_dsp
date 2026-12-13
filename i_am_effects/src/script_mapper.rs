@@ -170,6 +170,10 @@ pub struct ScriptMapper {
 	mix: f32,
 	nyquist: f32,
 	moved: bool,
+	/// Whether the script is asked once per channel, so it can differ per ear.
+	per_ear: bool,
+	/// The channel the next realtime evaluation is for, exposed as `ear`.
+	channel: usize,
 }
 
 impl Default for ScriptMapper {
@@ -177,6 +181,7 @@ impl Default for ScriptMapper {
 		let mut scope = CompiledScript::scope([0.0; 4]);
 		scope.push("a", 0.0_f32);
 		scope.push("nyquist", 24_000.0_f32);
+		scope.push("ear", 0.0_f32);
 
 		Self {
 			table: None,
@@ -187,7 +192,16 @@ impl Default for ScriptMapper {
 			mix: 1.0,
 			nyquist: 24_000.0,
 			moved: false,
+			per_ear: false,
+			channel: 0,
 		}
+	}
+}
+
+impl ScriptMapper {
+	/// Sets whether the script is asked once per channel.
+	pub fn set_per_ear(&mut self, per_ear: bool) {
+		self.per_ear = per_ear;
 	}
 }
 
@@ -220,6 +234,7 @@ impl FrequencyMapper for ScriptMapper {
 			let _ = self.scope.set_value("p3", self.params[2]);
 			let _ = self.scope.set_value("p4", self.params[3]);
 			let _ = self.scope.set_value("nyquist", self.nyquist);
+			let _ = self.scope.set_value("ear", self.channel as f32);
 
 			if let Ok((mapped_frequency, mapped_amplitude)) = script.pair(&mut self.scope)
 				&& mapped_frequency.is_finite()
@@ -260,6 +275,16 @@ impl FrequencyMapper for ScriptMapper {
 		} else {
 			analysis_phase
 		}
+	}
+
+	fn per_channel(&self) -> bool {
+		// The table is rendered per bin, not per ear, so only the realtime path can
+		// answer a script differently for each channel.
+		self.per_ear && self.realtime
+	}
+
+	fn set_channel(&mut self, channel: usize) {
+		self.channel = channel;
 	}
 }
 
@@ -315,6 +340,17 @@ pub struct ScriptMapperEffect {
 	#[layout(group = "Script Mapper", order = 6, widget = toggle)]
 	pub realtime: bool,
 
+	/// Run the script once per ear, so it can scatter the two channels differently.
+	///
+	/// Exposes the channel as `ear` (0 or 1) and turns on per-channel mapping; a
+	/// script that draws with `rand()` then gets an independent draw for each ear.
+	/// Only the realtime path can differ per ear: a rendered table is one map for
+	/// the whole signal.
+	#[default(false)]
+	#[id(display = "Per Ear")]
+	#[layout(group = "Script Mapper", order = 7, widget = toggle)]
+	pub per_ear: bool,
+
 	/// The Rhai body, saved with the plug-in state.
 	#[serde]
 	#[id(display = "Script")]
@@ -365,6 +401,7 @@ impl ScriptMapperEffect {
 			p4: 0.0,
 			window_size: 2,
 			realtime: false,
+			per_ear: false,
 			script: script.clone(),
 			vocoder,
 			worker,
@@ -431,6 +468,7 @@ impl ScriptMapperEffect {
 
 		self.vocoder.mapper.realtime = self.realtime;
 		self.vocoder.mapper.params = [self.p1, self.p2, self.p3, self.p4];
+		self.vocoder.mapper.set_per_ear(self.per_ear);
 	}
 
 	/// Rebuilds the vocoder when the window size changes.
@@ -799,6 +837,66 @@ mod tests {
 
 		assert!(table > 0.8, "table: {table}");
 		assert!(realtime > 0.8, "realtime: {realtime}");
+	}
+
+	/// Renders a mono tone through a realtime per-ear script and returns how far
+	/// the two channels are apart, relative to their level.
+	fn per_ear_difference(per_ear: bool) -> f32 {
+		let source = "[x, a * (1.0 + 0.5 * ear)]";
+		let mut mapper = ScriptMapper {
+			realtime: true,
+			realtime_script: Some(Arc::new(
+				CompiledScript::compile(source).expect("a compiled script"),
+			)),
+			..ScriptMapper::default()
+		};
+		mapper.nyquist = 24_000.0;
+		mapper.set_per_ear(per_ear);
+
+		let mut vocoder: PhaseVocoder<ScriptMapper, 2> = PhaseVocoder::new(mapper, 2048, 48_000);
+		vocoder.window_factor = 0.6;
+		vocoder.gain = 1.0 / overlap_add_gain(vocoder.window_factor);
+
+		let mut context: Box<dyn ProcessContext> = Box::new(());
+		let mut left = Vec::new();
+		let mut right = Vec::new();
+
+		for i in 0..16_384 {
+			let x = 0.5 * (2.0 * std::f32::consts::PI * 500.0 * i as f32 / 48_000.0).sin();
+			let mut frame = [x, x];
+			vocoder.process(&mut frame, &[], &mut context);
+			left.push(frame[0]);
+			right.push(frame[1]);
+		}
+
+		let left = &left[4096..];
+		let right = &right[4096..];
+		let level: f32 = left.iter().map(|sample| sample.abs()).sum();
+		let difference: f32 = left
+			.iter()
+			.zip(right)
+			.map(|(left, right)| (left - right).abs())
+			.sum();
+
+		difference / level.max(1e-9)
+	}
+
+	/// The Per Ear switch asks the script once per channel and exposes `ear`, so a
+	/// script can scatter the two channels differently; off, both ears get the same
+	/// answer.
+	#[test]
+	fn the_per_ear_switch_lets_the_script_differ_per_channel() {
+		let same = per_ear_difference(false);
+		let split = per_ear_difference(true);
+
+		assert!(
+			same < 1e-3,
+			"the default mapping already differs per ear: {same}"
+		);
+		assert!(
+			split > 0.05,
+			"the per-ear script did not differ between the ears: {split}"
+		);
 	}
 
 	#[test]

@@ -66,6 +66,13 @@ pub trait FrequencyMapper: Parameters {
 		false
 	}
 
+	/// Told which channel the next [map_frequency](Self::map_frequency) is for,
+	/// when [per_channel](Self::per_channel) is on.
+	///
+	/// A mapper that gives each ear its own draw needs to know which ear it is
+	/// drawing for; a mapper that ignores this behaves the same either way.
+	fn set_channel(&mut self, _channel: usize) {}
+
 	#[cfg(feature = "real_time_demo")]
 	/// UI for the frequency mapper.
 	///
@@ -265,6 +272,65 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 		Some(window_size)
 	}
 
+	/// Maps one channel's bin: the phase question, then the placement.
+	///
+	/// `mapped_freq` and `gain` are the mapper's answer for this channel. The phase
+	/// is asked here, right after that answer, so whatever the mapper remembers about
+	/// the mapping it just gave is still true when it is asked.
+	fn map_bin(
+		&mut self,
+		channel: usize,
+		k: usize,
+		bin_center_freq: f32,
+		mapped_freq: f32,
+		gain: f32,
+		top: usize,
+	) {
+		let value = self.temp_buffer[channel][k];
+		let magnitude = value.norm() * gain;
+
+		// The phase a bin at the mapped frequency gains over one hop, plus the
+		// input's own phase deviation from its bin centre. The synthesis phase
+		// accumulates, so a bin moved to another frequency keeps a consistent phase
+		// from frame to frame instead of following the input bin's phase and beating
+		// against its new position.
+		let center_advance =
+			2.0 * PI * bin_center_freq * self.frame_hop as f32 / self.sample_rate as f32;
+		let deviation =
+			wrap_phase(value.arg() - self.prev_analysis_phase[channel][k] - center_advance);
+		// A bin that sits off its centre is sharpened by the same ratio the mapping
+		// applies to the centre, so a pitch shift keeps the exact input frequency
+		// instead of shifting it by the raw deviation.
+		let ratio = if self.mapper.multiplicative() && bin_center_freq > 0.0 {
+			mapped_freq / bin_center_freq
+		} else {
+			1.0
+		};
+		let propagated_phase = self.prev_synthesis_phase[channel][k]
+			+ 2.0 * PI * mapped_freq * self.frame_hop as f32 / self.sample_rate as f32
+			+ deviation * ratio;
+
+		self.prev_analysis_phase[channel][k] = value.arg();
+
+		let new_phase = self
+			.mapper
+			.synthesis_phase(bin_center_freq, value.arg(), propagated_phase);
+		// Stored wrapped: only its sine and cosine are used, and an unwrapped f32
+		// loses its low bits after a few minutes of frames.
+		self.prev_synthesis_phase[channel][k] = wrap_phase(new_phase);
+
+		// Place the bin at its nearest output bin and let the accumulated phase
+		// carry the exact frequency. Splitting it across two bins with the same
+		// phase would put two out-of-phase sinusoids into the same frame, which is
+		// heard as rough noise.
+		let new_idx =
+			(mapped_freq / self.sample_rate as f32 * self.window_size as f32).round() as usize;
+
+		if new_idx <= top {
+			self.output_temp_buffer[channel][new_idx] += Complex::from_polar(magnitude, new_phase);
+		}
+	}
+
 	fn process_inner(&mut self) {
 		// Analyse every channel first: the mapping below is one pass over the bins
 		// and it reads channel 0's magnitudes.
@@ -289,95 +355,55 @@ impl<Mapper: FrequencyMapper, const CHANNELS: usize> PhaseVocoder<Mapper, CHANNE
 			self.output_temp_buffer[channel][0].im = 0.0;
 		}
 
-		// Bin by bin: the mapping, then the phase question for every channel. The
-		// mapping is asked once because a mapper carries per-bin state — a smoothed
-		// gain, a level — and asking it per channel ran that state twice a frame and
+		// Bin by bin: the mapping, then the phase question. The mapping is asked
+		// once when the mapper is one mapping of the whole signal — a mapper carries
+		// per-bin state, and asking it per channel ran that state twice a frame and
 		// let the second channel overwrite what the first had smoothed. A mapper
 		// that scatters the magnitudes opts out through per_channel: its draw is
-		// part of each ear. The phase is asked right after the mapping because a
-		// mapper's answer may depend on what the mapping just said.
+		// part of each ear, and there the phase question is asked right after each
+		// ear's own mapping, because a mapper's answer may depend on what the
+		// mapping just said.
+		let nyquist = self.sample_rate as f32 / 2.0;
+
 		for k in 1..=top {
 			let bin_center_freq = bin_frequencie(self.sample_rate, self.window_size, k);
-			let mut mapped = [(0.0_f32, 1.0_f32); CHANNELS];
 
 			if self.mapper.per_channel() {
-				for (channel, slot) in mapped.iter_mut().enumerate() {
+				for channel in 0..CHANNELS {
+					self.mapper.set_channel(channel);
 					let magnitude = self.temp_buffer[channel][k].norm();
-					let (frequency, mapped_magnitude) =
+					let (mapped_freq, mapped_magnitude) =
 						self.mapper.map_frequency(bin_center_freq, magnitude);
 
-					*slot = (
-						frequency,
-						if magnitude > 1e-9 {
-							mapped_magnitude / magnitude
-						} else {
-							1.0
-						},
-					);
+					if mapped_freq < 0.0 || mapped_freq >= nyquist {
+						continue;
+					}
+
+					let gain = if magnitude > 1e-9 {
+						mapped_magnitude / magnitude
+					} else {
+						1.0
+					};
+
+					self.map_bin(channel, k, bin_center_freq, mapped_freq, gain, top);
 				}
 			} else {
 				let magnitude = self.temp_buffer[0][k].norm();
-				let (frequency, mapped_magnitude) =
+				let (mapped_freq, mapped_magnitude) =
 					self.mapper.map_frequency(bin_center_freq, magnitude);
+
+				if mapped_freq < 0.0 || mapped_freq >= nyquist {
+					continue;
+				}
+
 				let gain = if magnitude > 1e-9 {
 					mapped_magnitude / magnitude
 				} else {
 					1.0
 				};
 
-				mapped = [(frequency, gain); CHANNELS];
-			}
-
-			for channel in 0..CHANNELS {
-				let (mapped_freq, gain) = mapped[channel];
-
-				if mapped_freq < 0.0 || mapped_freq >= self.sample_rate as f32 / 2.0 {
-					continue;
-				}
-
-				let value = self.temp_buffer[channel][k];
-				let magnitude = value.norm() * gain;
-
-				// The phase a bin at the mapped frequency gains over one hop, plus
-				// the input's own phase deviation from its bin centre. The synthesis
-				// phase accumulates, so a bin moved to another frequency keeps a
-				// consistent phase from frame to frame instead of following the
-				// input bin's phase and beating against its new position.
-				let center_advance =
-					2.0 * PI * bin_center_freq * self.frame_hop as f32 / self.sample_rate as f32;
-				let deviation =
-					wrap_phase(value.arg() - self.prev_analysis_phase[channel][k] - center_advance);
-				// A bin that sits off its centre is sharpened by the same ratio the
-				// mapping applies to the centre, so a pitch shift keeps the exact
-				// input frequency instead of shifting it by the raw deviation.
-				let ratio = if self.mapper.multiplicative() && bin_center_freq > 0.0 {
-					mapped_freq / bin_center_freq
-				} else {
-					1.0
-				};
-				let propagated_phase = self.prev_synthesis_phase[channel][k]
-					+ 2.0 * PI * mapped_freq * self.frame_hop as f32 / self.sample_rate as f32
-					+ deviation * ratio;
-
-				self.prev_analysis_phase[channel][k] = value.arg();
-
-				let new_phase =
-					self.mapper
-						.synthesis_phase(bin_center_freq, value.arg(), propagated_phase);
-				// Stored wrapped: only its sine and cosine are used, and an unwrapped
-				// f32 loses its low bits after a few minutes of frames.
-				self.prev_synthesis_phase[channel][k] = wrap_phase(new_phase);
-
-				// Place the bin at its nearest output bin and let the accumulated
-				// phase carry the exact frequency. Splitting it across two bins with
-				// the same phase would put two out-of-phase sinusoids into the same
-				// frame, which is heard as rough noise.
-				let new_idx = (mapped_freq / self.sample_rate as f32 * self.window_size as f32)
-					.round() as usize;
-
-				if new_idx <= top {
-					self.output_temp_buffer[channel][new_idx] +=
-						Complex::from_polar(magnitude, new_phase);
+				for channel in 0..CHANNELS {
+					self.map_bin(channel, k, bin_center_freq, mapped_freq, gain, top);
 				}
 			}
 		}
@@ -678,6 +704,87 @@ mod tests {
 		assert_eq!(
 			mapped, expected,
 			"the mapping ran {mapped} times for {frames} stereo frames"
+		);
+	}
+
+	/// A mapper that draws per channel: it records the ear it was asked for and
+	/// answers with a gain that depends on it.
+	struct PerEar {
+		calls: std::sync::Arc<AtomicUsize>,
+		ears: std::sync::Arc<std::sync::Mutex<Vec<usize>>>,
+		channel: usize,
+	}
+
+	impl crate::prelude::Parameters for PerEar {
+		fn get_parameters(&self) -> Vec<crate::prelude::Parameter> {
+			Vec::new()
+		}
+
+		fn set_parameter(&mut self, _: &str, _: crate::prelude::SetValue) -> bool {
+			false
+		}
+	}
+
+	impl FrequencyMapper for PerEar {
+		fn map_frequency(&mut self, frequency: f32, _: f32) -> (f32, f32) {
+			self.calls.fetch_add(1, Ordering::Relaxed);
+			self.ears.lock().expect("ears").push(self.channel);
+
+			(frequency, 1.0 + 0.5 * self.channel as f32)
+		}
+
+		fn per_channel(&self) -> bool {
+			true
+		}
+
+		fn set_channel(&mut self, channel: usize) {
+			self.channel = channel;
+		}
+	}
+
+	/// A per-ear mapper is asked for each channel and told which one: the two ears
+	/// get their own answers.
+	#[test]
+	fn a_per_ear_mapper_is_asked_for_each_channel() {
+		let calls = std::sync::Arc::new(AtomicUsize::new(0));
+		let ears = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+		let window_size = 2_048;
+		let hop = window_size / OVERLAP_RATIO;
+		let frames = 4;
+		let mut vocoder: PhaseVocoder<PerEar, 2> = PhaseVocoder::new(
+			PerEar {
+				calls: calls.clone(),
+				ears: ears.clone(),
+				channel: 0,
+			},
+			window_size,
+			48_000,
+		);
+		let mut context: Box<dyn crate::ProcessContext> = Box::new(());
+
+		for _ in 0..hop * frames {
+			let mut frame = [0.25_f32, 0.25];
+
+			vocoder.process(&mut frame, &[], &mut context);
+		}
+
+		let expected = (window_size / 2) * frames * 2;
+
+		assert_eq!(
+			calls.load(Ordering::Relaxed),
+			expected,
+			"the mapper was not asked once per ear"
+		);
+
+		let ears = ears.lock().expect("ears");
+
+		assert!(
+			ears.iter().step_by(2).all(|ear| *ear == 0),
+			"the left ear was not asked first"
+		);
+		assert!(
+			ears.iter().skip(1).step_by(2).all(|ear| *ear == 1),
+			"the right ear was not asked second"
 		);
 	}
 

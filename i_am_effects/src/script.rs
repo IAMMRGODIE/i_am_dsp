@@ -30,6 +30,28 @@ impl CompiledScript {
 		engine.set_max_operations(MAX_OPERATIONS);
 		engine.set_max_expr_depths(32, 64);
 
+		// A script that scatters magnitudes wants a random draw, and without one
+		// every ear would get the same scatter even on the per-ear path. The state
+		// lives with the engine, so frames of the same script form one sequence.
+		let seed = std::time::SystemTime::now()
+			.duration_since(std::time::UNIX_EPOCH)
+			.map(|elapsed| elapsed.as_nanos() as u64)
+			.unwrap_or(0x9e37_79b9_7f4a_7c15)
+			| 1;
+		let state = Arc::new(AtomicU64::new(seed));
+		let rng = state.clone();
+
+		engine.register_fn("rand", move || -> f32 {
+			// xorshift64*: allocation free and good enough for a scatter.
+			let mut x = rng.load(Ordering::Relaxed);
+			x ^= x >> 12;
+			x ^= x << 25;
+			x ^= x >> 27;
+			rng.store(x, Ordering::Relaxed);
+
+			(x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 40) as f32 / 16_777_216.0
+		});
+
 		let wrapped = format!("{{ {source} }}");
 		let ast = engine
 			.compile(&wrapped)
@@ -406,3 +428,20 @@ fn set_error(status: &Arc<Mutex<ScriptStatus>>, error: String) {
 
 /// Escapes a string for JSON.
 pub(crate) use i_am_web_gui::json_escape;
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// A script can draw a random number, which is what a per-ear scatter needs.
+	#[test]
+	fn a_script_can_draw_a_random_number() {
+		let script = CompiledScript::compile("[rand(), rand()]").expect("a compiled script");
+		let mut scope = CompiledScript::scope([0.0; 4]);
+		let (first, second) = script.pair(&mut scope).expect("two draws");
+
+		assert!((0.0..1.0).contains(&first), "{first}");
+		assert!((0.0..1.0).contains(&second), "{second}");
+		assert_ne!(first, second, "the two draws were the same");
+	}
+}
